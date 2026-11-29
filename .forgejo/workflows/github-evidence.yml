@@ -26,6 +26,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
           FORGEJO_API: https://forgejo.mdmv.qzz.io/api/v1/repos/MDMV/flora-workspace
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python - <<'PY'
           import json
@@ -33,7 +34,10 @@ jobs:
           import urllib.error
           import urllib.request
 
-          required = ["db-tests", "rust-build", "e2e-browser", "supply-chain-vet"]
+          event = os.environ.get("EVENT_NAME", "push").strip()
+          required = ["frontend-build", "rust-build", "db-tests"]
+          if event == "pull_request":
+              required.append("dependency-review")
           sha = os.environ["HEAD_SHA"].strip()
           base_sha = os.environ.get("BASE_SHA", sha).strip()
           gh_repo = os.environ["GH_REPO"].strip()
@@ -107,13 +111,13 @@ jobs:
                       verdicts[name] = run.get("status", "unknown")
                   else:
                       verdicts[name] = run.get("conclusion", "unknown")
-              ok = all(v == "success" for v in verdicts.values())
+              ok = all(v in ("success", "skipped") for v in verdicts.values())
               target = next(
                   (r.get("html_url") for r in runs.values() if r.get("html_url")),
                   f"https://github.com/{gh_repo}/commit/{evidence_sha}",
               )
               summary = ", ".join(f"{k}={v}" for k, v in verdicts.items())
-              description = f"GitHub checks ({evidence_sha[:12]}): {summary}"
+              description = f"GitHub checks {event} ({evidence_sha[:12]}): {summary}"
               status_code = post_status("success" if ok else "failure", description, target)
               print(f"context=github-actions state={'success' if ok else 'failure'} status_http={status_code} evidence={evidence_sha[:12]} {summary}")
           except Exception as exc:

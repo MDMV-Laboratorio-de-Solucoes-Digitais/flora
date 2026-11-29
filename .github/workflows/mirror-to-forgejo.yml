@@ -71,7 +71,10 @@ jobs:
                 *) echo "::error::Refusing to mirror branch '$REF_NAME'." >&2; exit 1 ;;
               esac
               # Fail-closed fast-forward guard: pushes are never forced or mirrored.
-              git merge-base --is-ancestor "forgejo/${REF_NAME}" HEAD
+              if ! git merge-base --is-ancestor "forgejo/${REF_NAME}" HEAD; then
+                echo "::error::Forgejo ref '${REF_NAME}' is not an ancestor of HEAD (divergence or missing ref); mirror aborted without force-push." >&2
+                exit 1
+              fi
               git push forgejo "HEAD:refs/heads/${REF_NAME}"
               ;;
             tag)
