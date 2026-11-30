@@ -10,7 +10,9 @@ mod db {
     use chrono::{Duration, Utc};
     use flora_api::routes::tasks::create_tasks_router;
     use flora_api::state::AppState;
+    use flora_api::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
     use flora_core::config::Config;
+    use flora_core::error::Error;
     use flora_core::migrations::run_migrations;
     use flora_core::models::{Membership, Organization, Role, Session, User, Workspace};
     use flora_core::repositories::{
@@ -147,7 +149,7 @@ mod db {
         .bind(workspace_id)
         .fetch_all(pool)
         .await
-        .map_err(flora_core::error::Error::from_sqlx)?;
+        .map_err(Error::from_sqlx)?;
         Ok(ids)
     }
 
@@ -160,13 +162,13 @@ mod db {
             "SELECT id FROM tasks
              WHERE workspace_id = $1
                AND is_deleted = false
-               AND organization_id = current_setting('app.current_organization_id', true)::uuid
+               AND organization_id = NULLIF(current_setting('app.current_organization_id', true), '')::uuid
              ORDER BY id",
         )
         .bind(workspace_id)
         .fetch_all(&mut *executor)
         .await
-        .map_err(flora_core::error::Error::from_sqlx)?;
+        .map_err(Error::from_sqlx)?;
         Ok(ids)
     }
 
@@ -180,13 +182,13 @@ mod db {
                  SELECT 1 FROM tasks
                  WHERE id = $1
                    AND is_deleted = false
-                   AND organization_id = current_setting('app.current_organization_id', true)::uuid
+                   AND organization_id = NULLIF(current_setting('app.current_organization_id', true), '')::uuid
              )",
         )
         .bind(task_id)
         .fetch_one(&mut *executor)
         .await
-        .map_err(flora_core::error::Error::from_sqlx)?;
+        .map_err(Error::from_sqlx)?;
         Ok(visible)
     }
 
@@ -224,7 +226,7 @@ mod db {
                 .bind(*workspace_id)
                 .execute(pool)
                 .await
-                .map_err(flora_core::error::Error::from_sqlx)?;
+                .map_err(Error::from_sqlx)?;
         }
         Ok(())
     }
@@ -275,7 +277,7 @@ mod db {
         );
         // tri-state: null unassigns
         let (status, unassigned) = call(
-            state,
+            state.clone(),
             "PATCH",
             &format!("/{id}"),
             &seed.token,
@@ -287,6 +289,30 @@ mod db {
             unassigned["assignee_id"].is_null(),
             "tri-state null did not clear assignee: {unassigned}"
         );
+        // Fase 0b: the assignee guard must reject a user from another org even
+        // when it runs on the tenant transaction's own executor (GUC = seed org).
+        let seed_b = seed_member(&state, &config).await?;
+        let user_a = Uuid::parse_str(&seed.user_id)?;
+        let user_b = Uuid::parse_str(&seed_b.user_id)?;
+        let pool: &PgPool = &state.db_pool;
+        let mut tenant = begin_tenant(pool, seed.org_id).await?;
+
+        let own_assignee =
+            ensure_user_in_org_in_tx(&state, tenant.executor(), seed.org_id, user_a).await;
+        anyhow::ensure!(
+            own_assignee.is_ok(),
+            "own assignee rejected by tenant guard: {own_assignee:?}"
+        );
+        let cross_assignee =
+            ensure_user_in_org_in_tx(&state, tenant.executor(), seed.org_id, user_b).await;
+        match cross_assignee {
+            Err(Error::Validation { field, .. }) => anyhow::ensure!(
+                field == "assignee_id",
+                "cross-org assignee guard field mismatch: {field}"
+            ),
+            other => anyhow::bail!("cross-org assignee must fail validation: {other:?}"),
+        }
+        tenant.rollback().await?;
         Ok(())
     }
 
@@ -366,7 +392,7 @@ mod db {
 
         // Assignee from another org must also be rejected (BOLA via body field).
         let (status, rejected) = call(
-            state,
+            state.clone(),
             "POST",
             "/",
             &seed_a.token,
@@ -381,6 +407,47 @@ mod db {
             status.is_client_error(),
             "cross-org assignee must be rejected, got {status}: {rejected}"
         );
+        // Fase 0b: the same BOLA decisions must hold inside the tenant
+        // transaction: both guards share the executor whose GUC is org A.
+        let ws_a = Uuid::parse_str(&seed_a.workspace_id)?;
+        let ws_b = Uuid::parse_str(&seed_b.workspace_id)?;
+        let user_a = Uuid::parse_str(&seed_a.user_id)?;
+        let user_b = Uuid::parse_str(&seed_b.user_id)?;
+        let pool: &PgPool = &state.db_pool;
+        let mut tenant = begin_tenant(pool, seed_a.org_id).await?;
+
+        let own_workspace =
+            ensure_workspace_in_org_in_tx(&state, tenant.executor(), seed_a.org_id, ws_a).await;
+        anyhow::ensure!(
+            own_workspace.is_ok(),
+            "own workspace rejected by tenant guard: {own_workspace:?}"
+        );
+        let cross_workspace =
+            ensure_workspace_in_org_in_tx(&state, tenant.executor(), seed_a.org_id, ws_b).await;
+        match cross_workspace {
+            Err(Error::Validation { field, .. }) => anyhow::ensure!(
+                field == "workspace_id",
+                "cross-org workspace guard field mismatch: {field}"
+            ),
+            other => anyhow::bail!("cross-org workspace must fail validation: {other:?}"),
+        }
+
+        let own_assignee =
+            ensure_user_in_org_in_tx(&state, tenant.executor(), seed_a.org_id, user_a).await;
+        anyhow::ensure!(
+            own_assignee.is_ok(),
+            "own assignee rejected by tenant guard: {own_assignee:?}"
+        );
+        let cross_assignee =
+            ensure_user_in_org_in_tx(&state, tenant.executor(), seed_a.org_id, user_b).await;
+        match cross_assignee {
+            Err(Error::Validation { field, .. }) => anyhow::ensure!(
+                field == "assignee_id",
+                "cross-org assignee guard field mismatch: {field}"
+            ),
+            other => anyhow::bail!("cross-org assignee must fail validation: {other:?}"),
+        }
+        tenant.rollback().await?;
         Ok(())
     }
 
@@ -495,18 +562,15 @@ mod db {
             "no-GUC fixture row must exist: {unscoped:?}"
         );
 
-        let mut tx = pool
-            .begin()
-            .await
-            .map_err(flora_core::error::Error::from_sqlx)?;
+        let mut tx = pool.begin().await.map_err(Error::from_sqlx)?;
         let guc: Option<String> =
             sqlx::query_scalar("SELECT current_setting('app.current_organization_id', true)")
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(flora_core::error::Error::from_sqlx)?;
+                .map_err(Error::from_sqlx)?;
         anyhow::ensure!(
-            guc.is_none(),
-            "fresh transaction inherited a tenant GUC: {guc:?}"
+            guc.as_deref().unwrap_or_default().is_empty(),
+            "fresh session GUC must be unset or empty: {guc:?}"
         );
         anyhow::ensure!(
             !tenant_task_visible(&mut tx, id).await?,
@@ -517,9 +581,7 @@ mod db {
             list.is_empty(),
             "workspace listing leaked rows without a tenant GUC: {list:?}"
         );
-        tx.rollback()
-            .await
-            .map_err(flora_core::error::Error::from_sqlx)?;
+        tx.rollback().await.map_err(Error::from_sqlx)?;
 
         delete_tasks_in_workspaces(pool, &[ws]).await?;
         Ok(())

@@ -79,6 +79,7 @@ $rls$;
 ```
 
 `WITH CHECK` impede escrever linha em outra org; `AS RESTRICTIVE` impede que uma policy permissiva acidental abra o escopo; `FORCE` faz o dono também respeitar RLS. Formas **fora do canário operacional**, registradas apenas como referência do ADR-0005: `organizations` usaria `id = GUC` e `users` usaria `EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = users.id AND m.organization_id = GUC)`; incluí-las exige `SECURITY DEFINER` com `search_path` fixo e autorização do SE, porque autenticação/lookup por `jti` precedem o GUC.
+**Nota (2026-11-30; ver §9):** a forma apenas `AS RESTRICTIVE` acima filtra, mas não concede acesso; a prova em PG18 descartável exigiu também uma policy `AS PERMISSIVE` com a **mesma expressão GUC**, preservando o AND fail-closed. O texto histórico desta seção permanece como desenho original.
 
 ## 5. Verificação esperada (preencher em `evidence.md`)
 
@@ -138,6 +139,7 @@ Observação técnica: se a policy for apenas removida (sem a permissiva tempor�
 5. Se criados no DB descartável, remover os papéis `flora_app`/`flora_owner` e seus grants; manter o wrapper de transação (inofensivo sem policies) ou revertê-lo em commit separado, sem `git push --force` (**NO FORCE**).
 6. Repetir (i)–(iii) e confirmar contagens idênticas ao baseline pré-prova; anexar saídas a `evidence.md`. Snapshot é evidência, não é restaurado cegamente.
 7. Nenhuma `DELETE`, `UPDATE` ou `TRUNCATE` faz parte do rollback.
+**Nota (2026-11-30; ver §9):** `NO FORCE` do passo 2 não desliga `ENABLE ROW LEVEL SECURITY`; para recuperar o baseline o rollback exige `ALTER TABLE <tabela> DISABLE ROW LEVEL SECURITY` após `NO FORCE`, além do `DROP POLICY` das policies. O texto histórico desta seção permanece como desenho original.
 
 ## 8. Estado / [NV]
 

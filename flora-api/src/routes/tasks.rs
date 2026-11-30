@@ -19,7 +19,7 @@ use std::str::FromStr;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::tenant::{ensure_user_in_org, ensure_workspace_in_org};
+use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
 
 /// Query parameters for `GET /tasks`. Omitting the workspace keeps the legacy
 /// organization-wide view; supplying it scopes the list to that workspace.
@@ -178,7 +178,7 @@ async fn list_tasks(
             offset: 0,
         };
         let page = if let Some(workspace_id) = query.workspace_id {
-            ensure_workspace_in_org(&state, org_id, workspace_id).await?;
+            ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
             state
                 .task_service
                 .list_tasks_in_tx(
@@ -229,10 +229,10 @@ async fn create_task(
         // C045 / OWASP A01:2021 (CWE-639/BOLA): workspace_id from the request body is a
         // selector, not proof of authorization. Reject a workspace outside the session's
         // verified organization before creating the task (defense in depth alongside RLS).
-        ensure_workspace_in_org(&state, org_id, req.workspace_id).await?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, req.workspace_id).await?;
         // Assignee (when provided) must belong to the session's verified org (BOLA guard).
         if let Some(assignee_id) = req.assignee_id {
-            ensure_user_in_org(&state, org_id, assignee_id).await?;
+            ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
         }
 
         let mut task = Task::new(req.workspace_id, org_id, user_id, &req.title);
@@ -327,7 +327,7 @@ async fn update_task(
 
         // 021 tri-state: omit => keep, null => clear, value => set (validate only a set).
         if let Some(Some(assignee_id)) = req.assignee_id {
-            ensure_user_in_org(&state, org_id, assignee_id).await?;
+            ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
         }
         let old_assignee_id = existing.assignee_id;
         let new_assignee_id = req.assignee_id.unwrap_or(old_assignee_id);
