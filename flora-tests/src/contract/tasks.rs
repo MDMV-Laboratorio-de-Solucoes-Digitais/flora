@@ -17,20 +17,23 @@ mod db {
         PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
         PgUserRepository, PgWorkspaceRepository,
     };
+    use flora_core::rls::begin_tenant;
     use flora_core::traits::{
         MembershipRepository, OrganizationRepository, RoleRepository, SessionRepository,
         UserRepository, WorkspaceRepository,
     };
     use flora_core::utils::jwt::{FloraClaims, encode_token};
     use serde_json::{Value, json};
-    use sqlx::PgPool;
+    use sqlx::{PgConnection, PgPool};
     use tower::ServiceExt;
+    use uuid::Uuid;
 
     use super::super::auth::make_test_state;
 
     struct Seed {
         user_id: String,
         workspace_id: String,
+        org_id: Uuid,
         token: String,
     }
 
@@ -50,7 +53,7 @@ mod db {
     }
 
     async fn seed_member(state: &AppState, config: &Config) -> anyhow::Result<Seed> {
-        let uniq = uuid::Uuid::now_v7().simple().to_string();
+        let uniq = Uuid::now_v7().simple().to_string();
         let user = PgUserRepository::new((*state.db_pool).clone())
             .create(User::new(&format!("task-{uniq}@example.test"), "Task User"))
             .await?;
@@ -69,11 +72,11 @@ mod db {
         let ws = PgWorkspaceRepository::new((*state.db_pool).clone())
             .create(Workspace::new(org.id, &format!("WS {uniq}"), None))
             .await?;
-        let jti = format!("jti-{}", uuid::Uuid::now_v7());
+        let jti = format!("jti-{}", Uuid::now_v7());
         let now = Utc::now();
         let _s = PgSessionRepository::new((*state.db_pool).clone())
             .create(Session {
-                id: uuid::Uuid::now_v7(),
+                id: Uuid::now_v7(),
                 user_id: user.id,
                 organization_id: org.id,
                 jti: jti.clone(),
@@ -97,10 +100,11 @@ mod db {
             ),
             &config.app.jwt_secret,
         );
-        let _ = &org; // org is used indirectly via membership/session/workspace
+        // The org id anchors the tenant GUC in the DB contracts below.
         Ok(Seed {
             user_id: user.id.to_string(),
             workspace_id: ws.id.to_string(),
+            org_id: org.id,
             token,
         })
     }
@@ -131,6 +135,98 @@ mod db {
             .unwrap_or_default();
         let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
         Ok((status, json))
+    }
+
+    /// IDs of tasks in a workspace without any tenant filter (ground truth for the fixture).
+    async fn unscoped_task_ids(pool: &PgPool, workspace_id: Uuid) -> anyhow::Result<Vec<Uuid>> {
+        let ids = sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM tasks
+             WHERE workspace_id = $1 AND is_deleted = false
+             ORDER BY id",
+        )
+        .bind(workspace_id)
+        .fetch_all(pool)
+        .await
+        .map_err(flora_core::error::Error::from_sqlx)?;
+        Ok(ids)
+    }
+
+    /// Workspace listing under the transaction-local `app.current_organization_id` GUC.
+    async fn tenant_task_ids(
+        executor: &mut PgConnection,
+        workspace_id: Uuid,
+    ) -> anyhow::Result<Vec<Uuid>> {
+        let ids = sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM tasks
+             WHERE workspace_id = $1
+               AND is_deleted = false
+               AND organization_id = current_setting('app.current_organization_id', true)::uuid
+             ORDER BY id",
+        )
+        .bind(workspace_id)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(flora_core::error::Error::from_sqlx)?;
+        Ok(ids)
+    }
+
+    /// Point lookup by task ID under the transaction-local tenant GUC.
+    async fn tenant_task_visible(
+        executor: &mut PgConnection,
+        task_id: Uuid,
+    ) -> anyhow::Result<bool> {
+        let visible = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                 SELECT 1 FROM tasks
+                 WHERE id = $1
+                   AND is_deleted = false
+                   AND organization_id = current_setting('app.current_organization_id', true)::uuid
+             )",
+        )
+        .bind(task_id)
+        .fetch_one(&mut *executor)
+        .await
+        .map_err(flora_core::error::Error::from_sqlx)?;
+        Ok(visible)
+    }
+
+    /// Creates a task through the router and returns its concrete ID.
+    async fn create_task(state: &AppState, seed: &Seed, title: &str) -> anyhow::Result<Uuid> {
+        let (status, body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &seed.token,
+            Some(json!({
+                "title": title,
+                "workspace_id": seed.workspace_id,
+                "assignee_id": seed.user_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "create {title}: {status} {body}"
+        );
+        let id = body["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("no id for {title}: {body}"))?;
+        Ok(Uuid::parse_str(id)?)
+    }
+
+    /// Removes only the workspaces seeded by the test, matching the unique-fixture pattern.
+    async fn delete_tasks_in_workspaces(
+        pool: &PgPool,
+        workspace_ids: &[Uuid],
+    ) -> anyhow::Result<()> {
+        for workspace_id in workspace_ids {
+            let _ = sqlx::query("DELETE FROM tasks WHERE workspace_id = $1")
+                .bind(*workspace_id)
+                .execute(pool)
+                .await
+                .map_err(flora_core::error::Error::from_sqlx)?;
+        }
+        Ok(())
     }
 
     #[tokio::test]
@@ -285,6 +381,147 @@ mod db {
             status.is_client_error(),
             "cross-org assignee must be rejected, got {status}: {rejected}"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (RLS fase 0)"]
+    async fn db_task_tenant_guc_scoped_list_returns_own_org_ids() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let ws_a = Uuid::parse_str(&seed_a.workspace_id)?;
+        let ws_b = Uuid::parse_str(&seed_b.workspace_id)?;
+
+        let mut expected_a = vec![
+            create_task(&state, &seed_a, "RLS task A1").await?,
+            create_task(&state, &seed_a, "RLS task A2").await?,
+        ];
+        let expected_b = vec![create_task(&state, &seed_b, "RLS task B1").await?];
+        expected_a.sort_unstable();
+
+        let pool: &PgPool = &state.db_pool;
+        let unscoped_a = unscoped_task_ids(pool, ws_a).await?;
+        anyhow::ensure!(
+            unscoped_a == expected_a,
+            "org A fixture rows missing: {unscoped_a:?} != {expected_a:?}"
+        );
+        let unscoped_b = unscoped_task_ids(pool, ws_b).await?;
+        anyhow::ensure!(
+            unscoped_b == expected_b,
+            "org B fixture rows missing: {unscoped_b:?} != {expected_b:?}"
+        );
+
+        let mut tx = begin_tenant(pool, seed_a.org_id).await?;
+        let scoped_a = tenant_task_ids(tx.executor(), ws_a).await?;
+        anyhow::ensure!(
+            scoped_a == expected_a,
+            "valid tenant GUC must return exactly org A rows: {scoped_a:?} != {expected_a:?}"
+        );
+        tx.rollback().await?;
+
+        delete_tasks_in_workspaces(pool, &[ws_a, ws_b]).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (RLS fase 0)"]
+    async fn db_task_tenant_guc_wrong_org_hides_cross_org_ids() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let ws_a = Uuid::parse_str(&seed_a.workspace_id)?;
+        let ws_b = Uuid::parse_str(&seed_b.workspace_id)?;
+
+        let id_a1 = create_task(&state, &seed_a, "RLS cross-org A1").await?;
+        let id_a2 = create_task(&state, &seed_a, "RLS cross-org A2").await?;
+        let id_b = create_task(&state, &seed_b, "RLS cross-org B1").await?;
+
+        let pool: &PgPool = &state.db_pool;
+        let unscoped_a = unscoped_task_ids(pool, ws_a).await?;
+        anyhow::ensure!(
+            unscoped_a.len() == 2 && unscoped_a.contains(&id_a1) && unscoped_a.contains(&id_a2),
+            "cross-org fixture must really exist: {unscoped_a:?}"
+        );
+
+        // Org B's GUC must hide org A's IDs even though the rows are present.
+        let mut tx = begin_tenant(pool, seed_b.org_id).await?;
+        anyhow::ensure!(
+            !tenant_task_visible(tx.executor(), id_a1).await?,
+            "org A task {id_a1} leaked under org B tenant GUC"
+        );
+        anyhow::ensure!(
+            !tenant_task_visible(tx.executor(), id_a2).await?,
+            "org A task {id_a2} leaked under org B tenant GUC"
+        );
+        anyhow::ensure!(
+            tenant_task_visible(tx.executor(), id_b).await?,
+            "org B task {id_b} invisible under its own tenant GUC"
+        );
+        let cross_list = tenant_task_ids(tx.executor(), ws_a).await?;
+        anyhow::ensure!(
+            cross_list.is_empty(),
+            "cross-org workspace listing leaked rows: {cross_list:?}"
+        );
+        let own_list = tenant_task_ids(tx.executor(), ws_b).await?;
+        anyhow::ensure!(
+            own_list == vec![id_b],
+            "own workspace listing under org B GUC: {own_list:?}"
+        );
+        tx.rollback().await?;
+
+        delete_tasks_in_workspaces(pool, &[ws_a, ws_b]).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (RLS fase 0)"]
+    async fn db_task_missing_tenant_guc_hides_existing_ids() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let ws = Uuid::parse_str(&seed.workspace_id)?;
+        let id = create_task(&state, &seed, "RLS no-GUC task").await?;
+
+        let pool: &PgPool = &state.db_pool;
+        let unscoped = unscoped_task_ids(pool, ws).await?;
+        anyhow::ensure!(
+            unscoped == vec![id],
+            "no-GUC fixture row must exist: {unscoped:?}"
+        );
+
+        let mut tx = pool
+            .begin()
+            .await
+            .map_err(flora_core::error::Error::from_sqlx)?;
+        let guc: Option<String> =
+            sqlx::query_scalar("SELECT current_setting('app.current_organization_id', true)")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(flora_core::error::Error::from_sqlx)?;
+        anyhow::ensure!(
+            guc.is_none(),
+            "fresh transaction inherited a tenant GUC: {guc:?}"
+        );
+        anyhow::ensure!(
+            !tenant_task_visible(&mut tx, id).await?,
+            "task {id} visible without a tenant GUC"
+        );
+        let list = tenant_task_ids(&mut tx, ws).await?;
+        anyhow::ensure!(
+            list.is_empty(),
+            "workspace listing leaked rows without a tenant GUC: {list:?}"
+        );
+        tx.rollback()
+            .await
+            .map_err(flora_core::error::Error::from_sqlx)?;
+
+        delete_tasks_in_workspaces(pool, &[ws]).await?;
         Ok(())
     }
 }
