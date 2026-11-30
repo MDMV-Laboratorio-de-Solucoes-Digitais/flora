@@ -8,6 +8,7 @@ mod db_notifications {
         http::{Request, StatusCode},
     };
     use chrono::{Duration, Utc};
+    use flora_api::tenant::ensure_user_in_org_in_tx;
     use flora_api::{
         routes::{
             channels::create_channels_router, notifications::create_notifications_router,
@@ -18,14 +19,15 @@ mod db_notifications {
     use flora_core::{
         config::Config,
         models::{
-            Membership, Notification, NotificationType, Organization, Role, Session, User,
-            Workspace,
+            Membership, Notification, NotificationType, Organization, Pagination, Role, Session,
+            User, Workspace,
         },
         repositories::{
             PgFileRepository, PgMembershipRepository, PgMessageRepository,
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
             PgSessionRepository, PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
         },
+        rls::begin_tenant,
         services::{
             ChannelService, FileService, MessageService, NotificationService, OrganizationService,
             RbacService, SessionService, TaskService, WorkspaceService,
@@ -969,7 +971,7 @@ mod db_notifications {
             .await?
             .ok_or_else(|| anyhow::anyhow!("expected Org B notification"))?;
 
-        let app = app(state);
+        let app = app(state.clone());
         let primary_id = primary_notif.id.to_string();
         let secondary_id = secondary_notif.id.to_string();
 
@@ -1083,6 +1085,177 @@ mod db_notifications {
             "Org B notification must remain unread after Org A read-all: {secondary_unread}"
         );
 
+        // Fase 0c: the same two-org isolation must hold when reads and writes run
+        // on a tenant-bound transaction executor (GUC = Org A), not on the pool.
+        let pool: &PgPool = &state.db_pool;
+        let user_a = seed.a.user.id;
+        let tx_a_notif = notif_repo
+            .create(Notification::new(
+                seed.org.id,
+                user_a,
+                NotificationType::TaskCompleted,
+                Uuid::now_v7(),
+                Some("/tasks".to_string()),
+            ))
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected tenant Org A notification"))?;
+        let tx_b_notif = notif_repo
+            .create(Notification::new(
+                org_b.id,
+                user_a,
+                NotificationType::FileShare,
+                Uuid::now_v7(),
+                Some("/files".to_string()),
+            ))
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected tenant Org B notification"))?;
+
+        let mut tenant_a = begin_tenant(pool, seed.org.id).await?;
+        let guc_org = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant_a.executor())
+        .await?;
+        anyhow::ensure!(
+            guc_org == seed.org.id.to_string(),
+            "tenant GUC must be bound to Org A {}: {guc_org}",
+            seed.org.id
+        );
+        let member =
+            ensure_user_in_org_in_tx(&state, tenant_a.executor(), seed.org.id, user_a).await;
+        anyhow::ensure!(member.is_ok(), "member guard in tenant tx: {member:?}");
+
+        let page_a = PgNotificationRepository::find_by_user_and_organization_in_tx(
+            tenant_a.executor(),
+            user_a,
+            seed.org.id,
+            &Pagination {
+                limit: 20,
+                offset: 0,
+            },
+        )
+        .await?;
+        let unread_a = PgNotificationRepository::find_unread_by_user_and_organization_in_tx(
+            tenant_a.executor(),
+            user_a,
+            seed.org.id,
+            &Pagination {
+                limit: 20,
+                offset: 0,
+            },
+        )
+        .await?;
+        let page_ids: Vec<Uuid> = page_a.items.iter().map(|n| n.id).collect();
+        let unread_ids: Vec<Uuid> = unread_a.items.iter().map(|n| n.id).collect();
+        anyhow::ensure!(
+            page_ids.contains(&tx_a_notif.id) && !page_ids.contains(&tx_b_notif.id),
+            "Org A tenant listing leaked Org B notification {}: {page_ids:?}",
+            tx_b_notif.id
+        );
+        anyhow::ensure!(
+            unread_ids.contains(&tx_a_notif.id)
+                && !unread_ids.contains(&tx_b_notif.id)
+                && !unread_ids.contains(&secondary_notif.id),
+            "Org A unread tenant listing leaked Org B notification {}: {unread_ids:?}",
+            tx_b_notif.id
+        );
+
+        let own_found =
+            PgNotificationRepository::find_by_id_in_tx(tenant_a.executor(), tx_a_notif.id).await?;
+        anyhow::ensure!(
+            own_found
+                .as_ref()
+                .is_some_and(|n| n.id == tx_a_notif.id && n.organization_id == seed.org.id),
+            "Org A notification must be visible via find_by_id_in_tx: {own_found:?}"
+        );
+        let foreign_found =
+            PgNotificationRepository::find_by_id_in_tx(tenant_a.executor(), tx_b_notif.id).await?;
+        anyhow::ensure!(
+            foreign_found
+                .as_ref()
+                .is_none_or(|n| n.organization_id != seed.org.id),
+            "Org B notification must not resolve as Org A via find_by_id_in_tx: {foreign_found:?}"
+        );
+
+        // The repository point lookup is deliberately unscoped (the route applies
+        // the org check); assert the tenant GUC itself hides Org B on this executor.
+        let tenant_sees_own = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                 SELECT 1 FROM notifications
+                 WHERE id = $1
+                   AND organization_id = NULLIF(current_setting('app.current_organization_id', true), '')::uuid
+             )",
+        )
+        .bind(tx_a_notif.id)
+        .fetch_one(tenant_a.executor())
+        .await?;
+        let tenant_sees_foreign = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                 SELECT 1 FROM notifications
+                 WHERE id = $1
+                   AND organization_id = NULLIF(current_setting('app.current_organization_id', true), '')::uuid
+             )",
+        )
+        .bind(tx_b_notif.id)
+        .fetch_one(tenant_a.executor())
+        .await?;
+        anyhow::ensure!(tenant_sees_own, "tenant GUC must see Org A notification");
+        anyhow::ensure!(
+            !tenant_sees_foreign,
+            "tenant GUC bound to Org A must not see Org B notification {}",
+            tx_b_notif.id
+        );
+
+        PgNotificationRepository::mark_all_as_read_in_organization_in_tx(
+            tenant_a.executor(),
+            user_a,
+            seed.org.id,
+        )
+        .await?;
+        tenant_a.reassert().await?;
+        tenant_a.commit().await?;
+
+        let mut verify_a = begin_tenant(pool, seed.org.id).await?;
+        let after_a = PgNotificationRepository::find_by_user_and_organization_in_tx(
+            verify_a.executor(),
+            user_a,
+            seed.org.id,
+            &Pagination {
+                limit: 20,
+                offset: 0,
+            },
+        )
+        .await?;
+        anyhow::ensure!(
+            after_a
+                .items
+                .iter()
+                .find(|n| n.id == tx_a_notif.id)
+                .is_some_and(|n| n.is_read),
+            "Org A notification must be read after mark_all_as_read_in_tx: {after_a:?}"
+        );
+        verify_a.rollback().await?;
+
+        let mut verify_b = begin_tenant(pool, org_b.id).await?;
+        let after_b = PgNotificationRepository::find_by_user_and_organization_in_tx(
+            verify_b.executor(),
+            user_a,
+            org_b.id,
+            &Pagination {
+                limit: 20,
+                offset: 0,
+            },
+        )
+        .await?;
+        anyhow::ensure!(
+            after_b
+                .items
+                .iter()
+                .find(|n| n.id == tx_b_notif.id)
+                .is_some_and(|n| !n.is_read),
+            "Org B notification must remain unread after Org A read-all: {after_b:?}"
+        );
+        verify_b.rollback().await?;
         Ok(())
     }
 }
