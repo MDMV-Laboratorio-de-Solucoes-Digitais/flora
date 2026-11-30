@@ -8,19 +8,18 @@ use axum::{
     routing::{delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::{Acquire, PgConnection};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::{Notification, NotificationType, Pagination, Task, TaskStatus};
-use flora_core::repositories::{
-    PgMembershipRepository, PgNotificationRepository, PgTaskRepository,
-};
-use flora_core::traits::{MembershipRepository, NotificationRepository, TaskRepository};
+use flora_core::repositories::PgTaskRepository;
+use flora_core::rls::{TenantTx, begin_tenant};
 use std::str::FromStr;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::tenant::{ensure_user_in_org, ensure_workspace_in_org};
+use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
 
 /// Query parameters for `GET /tasks`. Omitting the workspace keeps the legacy
 /// organization-wide view; supplying it scopes the list to that workspace.
@@ -136,6 +135,26 @@ impl From<Task> for TaskResponse {
     }
 }
 
+/// Reasserts the tenant GUC and commits, or rolls back on any handler error.
+///
+/// The handler's original error is preserved; a rollback failure is secondary.
+async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                return Err(err);
+            }
+            tenant.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// `GET /api/v1/tasks` — List tasks.
 async fn list_tasks(
     State(state): State<AppState>,
@@ -146,38 +165,47 @@ async fn list_tasks(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-
-    let task_repo = PgTaskRepository::new((*state.db_pool).clone());
-
-    let pagination = Pagination {
-        limit: 50,
-        offset: 0,
-    };
-    let page = if let Some(workspace_id) = query.workspace_id {
-        ensure_workspace_in_org(&state, org_id, workspace_id).await?;
-        state
-            .task_service
-            .list_tasks(workspace_id, pagination, None, Some(user_id))
+    let outcome = async {
+        let _ = PgTaskRepository::find_membership_in_tx(tenant.executor(), user_id, org_id)
             .await?
-    } else {
-        task_repo.find_by_assignee_id(user_id, pagination).await?
-    };
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    let tasks: Vec<TaskResponse> = page
-        .items
-        .into_iter()
-        .filter(|t| !t.is_deleted && t.organization_id == org_id)
-        .map(TaskResponse::from)
-        .collect();
+        let pagination = Pagination {
+            limit: 50,
+            offset: 0,
+        };
+        let page = if let Some(workspace_id) = query.workspace_id {
+            ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+            state
+                .task_service
+                .list_tasks_in_tx(
+                    tenant.executor(),
+                    workspace_id,
+                    &pagination,
+                    None,
+                    Some(user_id),
+                )
+                .await?
+        } else {
+            PgTaskRepository::find_by_assignee_id_in_tx(tenant.executor(), user_id, &pagination)
+                .await?
+        };
 
-    Ok(Json(tasks))
+        let tasks: Vec<TaskResponse> = page
+            .items
+            .into_iter()
+            .filter(|t| !t.is_deleted && t.organization_id == org_id)
+            .map(TaskResponse::from)
+            .collect();
+
+        Ok(Json(tasks))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `POST /api/v1/tasks` — Create a task.
@@ -190,52 +218,55 @@ async fn create_task(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let outcome = async {
+        let _ = PgTaskRepository::find_membership_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    // C045 / OWASP A01:2021 (CWE-639/BOLA): workspace_id from the request body is a
-    // selector, not proof of authorization. Reject a workspace outside the session's
-    // verified organization before creating the task (defense in depth alongside RLS).
-    ensure_workspace_in_org(&state, org_id, req.workspace_id).await?;
-    // Assignee (when provided) must belong to the session's verified org (BOLA guard).
-    if let Some(assignee_id) = req.assignee_id {
-        ensure_user_in_org(&state, org_id, assignee_id).await?;
+        // C045 / OWASP A01:2021 (CWE-639/BOLA): workspace_id from the request body is a
+        // selector, not proof of authorization. Reject a workspace outside the session's
+        // verified organization before creating the task (defense in depth alongside RLS).
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, req.workspace_id).await?;
+        // Assignee (when provided) must belong to the session's verified org (BOLA guard).
+        if let Some(assignee_id) = req.assignee_id {
+            ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+        }
+
+        let mut task = Task::new(req.workspace_id, org_id, user_id, &req.title);
+        task.description = req.description;
+        task.assignee_id = req.assignee_id;
+
+        let created = PgTaskRepository::create_in_tx(tenant.executor(), &task).await?;
+
+        // 020/021: best-effort assignment notification on effective initial assignment.
+        if let Some(assignee_id) = created.assignee_id
+            && let Err(e) = maybe_notify_task_assignment_in_tx(
+                tenant.executor(),
+                org_id,
+                None,
+                Some(assignee_id),
+                user_id,
+                created.id,
+            )
+            .await
+        {
+            tracing::warn!(
+                error = %e,
+                task_id = %created.id,
+                assignee_id = %assignee_id,
+                "Failed to create task assignment notification"
+            );
+        }
+
+        tracing::info!(task_id = %created.id, user_id = %user_id, "Task created");
+        Ok((StatusCode::CREATED, Json(TaskResponse::from(created))))
     }
+    .await;
 
-    let task_repo = PgTaskRepository::new((*state.db_pool).clone());
-    let mut task = Task::new(req.workspace_id, org_id, user_id, &req.title);
-    task.description = req.description;
-    task.assignee_id = req.assignee_id;
-
-    let created = task_repo.create(task).await?;
-
-    // 020/021: best-effort assignment notification on effective initial assignment.
-    if let Some(assignee_id) = created.assignee_id
-        && let Err(e) = maybe_notify_task_assignment(
-            &state,
-            org_id,
-            None,
-            Some(assignee_id),
-            user_id,
-            created.id,
-        )
-        .await
-    {
-        tracing::warn!(
-            error = %e,
-            task_id = %created.id,
-            assignee_id = %assignee_id,
-            "Failed to create task assignment notification"
-        );
-    }
-
-    tracing::info!(task_id = %created.id, user_id = %user_id, "Task created");
-    Ok((StatusCode::CREATED, Json(TaskResponse::from(created))))
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `GET /api/v1/tasks/{id}` — Get a task.
@@ -248,20 +279,25 @@ async fn get_task(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
-    let task_repo = PgTaskRepository::new((*state.db_pool).clone());
-    let task = task_repo
-        .find_by_id(task_id)
-        .await?
-        .ok_or_else(|| Error::TaskNotFound(task_id.to_string()))?;
+    let outcome = async {
+        let task = state
+            .task_service
+            .get_task_in_tx(tenant.executor(), task_id)
+            .await?;
 
-    if task.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "cross-organization access forbidden".to_string(),
-        ));
+        if task.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "cross-organization access forbidden".to_string(),
+            ));
+        }
+
+        Ok(Json(TaskResponse::from(task)))
     }
+    .await;
 
-    Ok(Json(TaskResponse::from(task)))
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `PATCH /api/v1/tasks/{id}` — Update a task.
@@ -275,66 +311,71 @@ async fn update_task(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
-    let task_repo = PgTaskRepository::new((*state.db_pool).clone());
-    let existing = task_repo
-        .find_by_id(task_id)
-        .await?
-        .ok_or_else(|| Error::TaskNotFound(task_id.to_string()))?;
+    let outcome = async {
+        let existing = state
+            .task_service
+            .get_task_in_tx(tenant.executor(), task_id)
+            .await?;
 
-    if existing.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "cross-organization access forbidden".to_string(),
-        ));
+        if existing.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "cross-organization access forbidden".to_string(),
+            ));
+        }
+
+        // 021 tri-state: omit => keep, null => clear, value => set (validate only a set).
+        if let Some(Some(assignee_id)) = req.assignee_id {
+            ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+        }
+        let old_assignee_id = existing.assignee_id;
+        let new_assignee_id = req.assignee_id.unwrap_or(old_assignee_id);
+
+        let status = req
+            .status
+            .as_ref()
+            .and_then(|s| TaskStatus::from_str(s).ok())
+            .unwrap_or(existing.status);
+
+        let updated = Task {
+            title: req.title.unwrap_or(existing.title),
+            description: req.description.or(existing.description),
+            assignee_id: new_assignee_id,
+            status,
+            updated_at: chrono::Utc::now(),
+            ..existing
+        };
+        let result = PgTaskRepository::update_in_tx(tenant.executor(), task_id, &updated).await?;
+
+        // 021: notify only on effective transition to an assigned, non-actor user.
+        if let Err(e) = maybe_notify_task_assignment_in_tx(
+            tenant.executor(),
+            org_id,
+            old_assignee_id,
+            new_assignee_id,
+            auth.user_id,
+            result.id,
+        )
+        .await
+        {
+            tracing::warn!(
+                error = %e,
+                task_id = %result.id,
+                assignee_id = ?new_assignee_id,
+                "Failed to create task assignment notification"
+            );
+        }
+
+        Ok(Json(TaskResponse::from(result)))
     }
+    .await;
 
-    // 021 tri-state: omit => keep, null => clear, value => set (validate only a set).
-    if let Some(Some(assignee_id)) = req.assignee_id {
-        ensure_user_in_org(&state, org_id, assignee_id).await?;
-    }
-    let old_assignee_id = existing.assignee_id;
-    let new_assignee_id = req.assignee_id.unwrap_or(old_assignee_id);
-
-    let status = req
-        .status
-        .as_ref()
-        .and_then(|s| TaskStatus::from_str(s).ok())
-        .unwrap_or(existing.status);
-
-    let updated = Task {
-        title: req.title.unwrap_or(existing.title),
-        description: req.description.or(existing.description),
-        assignee_id: new_assignee_id,
-        status,
-        updated_at: chrono::Utc::now(),
-        ..existing
-    };
-    let result = task_repo.update(task_id, updated).await?;
-
-    // 021: notify only on effective transition to an assigned, non-actor user.
-    if let Err(e) = maybe_notify_task_assignment(
-        &state,
-        org_id,
-        old_assignee_id,
-        new_assignee_id,
-        auth.user_id,
-        result.id,
-    )
-    .await
-    {
-        tracing::warn!(
-            error = %e,
-            task_id = %result.id,
-            assignee_id = ?new_assignee_id,
-            "Failed to create task assignment notification"
-        );
-    }
-
-    Ok(Json(TaskResponse::from(result)))
+    finish_tenant_tx(tenant, outcome).await
 }
 
-async fn maybe_notify_task_assignment(
-    state: &AppState,
+async fn maybe_notify_task_assignment_in_tx(
+    executor: &mut PgConnection,
     org_id: Uuid,
     old_assignee_id: Option<Uuid>,
     new_assignee_id: Option<Uuid>,
@@ -348,7 +389,6 @@ async fn maybe_notify_task_assignment(
         return Ok(());
     }
 
-    let notif_repo = PgNotificationRepository::new((*state.db_pool).clone());
     let notification = Notification::new(
         org_id,
         assignee_id,
@@ -357,8 +397,18 @@ async fn maybe_notify_task_assignment(
         None,
     );
     // 022: DB-enforced unread dedup (conflict-safe/idempotent); suppression is not an error.
-    let _ = notif_repo.create(notification).await?;
-    Ok(())
+    // A savepoint keeps this best-effort write from aborting the tenant transaction.
+    let mut savepoint = executor.begin().await.map_err(Error::from_sqlx)?;
+    match PgTaskRepository::create_notification_in_tx(&mut savepoint, &notification).await {
+        Ok(_) => {
+            savepoint.commit().await.map_err(Error::from_sqlx)?;
+            Ok(())
+        }
+        Err(err) => {
+            let _ = savepoint.rollback().await;
+            Err(err)
+        }
+    }
 }
 
 /// `DELETE /api/v1/tasks/{id}` — Soft-delete a task.
@@ -371,20 +421,28 @@ async fn delete_task(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
-    let task_repo = PgTaskRepository::new((*state.db_pool).clone());
-    let existing = task_repo
-        .find_by_id(task_id)
-        .await?
-        .ok_or_else(|| Error::TaskNotFound(task_id.to_string()))?;
+    let outcome = async {
+        let existing = state
+            .task_service
+            .get_task_in_tx(tenant.executor(), task_id)
+            .await?;
 
-    if existing.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "cross-organization access forbidden".to_string(),
-        ));
+        if existing.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "cross-organization access forbidden".to_string(),
+            ));
+        }
+
+        state
+            .task_service
+            .delete_task_in_tx(tenant.executor(), task_id)
+            .await?;
+        tracing::info!(task_id = %task_id, "Task soft-deleted");
+        Ok(StatusCode::NO_CONTENT)
     }
+    .await;
 
-    task_repo.soft_delete(task_id).await?;
-    tracing::info!(task_id = %task_id, "Task soft-deleted");
-    Ok(StatusCode::NO_CONTENT)
+    finish_tenant_tx(tenant, outcome).await
 }

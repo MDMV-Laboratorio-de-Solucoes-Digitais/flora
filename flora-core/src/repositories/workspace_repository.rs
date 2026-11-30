@@ -1,7 +1,7 @@
 //! Workspace repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -19,6 +19,32 @@ impl PgWorkspaceRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+    /// Finds a workspace by id through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_id_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        id: Uuid,
+    ) -> Result<Option<Workspace>> {
+        tracing::trace!(
+            workspace_id = %id,
+            repository = ?self,
+            "workspace lookup in tenant transaction"
+        );
+        let workspace = sqlx::query_as::<_, Workspace>(
+            "SELECT id, organization_id, name, description, created_at, updated_at
+             FROM workspaces
+             WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(workspace)
     }
 }
 

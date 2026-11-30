@@ -1,7 +1,7 @@
 //! Membership repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -19,6 +19,35 @@ impl PgMembershipRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+    /// Finds a membership through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_user_and_organization_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Result<Option<Membership>> {
+        tracing::trace!(
+            user_id = %user_id,
+            organization_id = %organization_id,
+            repository = ?self,
+            "membership lookup in tenant transaction"
+        );
+        let membership = sqlx::query_as::<_, Membership>(
+            "SELECT user_id, organization_id, role_id, joined_at, metadata
+             FROM memberships
+             WHERE user_id = $1 AND organization_id = $2",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(membership)
     }
 }
 
