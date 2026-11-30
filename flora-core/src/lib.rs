@@ -26,6 +26,7 @@ pub mod error;
 pub mod migrations;
 pub mod models;
 pub mod repositories;
+pub mod rls;
 pub mod services;
 pub mod storage;
 pub mod traits;
