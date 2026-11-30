@@ -6,6 +6,7 @@
 //! session (`AuthExtractor::require_org()`). RLS is defense in depth, not a
 //! replacement for this check (ADR-0005, OWASP Multi-Tenant Cheat Sheet).
 
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
@@ -59,6 +60,66 @@ pub async fn ensure_user_in_org(state: &AppState, org_id: Uuid, user_id: Uuid) -
     let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
     let membership = membership_repo
         .find_by_user_and_organization(user_id, org_id)
+        .await?;
+    if membership.is_none() {
+        return Err(Error::Validation {
+            field: "assignee_id".to_string(),
+            message: "assignee not found".to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// Ensure `workspace_id` belongs to `org_id` using an already tenant-bound transaction.
+///
+/// Mirrors [`ensure_workspace_in_org`] but issues the lookup on `conn`, so the
+/// guard observes the same transaction and tenant GUC as the guarded writes.
+/// The pool is used only to build the repository handle, never for the query.
+///
+/// # Errors
+///
+/// Returns an error when the query fails, the workspace is missing, or the
+/// workspace belongs to another organization.
+pub async fn ensure_workspace_in_org_in_tx(
+    state: &AppState,
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    workspace_id: Uuid,
+) -> Result<()> {
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let workspace = workspace_repo
+        .find_by_id_in_tx(conn, workspace_id)
+        .await?
+        .ok_or_else(|| Error::Validation {
+            field: "workspace_id".to_string(),
+            message: "workspace not found".to_string(),
+        })?;
+    if workspace.organization_id != org_id {
+        return Err(Error::Validation {
+            field: "workspace_id".to_string(),
+            message: "workspace not found".to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// Ensure `user_id` is a member of `org_id` using an already tenant-bound transaction.
+///
+/// Mirrors [`ensure_user_in_org`] but issues the lookup on `conn`. The error
+/// deliberately does not disclose whether the user exists.
+///
+/// # Errors
+///
+/// Returns an error when the query fails or the user is not a member of `org_id`.
+pub async fn ensure_user_in_org_in_tx(
+    state: &AppState,
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    user_id: Uuid,
+) -> Result<()> {
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let membership = membership_repo
+        .find_by_user_and_organization_in_tx(conn, user_id, org_id)
         .await?;
     if membership.is_none() {
         return Err(Error::Validation {
