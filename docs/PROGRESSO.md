@@ -686,3 +686,25 @@ permanecem intactas; apenas acréscimos.
 - **`[NV]`** CI futura, produção/deploy, credenciais, reconciliação Forgejo e decisões humanas: reconsultar ao vivo antes de agir.
 
 - **Correção append-only (2026-11-26T19:50Z):** a referência ao INBOX de 26/11 na nota anterior é histórica/`[NV]`; o arquivo não existe neste checkout. O pacote de escalonamento ao SWE é `.specify/memory/STATE.md:1133-1145`.
+
+## Estado verificado — 2026-11-29T12:14Z (drenagem de PRs e escalonamento, append-only)
+
+- **`[EV]`** FONTE_FACTORY `18be3fb3`; `github/dev=e47eadefac`, `github/main=a075a6ea8b`; 1 worktree, 0 stashes; `git diff github/dev -- AGENTS.md` vazio. Gate 11 legs / 89; required checks verdes nos heads de #443/#444/#445; `mirror` advisory FAIL.
+- **`[EV]`** PR #443 revalidado e escalonado (comentário 7255668110). PR #444 ACR `correct` (comentário 7255655806) e PR #445 ACR sem bloqueio de código (comentário 7255657410), ambos blocked por FORGE-01/Tier-4 e ausência de roteiro versionado. Nenhum merge/deploy/force-push por agente.
+- **`[INF]`** Sem candidato elegível de implementação/correção; RLS, credenciais, DMs, E2E real e rastreabilidade SDD dependem de autorização/capacidade ou têm `fechamento=0`.
+- **`[NV]`** credenciais Coolify, reconciliação Forgejo, produção e estado remoto após 12:14Z.
+
+## Estado verificado — 2026-11-29T16:40Z (promoção humana e deploy, append-only)
+
+- **`[EV]`** `git fetch github dev main`: `dev=dbf4d34b9b`, `main=e03820cefd`. PRs [#444](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/444), [#445](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/445) e [#443](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/443) MERGED por decisão humana às 13:55:15Z, 13:55:17Z e 14:13:55Z; zero PRs abertos; required checks verdes nos heads atuais; proteção intacta.
+- **`[EV]`** Deploy automático em produção disparado pelo merge em `main`: API e Web `success` às 14:13:58Z/14:13:57Z. Efeitos reais e credenciais seguem **`[NV]`**.
+- **`[EV]`** FONTE_FACTORY `89059bda`; contagens SDD inalteradas (111 assessments, 112 specs, 9 bugs, 108 validate/release); `feature.json` ancora `specs/110-mutation-pilot`; scripts SDD baratos ausentes por decisão registrada.
+- **`[INF]`** Sem candidato elegível de implementação/correção; bloqueios restantes são autorização/capacidade/refinamento. Nenhum agente mesclou, deployou, force-pushou ou alterou proteção.
+
+## Estado verificado — 2026-11-30 (ciclo 130: herança e consolidação, append-only)
+
+- **`[EV]`** PR [#452](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/452) (`feature/129-rls-notifications`, RLS Fase 0c em `notifications`) mesclado em `dev` (`2d5c33b5fd`) sob CI verde (ADR-0003); worktree `.specify/queue/worktrees/rls-notifications-20261130` removida.
+- **`[EV]`** Reconciliação `github/main` (`45c2ce0de8`) → `chore/130-inherit-and-consolidate` (`git merge --no-edit github/main`), integrando `chore/speckit-1.4.3-upgrade` (`aa7be315b8`, Spec Kit v1.4.3 + `--require-spec`/`FEATURE_DIR`).
+- **`[EV]`** Fechamento de pendências herdadas: unificada `TenantTx` única por requisição em `flora-api/src/routes/notifications.rs` (ACR A2 do ciclo 129), preenchido `specs/128-rls-tenant-guards/spec.md` (ACR P3 do ciclo 128), atualizado `AGENTS.md` para 11 legs / 92 contratos (`tasks 7`), arquivado plano defasado `FLORA_AGENTS_MD_SYNTHESIS_PLAN.md` em `.specify/queue/consolidation-archive-20261127/` e descartado replay obsoleto `update/agents-md`.
+- **`[EV]`** Gates locais em PostgreSQL 18 descartável (`:15441`) e workspace: `contract::notifications::db_` (`6/6`), `contract::tasks::db::db_` (`7/7`), `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace` (`148/148`), `check_gate_integrity.py --remote` (`PASS`, 11 legs / 92 pisos), `check_deploy_workflows.py` + `--self-test` (`PASS`), e frontend (`check`/`lint`/`test:unit server`/`build`) todos exit 0.
+- **`[NV]`** CI remoto do PR 130, limpeza final de branches órfãs pós-merge, promoção `dev → main`, tag `vX.Y.Z` e deploy em produção permanecem sob responsabilidade do fluxo de PR/SWE.

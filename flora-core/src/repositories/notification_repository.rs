@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use chrono::Utc;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -20,6 +20,126 @@ impl PgNotificationRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Finds a notification by ID through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_id_in_tx(
+        executor: &mut PgConnection,
+        id: Uuid,
+    ) -> Result<Option<Notification>> {
+        let notification = sqlx::query_as::<_, Notification>(
+            "SELECT id, organization_id, user_id, event_type, target_id, target_url, is_read, created_at, updated_at
+             FROM notifications
+             WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(notification)
+    }
+
+    /// Finds unread notifications for a user in an organization through an already
+    /// tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_unread_by_user_and_organization_in_tx(
+        executor: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+        pagination: &Pagination,
+    ) -> Result<crate::models::Page<Notification>> {
+        let limit = pagination.resolved_limit();
+        let notifications = sqlx::query_as::<_, Notification>(
+            "SELECT id, organization_id, user_id, event_type, target_id, target_url, is_read, created_at, updated_at
+             FROM notifications
+             WHERE user_id = $1 AND organization_id = $2 AND is_read = false
+             ORDER BY created_at DESC
+             LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .bind(limit)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(crate::models::Page::new(notifications, None))
+    }
+
+    /// Finds all notifications for a user in an organization through an already
+    /// tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_user_and_organization_in_tx(
+        executor: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+        pagination: &Pagination,
+    ) -> Result<crate::models::Page<Notification>> {
+        let limit = pagination.resolved_limit();
+        let notifications = sqlx::query_as::<_, Notification>(
+            "SELECT id, organization_id, user_id, event_type, target_id, target_url, is_read, created_at, updated_at
+             FROM notifications
+             WHERE user_id = $1 AND organization_id = $2
+             ORDER BY created_at DESC
+             LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .bind(limit)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(crate::models::Page::new(notifications, None))
+    }
+
+    /// Marks one notification as read through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails or no notification matches the ID.
+    pub async fn mark_as_read_in_tx(executor: &mut PgConnection, id: Uuid) -> Result<()> {
+        let result = sqlx::query("UPDATE notifications SET is_read = true WHERE id = $1")
+            .bind(id)
+            .execute(&mut *executor)
+            .await
+            .map_err(Error::from_sqlx)?;
+        if result.rows_affected() == 0 {
+            return Err(Error::NotificationNotFound(id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Marks all unread notifications for a user in an organization as read through an
+    /// already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn mark_all_as_read_in_organization_in_tx(
+        executor: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Result<()> {
+        let _ = sqlx::query(
+            "UPDATE notifications
+             SET is_read = true, updated_at = NOW()
+             WHERE user_id = $1 AND organization_id = $2 AND is_read = false",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .execute(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(())
     }
 }
 
