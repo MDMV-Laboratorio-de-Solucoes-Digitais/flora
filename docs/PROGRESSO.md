@@ -729,3 +729,8 @@ permanecem intactas; apenas acréscimos.
 
 - Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, SemVer documental `0.22.0 -> 0.23.0`): qualificação completa `/speckit.assess.{intake,research,define,shape,decide}` (13 jurisdições, 13 concorrentes, `ADOPT/ADAPT/DEFER/AVOID/REJECT`) + hardening UX/WCAG/anti-lockout no Bootstrap, `PasswordGeneratorField.svelte` e `i18n`.
 - **[EV]** `check`/`lint`/`test:unit`/`build` PASS e `bun run test:e2e` **4 passed (50.1s)** + `18/18` WCAG 2.2 AA `sem achados`. **[NV]** CI remoto, ACR, merge e produção.
+
+### Estado verificado — 2026-12-01 (ciclo 138 — fechamento Fase 0 RLS; append-only)
+
+- Ciclo 138 (`138-rls-ws-org`, `#474..#475`, SemVer documental `0.23.0 -> 0.24.0`): migra `org.rs`, `websocket.rs` e `auth.rs::select_organization` para `TenantTx`, encerrando 100% da Fase 0 do `RLS-01`.
+- **[EV]** `contract::websocket::db_` `9/9`, `contract::auth::db_` `25/25`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `check_deploy_workflows.py --self-test` `PASS`, `cargo fmt`/`clippy`/`deny`/`test --workspace` RC 0 e prova PG18 nas 9 tabelas tenant diretas + `organizations` PASS. **[NV]** CI remoto, ACR, merge e produção.
