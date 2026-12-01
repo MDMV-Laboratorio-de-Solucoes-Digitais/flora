@@ -14,4 +14,4 @@
    - `apps/frontend/src/lib/components/rbac/MemberManager.svelte` (checkbox `#member-create-account` + `#member-display-name` + `PasswordGeneratorField mode="admin-provision"`).
    - `apps/frontend/tests/e2e/seed-flow.e2e.ts` (Passo 11 + `password/login` 200 OK + axe WCAG 2.2 AA).
 4. **Fatia 4 — SDD, Briefing & Promotion (`[135][T-004]`, #465):**
-   - Capturas Before/After em Gist público, `converge.md`, Briefing de Compreensão, `validate.md`, `release.md` (`0.19.0 -> 0.20.0`), ledgers e PRs.
+   - Capturas Before/After em Gist público, `converge.md`, Briefing de Compreensão, `validate.md`, `release.md` (`0.20.0 -> 0.21.0`), ledgers e PRs.
