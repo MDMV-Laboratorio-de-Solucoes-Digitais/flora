@@ -362,3 +362,7 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 ## Estado verificado — 2026-12-01 (ciclo 135; append-only)
 
 - Ciclo 135 (`135-password-generator`, `#462..#465`, `0.20.0 -> 0.21.0`): fecha `BF-PG-01` com gerador CSPRNG de senhas fortes no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico sob `TenantTx` em `POST /api/v1/roles/members` (`rbac: 6`, `93` contratos DB). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 136; append-only)
+
+- Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, `0.21.0 -> 0.22.0`): conclui Fase 0h do RLS em `rbac.rs` (9 handlers) e `hitl.rs` sob `TenantTx`, com `rbac: 6`, `hitl: 3` (`93 total`) e prova PG18 descartável verde. **[NV]** CI remoto, ACR e produção.
