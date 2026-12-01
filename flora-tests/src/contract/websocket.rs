@@ -237,6 +237,32 @@ mod db_websocket {
         Ok(response.status())
     }
 
+    async fn assert_tenant_guc_bound_and_not_leaked(
+        state: &AppState,
+        org_id: Uuid,
+    ) -> anyhow::Result<()> {
+        let mut tenant = flora_core::rls::begin_tenant(&state.db_pool, org_id).await?;
+        let active: Option<String> =
+            sqlx::query_scalar("SELECT current_setting('app.current_organization_id', true)")
+                .fetch_one(tenant.executor())
+                .await?;
+        anyhow::ensure!(
+            active.as_deref() == Some(&org_id.to_string()),
+            "expected tenant GUC {org_id}, got {active:?}"
+        );
+        tenant.commit().await?;
+        let leaked: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            leaked.is_none(),
+            "tenant GUC leaked across pool: {leaked:?}"
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 014)"]
     async fn db_ws_valid_session_accepted() -> anyhow::Result<()> {
@@ -245,6 +271,7 @@ mod db_websocket {
         };
         let user = seed_user(&state, "valid").await?;
         let org = seed_org(&state, "valid").await?;
+        assert_tenant_guc_bound_and_not_leaked(&state, org.id).await?;
         let jti = format!("jti-ws-valid-{}", Uuid::now_v7());
         seed_session(
             &state,
