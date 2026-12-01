@@ -27,6 +27,10 @@ Os seis handlers de `/api/v1/files` executam membership/workspace guards e opera
 - **R5** — nenhum bug reportado em `.specify/bugs/` acionado.
 - **R6/R7** — ver `release.md` e nota em `.specify/memory/STATE.md`.
 
+## ACR remediation
+
+The independent ACR (`needs_changes`, advisory) raised a staged-upload leak on post-staging multipart errors, pre-commit cleanup on `reassert` failure, blob deletion before the soft-delete commit, and membership/validation ordering. All four were fixed in `699dc01fb5`; the contract now includes a post-staging invalid-`workspace_id` scenario asserting 0 orphan blobs. Re-run: `cargo test --workspace` 148/0/92; `contract::files::db_` 8/8; gate PASS 11/92; fmt/clippy/deny RC 0.
+
 ## `[NV]`
 
 Check-runs remotos no head do PR, ACR independente, merge em `dev`, atualização do PR #460 e promoção/deploy. RLS segue inativa em runtime.

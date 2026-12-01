@@ -55,6 +55,18 @@ A policy foi criada apenas no DB descartável (`ENABLE ROW LEVEL SECURITY` + `CR
 - (v) policy restritiva restaurada: 0 de A sob GUC B.
 - (vi) GUC transaction-local não vaza após commit: `EMPTY`.
 
+## ACR remediation — 2026-12-01T06:15Z
+
+The independent ACR returned `needs_changes` with four actionable findings. They were fixed in `699dc01fb5` and the verification was repeated:
+
+- **Finding 1 (high)**: all post-staging multipart errors now share one cleanup path; a new assertion sends `file` followed by an invalid `workspace_id` and proves the storage directory has 0 blobs after the 422.
+- **Finding 2 (medium)**: `reassert`/handler failure rolls back and removes staged bytes; an ambiguous commit failure keeps the bytes and logs for reconciliation.
+- **Finding 3 (medium)**: stored bytes are removed only after the soft-delete transaction commits; `soft_delete_file_in_tx` returns the metadata, and the route calls `delete_stored_file` after `finish_tenant_tx`.
+- **Finding 4 (low)**: membership is checked before the workspace/file validation on upload/list, preserving the previous 403 ordering for non-members.
+- **Info**: removed the unused `upload_file_in_tx`; release SemVer is explicitly documentary; the pooled GUC helper is complementary to the stronger `psql` proof (vi), which uses a single session and is not dependent on pool connection reuse.
+
+Re-run after the fix: `cargo fmt --all -- --check` RC 0; `clippy -D warnings` RC 0; `cargo test --workspace` **148 passed / 0 failed / 92 ignored**; `contract::files::db_` **8 passed / 0 failed** (2.79 s); `check_gate_integrity.py` **PASS 11 legs / 92**; `cargo deny` RC 0.
+
 ## `[NV]`
 
 CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #460 (`dev→main`) e efeitos de produção. RLS segue inerte em runtime.

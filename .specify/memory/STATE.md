@@ -1791,3 +1791,15 @@ RLS segue inerte em runtime; nenhuma policy/FORCE/role/credencial/migration alte
 ### `[NV]` e o que resta
 
 CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #460 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+### Remediação ACR — 2026-12-01T06:15Z (ciclo 134, append-only)
+
+O ACR independente devolveu `needs_changes` com quatro achados acionáveis. Correções no commit `699dc01fb5`:
+
+- **High**: todo erro pós-staging do multipart passa por um único caminho de cleanup; novo cenário no contrato envia `file` e depois `workspace_id` inválido e verifica 0 blobs órfãos após 422.
+- **Medium**: falha de `reassert`/handler faz rollback e remove o staging; falha ambígua de commit mantém os bytes e loga para reconciliação.
+- **Medium**: os bytes do delete são removidos somente após o commit do soft-delete (`soft_delete_file_in_tx` retorna metadata; rota chama `delete_stored_file` depois de `finish_tenant_tx`).
+- **Low**: membership é checado antes de `workspace_id`/`file` em upload/list, preservando o 403 anterior para não-membros.
+- **Info**: removido `upload_file_in_tx` sem callers; SemVer do release explicitamente documental; helper de GUC do pool é complementar à prova `psql` (vi).
+
+Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 0 failed / 92 ignored; `contract::files::db_` 8 passed / 0 failed; gate PASS 11 legs / 92. CI remoto/ACR/merge/promoção seguem `[NV]`.

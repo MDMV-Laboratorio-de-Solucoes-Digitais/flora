@@ -4,7 +4,7 @@
 
 ## SemVer
 
-`0.19.0 → 0.20.0` — MINOR. Mudança interna no slice de arquivos: membership, workspace guard e operações de banco passam a executar na transação tenant; upload separa staging de storage da persistência de metadata/quota. Nenhuma alteração de contrato HTTP, DTO, rota, status, header, limite ou quota. A série documental segue a convenção dos ciclos 128–133; os manifests permanecem em `0.1.0` e o bump/tag continuam sob decisão do SWE.
+`0.19.0 → 0.20.0` — MINOR na linha documental de releases (os manifests permanecem em `0.1.0` até o SWE decidir o bump/tag). Mudança interna no slice de arquivos: membership, workspace guard e operações de banco passam a executar na transação tenant; upload separa staging de storage da persistência de metadata/quota. Nenhuma alteração de contrato HTTP, DTO, rota, status, header, limite ou quota. A série documental segue a convenção dos ciclos 128–133.
 
 ## Changelog
 
