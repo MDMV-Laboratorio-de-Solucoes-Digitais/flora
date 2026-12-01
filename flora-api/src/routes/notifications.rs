@@ -8,6 +8,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
@@ -53,27 +54,28 @@ pub fn create_notifications_router() -> Router<AppState> {
         .route("/{id}/read", post(mark_as_read))
 }
 
-async fn ensure_member(auth: &AuthExtractor, state: &AppState) -> Result<Uuid> {
-    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+fn require_org_uuid(auth: &AuthExtractor) -> Result<Uuid> {
+    auth.require_org().map_err(|(_s, m)| Error::Validation {
         field: "organization_id".to_string(),
         message: m,
-    })?;
-    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    })
+}
 
-    let outcome = async {
-        match ensure_user_in_org_in_tx(state, tenant.executor(), org_id, auth.user_id).await {
-            Ok(()) => Ok(org_id),
-            // The shared guard reports a missing member as a validation error; the
-            // notification routes keep their 403 semantics for non-members.
-            Err(Error::Validation { field, .. }) if field == "assignee_id" => {
-                Err(Error::Forbidden("Not a member".to_string()))
-            }
-            Err(err) => Err(err),
+async fn ensure_member_in_tx(
+    state: &AppState,
+    executor: &mut PgConnection,
+    org_id: Uuid,
+    user_id: Uuid,
+) -> Result<()> {
+    match ensure_user_in_org_in_tx(state, executor, org_id, user_id).await {
+        Ok(()) => Ok(()),
+        // The shared guard reports a missing member as a validation error; the
+        // notification routes keep their 403 semantics for non-members.
+        Err(Error::Validation { field, .. }) if field == "assignee_id" => {
+            Err(Error::Forbidden("Not a member".to_string()))
         }
+        Err(err) => Err(err),
     }
-    .await;
-
-    finish_tenant_tx(tenant, outcome).await
 }
 
 /// Reasserts the tenant GUC and commits, or rolls back on any handler error.
@@ -119,12 +121,13 @@ async fn list_notifications(
     auth: AuthExtractor,
     Query(params): Query<ListNotificationsQuery>,
 ) -> Result<Json<Vec<NotificationResponse>>> {
-    let org_id = ensure_member(&auth, &state).await?;
+    let org_id = require_org_uuid(&auth)?;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
     let limit = resolve_list_limit(params.limit);
 
     let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
         let pagination = Pagination { limit, offset: 0 };
         let page = if params.unread_only.unwrap_or(false) {
             PgNotificationRepository::find_unread_by_user_and_organization_in_tx(
@@ -163,11 +166,12 @@ async fn mark_as_read(
     auth: AuthExtractor,
     Path(notif_id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    let org_id = ensure_member(&auth, &state).await?;
+    let org_id = require_org_uuid(&auth)?;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
     let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
         let notif = PgNotificationRepository::find_by_id_in_tx(tenant.executor(), notif_id)
             .await?
             .ok_or_else(|| Error::NotificationNotFound(notif_id.to_string()))?;
@@ -195,10 +199,11 @@ async fn mark_all_as_read(
     State(state): State<AppState>,
     auth: AuthExtractor,
 ) -> Result<StatusCode> {
-    let org_id = ensure_member(&auth, &state).await?;
+    let org_id = require_org_uuid(&auth)?;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, auth.user_id).await?;
         PgNotificationRepository::mark_all_as_read_in_organization_in_tx(
             tenant.executor(),
             auth.user_id,
