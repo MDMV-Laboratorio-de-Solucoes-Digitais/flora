@@ -20,6 +20,7 @@ mod db_search {
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
             PgSessionRepository, PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
         },
+        rls::begin_tenant,
         services::{
             ChannelService, FileService, MessageService, NotificationService, OrganizationService,
             RbacService, SessionService, TaskService, WorkspaceService,
@@ -257,6 +258,62 @@ mod db_search {
         Ok((status, json))
     }
 
+    async fn assert_tenant_guc_bound_and_not_leaked(
+        state: &AppState,
+        org_id: Uuid,
+    ) -> anyhow::Result<()> {
+        let org_text = org_id.to_string();
+        let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+        let bound = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            bound == org_text,
+            "tenant GUC must be bound to org {org_text}: {bound}"
+        );
+
+        tenant.reassert().await?;
+        let reasserted = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            reasserted == org_text,
+            "reasserted tenant GUC must stay on org {org_text}: {reasserted}"
+        );
+
+        tenant.commit().await?;
+
+        // The connection may return to the pool asynchronously; give the pool a
+        // chance to settle, then drain every idle connection while holding them
+        // so no checkout can observe a different one.
+        for _ in 0..5 {
+            tokio::task::yield_now().await;
+        }
+        let mut verified = 0_usize;
+        let mut held = Vec::new();
+        while let Some(mut conn) = state.db_pool.try_acquire() {
+            let residual = sqlx::query_scalar::<_, Option<String>>(
+                "SELECT current_setting('app.current_organization_id', true)",
+            )
+            .fetch_one(&mut *conn)
+            .await?;
+            let clean = residual.as_deref().unwrap_or_default().is_empty();
+            anyhow::ensure!(clean, "tenant GUC leaked after commit: {residual:?}");
+            held.push(conn);
+            verified += 1;
+        }
+        anyhow::ensure!(
+            verified > 0,
+            "no pooled connection available for the post-commit GUC leak check"
+        );
+        drop(held);
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 019)"]
     async fn db_search_pg_fallback_returns_matching_message() -> anyhow::Result<()> {
@@ -386,7 +443,7 @@ mod db_search {
         )
         .await?;
 
-        let app = search_app(state);
+        let app = search_app(state.clone());
 
         let (status, body) = authed_get_json(
             app.clone(),
@@ -418,6 +475,8 @@ mod db_search {
             body["results"].as_array().is_some_and(Vec::is_empty),
             "deleted message must not be returned: {body}"
         );
+
+        assert_tenant_guc_bound_and_not_leaked(&state, seed_a.org.id).await?;
 
         Ok(())
     }
