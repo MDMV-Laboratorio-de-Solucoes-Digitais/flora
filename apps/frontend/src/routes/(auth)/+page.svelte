@@ -169,6 +169,7 @@
 				<CardDescription>{t['auth.setup.description']}</CardDescription>
 			</CardHeader>
 			<form
+				novalidate
 				onsubmit={(event) => {
 					event.preventDefault();
 					void handleBootstrap();
