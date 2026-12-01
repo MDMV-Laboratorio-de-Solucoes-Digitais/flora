@@ -8,7 +8,7 @@ Superfície de teste: CLI/SQL/HTTP (workspace Rust + contratos DB). **Captura de
 
 | # | Ação | Saída observada | Resultado |
 |---|---|---|---|
-| 1 | Estrutura: `grep -c 'begin_tenant' flora-api/src/routes/channels.rs` | `8` (6 handlers + 2 no fluxo de notificação) | PASS |
+| 1 | Estrutura: `grep -c 'begin_tenant' flora-api/src/routes/channels.rs` | `8` (7 call sites: 6 handlers + `maybe_notify_reply`; mais 1 import) | PASS |
 | 2 | Estrutura: `grep -c 'PgChannelRepository::new\|PgMessageRepository::new\|PgNotificationRepository::new' ...channels.rs` | `0` | PASS |
 | 3 | Estrutura: `grep -c '_in_tx'` nos repositórios | channel `3`, message `6`, notification `6` | PASS |
 | 4 | `cargo fmt --all -- --check` | RC 0 | PASS |

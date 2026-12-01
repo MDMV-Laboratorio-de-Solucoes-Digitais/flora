@@ -36,7 +36,7 @@ Como membro autenticado de uma organização, quero listar canais, listar e publ
 
 **Acceptance Scenarios**:
 
-1. **Given** sessão verificada da org A e membro dessa org, **When** `GET /api/v1/channels?workspace_id=...` é chamado, **Then** a associação é validada por `ensure_user_in_org_in_tx` no mesmo `TenantTx`, o workspace é lido e comparado a `org_id`, e `find_by_workspace_id_in_tx` devolve somente canais do workspace da org A.
+1. **Given** sessão verificada da org A e membro dessa org, **When** `GET /api/v1/channels?workspace_id=...` é chamado, **Then** a associação é validada por `PgMembershipRepository::find_by_user_and_organization_in_tx` no mesmo `TenantTx`, com `Error::Forbidden("Not a member")`, o workspace é lido e comparado a `org_id`, e `find_by_workspace_id_in_tx` devolve somente canais do workspace da org A.
 2. **Given** sessão verificada da org A, **When** `POST /api/v1/channels` cria um canal com workspace da org A, **Then** `create_in_tx` insere `organization_id = org_id` na mesma transação e a resposta é `201 Created` com `ChannelResponse` inalterado.
 3. **Given** sessão verificada da org A, **When** `POST /api/v1/channels` referencia workspace da org B, **Then** o handler responde `Error::Forbidden` sem executar escrita e a transação é revertida.
 4. **Given** sessão verificada da org A, **When** `GET /api/v1/channels/{id}/messages` é chamado sem `after`, **Then** `find_by_id_in_tx` confirma o canal da org A e `find_by_channel_id_in_tx` pagina (limite padrão 50, teto 100) na mesma transação; as mensagens são enriquecidas após o commit.
@@ -83,7 +83,7 @@ Como mantenedor, quero que a migração não altere pisos do gate, contratos exi
 
 - GUC ausente ou vazio ⇒ `NULL` ⇒ zero linhas; GUC não-vazio e inválido ⇒ erro de cast (`invalid input syntax for type uuid`), fail-closed por erro e não por zero linhas.
 - `X-Organization-ID`/`X-Workspace-ID` são seletores não autoritativos: nunca alimentam o GUC; a org vem apenas de `AuthExtractor::require_org()`.
-- Sessão sem org, `jti` revogado ou usuário que não é membro: `ensure_user_in_org_in_tx` rejeita antes de qualquer leitura/escrita de canal ou mensagem.
+- Sessão sem org, `jti` revogado ou usuário que não é membro: `find_by_user_and_organization_in_tx` recusa com `Error::Forbidden("Not a member")` antes de qualquer leitura/escrita de canal ou mensagem.
 - Workspace de outra org: comparação `workspace.organization_id != org_id` responde `Error::Forbidden` e a transação é revertida; nenhum canal é criado.
 - Canal de outra org em `{channel_id}`: `find_by_id_in_tx` não o retorna (ou a comparação `organization_id != org_id` falha) e o handler responde `Error::ChannelNotFound`/`Error::ChannelNotAccessible` conforme o caso atual, sem vazar existência.
 - Mensagem de outro canal/org em `{msg_id}`: `Error::MessageNotFound`; mensagem de outro autor na mesma org: `Error::Forbidden`. Nenhuma dessas verificações pode depender de leitura fora da transação.
