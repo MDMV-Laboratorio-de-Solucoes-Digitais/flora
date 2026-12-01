@@ -361,4 +361,4 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 
 ## Estado verificado — 2026-12-01 (ciclo 135; append-only)
 
-- Ciclo 135 (`135-password-generator`, `#462..#465`, `0.19.0 -> 0.20.0`): fecha `BF-PG-01` com gerador CSPRNG de senhas fortes no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico sob `TenantTx` em `POST /api/v1/roles/members` (`rbac: 6`, `93` contratos DB). **[NV]** CI remoto, ACR e produção.
+- Ciclo 135 (`135-password-generator`, `#462..#465`, `0.20.0 -> 0.21.0`): fecha `BF-PG-01` com gerador CSPRNG de senhas fortes no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico sob `TenantTx` em `POST /api/v1/roles/members` (`rbac: 6`, `93` contratos DB). **[NV]** CI remoto, ACR e produção.
