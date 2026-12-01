@@ -20,6 +20,7 @@ mod db {
         PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
         PgUserRepository, PgWorkspaceRepository,
     };
+    use flora_core::rls::begin_tenant;
     use flora_core::traits::{
         MembershipRepository, OrganizationRepository, RoleRepository, SessionRepository,
         UserRepository, WorkspaceRepository,
@@ -131,6 +132,115 @@ mod db {
         Ok((status, json_body(resp).await))
     }
 
+    async fn assert_cross_org_workspace_mutations_forbidden(
+        state: &AppState,
+        token: &str,
+        workspace_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        let auth_header = format!("Bearer {token}");
+        let cross_get = ws_app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/{workspace_id}"))
+                    .header("Authorization", auth_header.as_str())
+                    .body(Body::empty())?,
+            )
+            .await?;
+        anyhow::ensure!(
+            cross_get.status() == StatusCode::FORBIDDEN,
+            "cross-org GET status {}",
+            cross_get.status()
+        );
+
+        let cross_patch = ws_app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri(format!("/{workspace_id}"))
+                    .header("Authorization", auth_header.as_str())
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"name":"x"}"#))?,
+            )
+            .await?;
+        anyhow::ensure!(
+            cross_patch.status() == StatusCode::FORBIDDEN,
+            "cross-org PATCH status {}",
+            cross_patch.status()
+        );
+
+        let cross_delete = ws_app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/{workspace_id}"))
+                    .header("Authorization", auth_header.as_str())
+                    .body(Body::empty())?,
+            )
+            .await?;
+        anyhow::ensure!(
+            cross_delete.status() == StatusCode::FORBIDDEN,
+            "cross-org DELETE status {}",
+            cross_delete.status()
+        );
+
+        Ok(())
+    }
+
+    async fn assert_tenant_guc_bound_and_not_leaked(
+        state: &AppState,
+        org_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        let org_a_text = org_id.to_string();
+        let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+        let bound = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            bound == org_a_text,
+            "tenant GUC must be bound to Org A {org_a_text}: {bound}"
+        );
+
+        tenant.reassert().await?;
+        let reasserted = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            reasserted == org_a_text,
+            "reasserted tenant GUC must stay on Org A {org_a_text}: {reasserted}"
+        );
+
+        tenant.commit().await?;
+
+        for _ in 0..5 {
+            tokio::task::yield_now().await;
+        }
+        let mut verified = 0_usize;
+        let mut held = Vec::new();
+        while let Some(mut conn) = state.db_pool.try_acquire() {
+            let residual = sqlx::query_scalar::<_, Option<String>>(
+                "SELECT current_setting('app.current_organization_id', true)",
+            )
+            .fetch_one(&mut *conn)
+            .await?;
+            let clean = residual.as_deref().unwrap_or_default().is_empty();
+            anyhow::ensure!(clean, "tenant GUC leaked after commit: {residual:?}");
+            held.push(conn);
+            verified += 1;
+        }
+        anyhow::ensure!(
+            verified > 0,
+            "no pooled connection available for the post-commit GUC leak check"
+        );
+        drop(held);
+
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 044)"]
     async fn db_workspace_list_returns_seeded_workspace() -> anyhow::Result<()> {
@@ -180,6 +290,20 @@ mod db {
             .find_by_id_and_organization(role_b.id, seed_b.org.id)
             .await?;
         anyhow::ensure!(own.is_some(), "own role must still resolve");
+
+        let mut cross_tenant = begin_tenant(&state.db_pool, seed_a.org.id).await?;
+        let cross_in_tx = repo
+            .find_by_id_and_organization_in_tx(cross_tenant.executor(), role_b.id, seed_a.org.id)
+            .await?;
+        anyhow::ensure!(cross_in_tx.is_none(), "CROSS-ORG ROLE LEAK IN TENANT TX");
+        cross_tenant.commit().await?;
+
+        let mut own_tenant = begin_tenant(&state.db_pool, seed_b.org.id).await?;
+        let own_in_tx = repo
+            .find_by_id_and_organization_in_tx(own_tenant.executor(), role_b.id, seed_b.org.id)
+            .await?;
+        anyhow::ensure!(own_in_tx.is_some(), "own role must resolve in tenant tx");
+        own_tenant.commit().await?;
         Ok(())
     }
 
@@ -199,7 +323,7 @@ mod db {
             .create(Workspace::new(seed_b.org.id, "WS-B", None))
             .await?;
 
-        let (status, body) = authed_get(state, "/", &seed_a.token).await?;
+        let (status, body) = authed_get(state.clone(), "/", &seed_a.token).await?;
         anyhow::ensure!(status == StatusCode::OK, "list status {status}");
         let arr = body
             .as_array()
@@ -212,6 +336,10 @@ mod db {
             !arr.iter().any(|w| w["id"] == ws_b.id.to_string()),
             "CROSS-ORG LEAK: {body}"
         );
+
+        assert_cross_org_workspace_mutations_forbidden(&state, &seed_a.token, ws_b.id).await?;
+        assert_tenant_guc_bound_and_not_leaked(&state, seed_a.org.id).await?;
+
         Ok(())
     }
 }

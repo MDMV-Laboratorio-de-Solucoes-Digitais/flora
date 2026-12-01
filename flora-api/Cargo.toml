@@ -62,6 +62,7 @@ anyhow.workspace = true
 base64.workspace = true
 reqwest.workspace = true
 serde_urlencoded.workspace = true
+validator.workspace = true
 
 [dev-dependencies]
 wiremock.workspace = true
