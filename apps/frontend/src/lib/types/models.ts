@@ -32,6 +32,7 @@ export interface Message {
 	authorAvatarUrl?: string | null;
 	content: string;
 	threadId: UUID | null;
+	isEdited: boolean;
 	fileAttachments: FileAttachment[];
 	createdAt: ISO8601Date;
 	updatedAt: ISO8601Date | null;

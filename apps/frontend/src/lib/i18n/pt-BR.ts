@@ -149,6 +149,17 @@ export const t = {
 	'chat.send': 'Enviar',
 	'chat.replyPlaceholder': 'Responder ao tópico...',
 	'chat.reply': 'Responder',
+	'chat.edit': 'Editar',
+	'chat.delete': 'Excluir',
+	'chat.save': 'Salvar',
+	'chat.cancel': 'Cancelar',
+	'chat.deleteConfirm': 'Confirmar exclusão',
+	'chat.edited': 'editada',
+	'chat.editPlaceholder': 'Editar mensagem',
+	'chat.savedMessage': 'Mensagem editada',
+	'chat.deletedMessage': 'Mensagem excluída',
+	'chat.editFor': 'Editar mensagem de {author}',
+	'chat.deleteFor': 'Excluir mensagem de {author}',
 
 	// Busca
 	'search.ariaLabel': 'Buscar mensagens, tarefas e arquivos',
@@ -360,6 +371,8 @@ export const t = {
 	'error.deleteTask': 'Falha ao excluir tarefa',
 	'error.loadMessages': 'Falha ao carregar mensagens',
 	'error.sendMessage': 'Falha ao enviar mensagem',
+	'error.editMessage': 'Falha ao editar mensagem',
+	'error.deleteMessage': 'Falha ao excluir mensagem',
 	'error.searchFailed': 'Falha na busca.',
 
 	// Demonstração
