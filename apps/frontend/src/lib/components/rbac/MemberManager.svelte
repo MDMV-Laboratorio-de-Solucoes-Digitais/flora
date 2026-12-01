@@ -173,7 +173,11 @@
 			}
 		} catch (error) {
 			if (contextKey() === key) {
-				errorMessage = describeError(error, 'error.addMember', 'members.duplicate');
+				errorMessage = describeError(
+					error,
+					'error.addMember',
+					shouldCreateLocalAccount ? 'members.accountExistsConflict' : 'members.duplicate'
+				);
 			}
 		} finally {
 			isMutating = false;
@@ -188,6 +192,9 @@
 			draftRoleIds = {};
 			addEmail = '';
 			addRoleId = '';
+			addDisplayName = '';
+			addPassword = '';
+			shouldCreateLocalAccount = false;
 			errorMessage = '';
 			successMessage = '';
 			return;
@@ -197,6 +204,9 @@
 			draftRoleIds = {};
 			addEmail = '';
 			addRoleId = '';
+			addDisplayName = '';
+			addPassword = '';
+			shouldCreateLocalAccount = false;
 			errorMessage = '';
 			successMessage = '';
 			void loadMembers();
