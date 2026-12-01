@@ -586,4 +586,128 @@ mod db {
         delete_tasks_in_workspaces(pool, &[ws]).await?;
         Ok(())
     }
+
+    async fn seed_teammate(
+        state: &AppState,
+        org_id: Uuid,
+        display_name: &str,
+    ) -> anyhow::Result<Uuid> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(User::new(
+                &format!("teammate-{uniq}@example.test"),
+                display_name,
+            ))
+            .await?;
+        let role = PgRoleRepository::new((*state.db_pool).clone())
+            .create(Role::new(org_id, &format!("Member-{uniq}")))
+            .await?;
+        let _m = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org_id, role.id))
+            .await?;
+        Ok(user.id)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 139)"]
+    async fn db_task_workspace_list_includes_unassigned_and_teammate_tasks() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let bob_id = seed_teammate(&state, seed_a.org_id, "Bob Teammate").await?;
+
+        let (st_unassigned, _) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &seed_a.token,
+            Some(json!({
+                "title": "Unassigned task", "workspace_id": seed_a.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(st_unassigned == StatusCode::CREATED);
+        let (st_own, _) = call(state.clone(), "POST", "/", &seed_a.token, Some(json!({
+            "title": "Own task", "workspace_id": seed_a.workspace_id, "assignee_id": seed_a.user_id
+        }))).await?;
+        anyhow::ensure!(st_own == StatusCode::CREATED);
+        let (st_bob, _) = call(state.clone(), "POST", "/", &seed_a.token, Some(json!({
+            "title": "Bob task", "workspace_id": seed_a.workspace_id, "assignee_id": bob_id.to_string()
+        }))).await?;
+        anyhow::ensure!(st_bob == StatusCode::CREATED);
+        let _ = create_task(&state, &seed_b, "Org B task").await?;
+
+        let (status, list) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", seed_a.workspace_id),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list {status}: {list}");
+        let items = list
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array: {list}"))?;
+        anyhow::ensure!(
+            items.len() == 3,
+            "expected 3 workspace tasks, got {}: {list}",
+            items.len()
+        );
+        let unassigned = items
+            .iter()
+            .find(|t| t["title"] == "Unassigned task")
+            .ok_or_else(|| anyhow::anyhow!("missing unassigned"))?;
+        anyhow::ensure!(
+            unassigned["assignee_name"].is_null(),
+            "expected null assignee_name: {unassigned}"
+        );
+        let bob_item = items
+            .iter()
+            .find(|t| t["title"] == "Bob task")
+            .ok_or_else(|| anyhow::anyhow!("missing bob task"))?;
+        anyhow::ensure!(
+            bob_item["assignee_name"] == "Bob Teammate",
+            "expected Bob Teammate: {bob_item}"
+        );
+
+        let (f_status, f_list) = call(
+            state.clone(),
+            "GET",
+            &format!(
+                "/?workspace_id={}&assignee_id={bob_id}",
+                seed_a.workspace_id
+            ),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(f_status == StatusCode::OK, "filtered {f_status}: {f_list}");
+        let f_items = f_list
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array: {f_list}"))?;
+        anyhow::ensure!(
+            f_items.len() == 1 && f_items[0]["title"] == "Bob task",
+            "filter mismatch: {f_list}"
+        );
+
+        let (x_status, x_body) = call(
+            state,
+            "GET",
+            &format!(
+                "/?workspace_id={}&assignee_id={}",
+                seed_a.workspace_id, seed_b.user_id
+            ),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            x_status == StatusCode::UNPROCESSABLE_ENTITY && x_body["field"] == "assignee_id",
+            "cross-org assignee filter must fail 422: {x_status} {x_body}"
+        );
+        Ok(())
+    }
 }

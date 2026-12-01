@@ -734,3 +734,11 @@ permanecem intactas; apenas acréscimos.
 
 - Ciclo 138 (`138-rls-ws-org`, `#474..#475`, SemVer documental `0.23.0 -> 0.24.0`): migra `org.rs`, `websocket.rs` e `auth.rs::select_organization` para `TenantTx`, encerrando 100% da Fase 0 do `RLS-01`.
 - **[EV]** `contract::websocket::db_` `9/9`, `contract::auth::db_` `25/25`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `check_deploy_workflows.py --self-test` `PASS`, `cargo fmt`/`clippy`/`deny`/`test --workspace` RC 0 e prova PG18 nas 9 tabelas tenant diretas + `organizations` PASS. **[NV]** CI remoto, ACR, merge e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 139; append-only)
+
+- `[EV]` Ciclo 139 (`139-collaborative-workspace-tasks`) fecha `BF-TASK-01`: `GET /api/v1/tasks?workspace_id=` lista todas as tarefas ativas do workspace (com `assignee_name`, filtro `assignee_id` opcional); `/tasks` ganha seletor de status sem arraste (WCAG 2.2 SC 2.5.7), responsável, filtro e exclusão confirmada.
+- `[EV]` Local: contratos `tasks 8/8`, `notifications 6/6`, `check_gate_integrity.py` 11 legs / 94 total, Vitest server 100 testes, Playwright Chromium 4 passed com 0 achados WCAG 2.2 AA. Evidência: `.specify/validations/139-collaborative-workspace-tasks/evidence.md`.
+- `[EV]` Contagens por `find`: assessments=117, specs=124, validations=134, releases=120.
+- `[NV]` CI remoto no head do PR, ACR independente e promoção `dev -> main`.
+- Release proposta `0.24.0 -> 0.25.0` (documental; bump/tag ficam com o SWE).

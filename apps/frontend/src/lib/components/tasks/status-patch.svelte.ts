@@ -1,4 +1,5 @@
 import { BOARD_STATUSES, type BoardStatus } from './kanban.svelte';
+import type { BoardAssigneeOption, BoardTask } from './types';
 
 /**
  * Build the exact JSON body sent by PATCH /api/v1/tasks/{id} when a card moves
@@ -11,7 +12,30 @@ export function statusPatchBody(status: string): { body: string } | null {
 	return { body: JSON.stringify({ status: status as BoardStatus }) };
 }
 
+/** Build the tri-state PATCH body for assigning or unassigning a task. */
+export function assigneePatchBody(assigneeId: string | null): { body: string } {
+	const trimmed = assigneeId?.trim() ?? '';
+	return { body: JSON.stringify({ assignee_id: trimmed.length > 0 ? trimmed : null }) };
+}
+
 /** The endpoint path is derived from the task id, never interpolated from UI text. */
 export function statusPatchEndpoint(id: string): string {
 	return `/api/v1/tasks/${encodeURIComponent(id)}`;
+}
+
+/** The DELETE endpoint path is derived from the task id. */
+export function taskDeleteEndpoint(id: string): string {
+	return `/api/v1/tasks/${encodeURIComponent(id)}`;
+}
+
+/** Resolves a human-readable assignee label from backend enrichment or local member options. */
+export function resolveAssigneeLabel(
+	task: Pick<BoardTask, 'assignee_id' | 'assignee_name'>,
+	options: readonly BoardAssigneeOption[],
+	unassignedLabel: string
+): string {
+	const enriched = task.assignee_name?.trim();
+	if (enriched) return enriched;
+	if (!task.assignee_id) return unassignedLabel;
+	return options.find((opt) => opt.id === task.assignee_id)?.label ?? task.assignee_id;
 }
