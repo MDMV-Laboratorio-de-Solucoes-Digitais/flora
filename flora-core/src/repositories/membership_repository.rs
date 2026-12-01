@@ -49,6 +49,129 @@ impl PgMembershipRepository {
         .map_err(Error::from_sqlx)?;
         Ok(membership)
     }
+
+    /// Lists memberships for an organization through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_organization_id_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        organization_id: Uuid,
+    ) -> Result<Vec<Membership>> {
+        let memberships = sqlx::query_as::<_, Membership>(
+            "SELECT user_id, organization_id, role_id, joined_at, metadata
+             FROM memberships
+             WHERE organization_id = $1",
+        )
+        .bind(organization_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(memberships)
+    }
+
+    /// Creates a membership through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert fails.
+    pub async fn create_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        membership: Membership,
+    ) -> Result<Membership> {
+        let created = sqlx::query_as::<_, Membership>(
+            "INSERT INTO memberships (user_id, organization_id, role_id, metadata)
+             VALUES ($1, $2, $3, $4)
+             RETURNING user_id, organization_id, role_id, joined_at, metadata",
+        )
+        .bind(membership.user_id)
+        .bind(membership.organization_id)
+        .bind(membership.role_id)
+        .bind(&membership.metadata)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(created)
+    }
+
+    /// Updates a member's role through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the membership does not exist or the update fails.
+    pub async fn update_role_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+        role_id: Uuid,
+    ) -> Result<Membership> {
+        let updated = sqlx::query_as::<_, Membership>(
+            "UPDATE memberships
+             SET role_id = $3
+             WHERE user_id = $1 AND organization_id = $2
+             RETURNING user_id, organization_id, role_id, joined_at, metadata",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .bind(role_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        updated.ok_or(Error::MembershipNotFound)
+    }
+
+    /// Deletes a membership matching a specific role through an already tenant-bound
+    /// transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the delete fails.
+    pub async fn delete_with_role_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+        role_id: Uuid,
+    ) -> Result<bool> {
+        let result = sqlx::query(
+            "DELETE FROM memberships WHERE user_id = $1 AND organization_id = $2 AND role_id = $3",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .bind(role_id)
+        .execute(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Deletes a membership through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the membership does not exist or the delete fails.
+    pub async fn delete_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Result<()> {
+        let result =
+            sqlx::query("DELETE FROM memberships WHERE user_id = $1 AND organization_id = $2")
+                .bind(user_id)
+                .bind(organization_id)
+                .execute(&mut *conn)
+                .await
+                .map_err(Error::from_sqlx)?;
+        if result.rows_affected() == 0 {
+            return Err(Error::MembershipNotFound);
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
