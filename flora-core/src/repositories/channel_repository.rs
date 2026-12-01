@@ -1,7 +1,7 @@
 //! Channel repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -19,6 +19,71 @@ impl PgChannelRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Finds a channel through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_id_in_tx(
+        executor: &mut PgConnection,
+        id: Uuid,
+    ) -> Result<Option<Channel>> {
+        let channel = sqlx::query_as::<_, Channel>(
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at
+             FROM channels
+             WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(channel)
+    }
+
+    /// Lists channels in a workspace through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_workspace_id_in_tx(
+        executor: &mut PgConnection,
+        workspace_id: Uuid,
+    ) -> Result<Vec<Channel>> {
+        let channels = sqlx::query_as::<_, Channel>(
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at
+             FROM channels
+             WHERE workspace_id = $1
+             ORDER BY name",
+        )
+        .bind(workspace_id)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(channels)
+    }
+
+    /// Creates a channel through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert fails.
+    pub async fn create_in_tx(executor: &mut PgConnection, channel: &Channel) -> Result<Channel> {
+        let created = sqlx::query_as::<_, Channel>(
+            "INSERT INTO channels (id, workspace_id, organization_id, name, type)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at",
+        )
+        .bind(channel.id)
+        .bind(channel.workspace_id)
+        .bind(channel.organization_id)
+        .bind(&channel.name)
+        .bind(&channel.channel_type)
+        .fetch_one(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(created)
     }
 }
 
