@@ -136,6 +136,7 @@ mod db {
         state: &AppState,
         token: &str,
         workspace_id: uuid::Uuid,
+        owner_token: &str,
     ) -> anyhow::Result<()> {
         let auth_header = format!("Bearer {token}");
         let cross_get = ws_app(state.clone())
@@ -182,6 +183,19 @@ mod db {
             cross_delete.status() == StatusCode::FORBIDDEN,
             "cross-org DELETE status {}",
             cross_delete.status()
+        );
+
+        // A cross-org attempt must not mutate the foreign workspace: the owner
+        // still reads it with its original name after GET/PATCH/DELETE attempts.
+        let (owner_status, owner_body) =
+            authed_get(state.clone(), &format!("/{workspace_id}"), owner_token).await?;
+        anyhow::ensure!(
+            owner_status == StatusCode::OK,
+            "owner GET after cross-org attempts status {owner_status}: {owner_body}"
+        );
+        anyhow::ensure!(
+            owner_body["name"] == "WS-B",
+            "cross-org mutation changed the workspace: {owner_body}"
         );
 
         Ok(())
@@ -337,7 +351,13 @@ mod db {
             "CROSS-ORG LEAK: {body}"
         );
 
-        assert_cross_org_workspace_mutations_forbidden(&state, &seed_a.token, ws_b.id).await?;
+        assert_cross_org_workspace_mutations_forbidden(
+            &state,
+            &seed_a.token,
+            ws_b.id,
+            &seed_b.token,
+        )
+        .await?;
         assert_tenant_guc_bound_and_not_leaked(&state, seed_a.org.id).await?;
 
         Ok(())
