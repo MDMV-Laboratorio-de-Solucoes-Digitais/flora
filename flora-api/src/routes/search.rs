@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::repositories::PgMembershipRepository;
-use flora_core::traits::MembershipRepository;
+use flora_core::rls::{TenantTx, begin_tenant};
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
@@ -52,6 +52,26 @@ pub struct SearchResponse {
     pub source: String,
 }
 
+/// Reasserts the tenant GUC and commits, or rolls back on any handler error.
+///
+/// The handler's original error is preserved; a rollback failure is secondary.
+async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                return Err(err);
+            }
+            tenant.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// Creates the search router.
 pub fn create_search_router() -> Router<AppState> {
     Router::new().route("/", get(search))
@@ -68,41 +88,50 @@ async fn search(
         message: m,
     })?;
 
-    // Verify membership
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _membership = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let pool = (*state.db_pool).clone();
+    let membership_repo = PgMembershipRepository::new(pool.clone());
+    let mut tenant = begin_tenant(&pool, org_id).await?;
+    let user_id = auth.user_id;
 
-    let query = params.q.trim().to_string();
-    if query.is_empty() {
-        return Ok(Json(SearchResponse {
+    let outcome = async {
+        // Verify membership inside the tenant-bound transaction.
+        let _membership = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+
+        let query = params.q.trim().to_string();
+        if query.is_empty() {
+            return Ok(Json(SearchResponse {
+                query,
+                results: vec![],
+                source: "postgres".to_owned(),
+            }));
+        }
+
+        let limit = params.limit.unwrap_or(20).min(50);
+        let types: Option<Vec<String>> = params.result_type.as_ref().map(|t| {
+            t.split(',')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect()
+        });
+
+        // 023: Postgres FTS is the sole authoritative backend for this endpoint.
+        // Meilisearch was never wired to mutations (no index hooks, no `setup_index`),
+        // so trusting it when configured could serve empty/stale results while looking
+        // healthy. `flora-search` and the compose `search` profile are preserved as a
+        // dormant, non-authoritative capability for a gated future re-enablement.
+        let results = search_pg(tenant.executor(), org_id, &query, types.as_deref(), limit).await?;
+        Ok(Json(SearchResponse {
             query,
-            results: vec![],
+            results,
             source: "postgres".to_owned(),
-        }));
+        }))
     }
+    .await;
 
-    let limit = params.limit.unwrap_or(20).min(50);
-    let types: Option<Vec<String>> = params.result_type.as_ref().map(|t| {
-        t.split(',')
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect()
-    });
-
-    // 023: Postgres FTS is the sole authoritative backend for this endpoint.
-    // Meilisearch was never wired to mutations (no index hooks, no `setup_index`),
-    // so trusting it when configured could serve empty/stale results while looking
-    // healthy. `flora-search` and the compose `search` profile are preserved as a
-    // dormant, non-authoritative capability for a gated future re-enablement.
-    let results = search_pg(&state, org_id, &query, types.as_deref(), limit).await?;
-    Ok(Json(SearchResponse {
-        query,
-        results,
-        source: "postgres".to_owned(),
-    }))
+    finish_tenant_tx(tenant, outcome).await
 }
 
 #[derive(sqlx::FromRow)]
@@ -118,7 +147,7 @@ struct PgSearchRow {
     reason = "020 PG fallback keeps per-entity query branches explicit and deterministic"
 )]
 async fn search_pg(
-    state: &AppState,
+    executor: &mut sqlx::PgConnection,
     org_id: Uuid,
     query: &str,
     types: Option<&[String]>,
@@ -159,7 +188,7 @@ async fn search_pg(
         .bind(org_id)
         .bind(query)
         .bind(limit_i64)
-        .fetch_all(state.db_pool.as_ref())
+        .fetch_all(&mut *executor)
         .await?;
 
         for row in rows {
@@ -211,7 +240,7 @@ async fn search_pg(
         .bind(org_id)
         .bind(query)
         .bind(limit_i64)
-        .fetch_all(state.db_pool.as_ref())
+        .fetch_all(&mut *executor)
         .await?;
 
         for row in rows {
@@ -263,7 +292,7 @@ async fn search_pg(
         .bind(org_id)
         .bind(query)
         .bind(limit_i64)
-        .fetch_all(state.db_pool.as_ref())
+        .fetch_all(&mut *executor)
         .await?;
 
         for row in rows {

@@ -1728,3 +1728,38 @@ RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada.
 ### `[NV]` e o que resta
 
 CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+## Escolha 80/20 e DoD — 2026-12-01T04:12:57Z (RLS Fase 0f: busca, append-only)
+
+**session_title:** `flora - RLS Fase 0f: busca na transação tenant` · **session_id:** `orch-20261201T0412Z-rls-search`.
+
+- **[EV]** Gate de abertura: checkout limpo; 1 worktree, 0 stashes, 0 branches pendentes; `dev=origin/dev=dbf5f758c2`, `main=3a0c5312f6` e `main` ancestral de `dev`; zero PRs para `dev`; PR #456 (`dev→main`, ciclos 131+132) OPEN/CLEAN, único pendente deliberado já escalado. Gate PASS 11 legs/92 em dbf5f758c2. FONTE_FACTORY `8ab377ed`; nada transplantado. Codegraph `Index is up to date`; `docs/architecture/` inexistente (nada a re-finalizar no Archify).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `4×5×3×4×5 = 1200/3125`. Candidato: `IMPLEMENTAÇÃO` — migrar o slice `search` (1 handler, 3 queries FTS em `state.db_pool`) para `TenantTx`. Consumidor nomeado = membro autenticado que busca mensagens/tarefas/arquivos da própria organização em `GET /api/v1/search`. Avança RLS-01 (Fase 0f). Reprovados: bugs reportados (todos corrigidos/mergeados, nenhum com reprodução aberta), Fase 4 (autorização Tier-4), `rbac`/demais rotas (maiores, próximos incrementos), P3 documentais (REFINAMENTO, fechamento=0).
+- **DoD (0.9):** artefato final = `search` executando associação e as três consultas FTS (messages/tasks/files) numa única `TenantTx` derivada de `require_org()`, com `search_pg` recebendo `&mut PgConnection`, `reassert()` antes do commit e rollback preservando o erro; contrato `contract::search` estendido com GUC/reassert/ausência de vazamento via helper, sem novas funções `db_` (piso `search=8`); `validate.md`/`release.md` do ciclo 133. Comando que prova = `cargo test -p flora-tests 'contract::search::db_' -- --ignored --test-threads=1` (8 passed) e `python3 scripts/ci/check_gate_integrity.py` (11 legs / 92 pisos, RC 0). Item do backlog = RLS-01 avança; nenhuma policy/`FORCE` em runtime, nenhum DTO/rota/status alterado.
+
+## Execução e fechamento local — 2026-12-01T04:21:07Z (ciclo 133: busca, append-only)
+
+**session_title:** `flora - RLS Fase 0f: busca na transação tenant` · **session_id:** `orch-20261201T0412Z-rls-search`.
+
+### Contexto
+
+Ciclo aberto sobre `dev@dbf5f758c2` (main ancestral; sem reconciliação). Entrega: Fase 0f do RLS — o handler de busca passa a executar sob a transação tenant, cobrindo as três tabelas FTS antes da promoção de policies (ADR-0005/0006). Commit de código `a68ee3f1ec`; branch `feature/133-rls-search`; worktree `.specify/queue/worktrees/rls-search-20261201`.
+
+### Inventário implementado
+
+- `GET /api/v1/search` abre uma `TenantTx` com `org_id` de `require_org()`; associação via `find_by_user_and_organization_in_tx` (403 "Not a member") e as três consultas FTS (messages/tasks/files) rodam no mesmo executor; `reassert()` antes do commit e `finish_tenant_tx` com rollback preservando o erro.
+- `search_pg` passa a receber `&mut PgConnection`; SQL, bindings, ordenação, limite 20/50, normalização de tipos, short-circuit de query vazia, DTO e `source: "postgres"` inalterados.
+- Contrato `contract::search` estendido com helper `assert_tenant_guc_bound_and_not_leaked` (GUC, reassert, drenagem de conexões ociosas); sem novas funções `db_`, piso `search=8`.
+- `specs/133-rls-search/spec.md`, `test-roadmap.md`, `evidence.md`, `validate.md` e `release.md` do ciclo.
+
+### Evidência confirmada `[EV]`
+
+`cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo test --workspace` 148 passed/93 ignored RC 0; `contract::search::db_` 8 passed em PG18.7 descartável (`127.0.0.1:15433/flora_133`); prova RLS: GUC ativo 1/1/1 (messages/tasks/files), sem GUC 0/0/0, cross-org 0/0/0, mutação permissiva 1, restaurada 0, GUC vazio pós-commit; `check_gate_integrity.py` PASS 11 legs/92; `cargo deny` RC 0; `git diff --check` RC 0; baseline do DB restaurado.
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada. Rollback = `git revert a68ee3f1ec` (NO FORCE); filtros da aplicação permanecem como fronteira primária.
+
+### `[NV]` e o que resta
+
+CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
