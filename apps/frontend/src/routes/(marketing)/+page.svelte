@@ -11,10 +11,10 @@
 </script>
 
 <svelte:head>
-	<title>Flora Workspace — a plataforma de trabalho da sua empresa</title>
+	<title>Flora Workspace — código aberto para a sua empresa</title>
 	<meta
 		name="description"
-		content="Conversas, tarefas, arquivos e busca em um só lugar, instalados no seu ambiente. A MDMV implanta e acompanha. Fale com a MDMV."
+		content="Conversas, tarefas, arquivos e busca em um só lugar, no seu servidor. Flora é código aberto e gratuito para auto-hospedar; a MDMV oferece instalação, configuração e manutenção para PMEs."
 	/>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />

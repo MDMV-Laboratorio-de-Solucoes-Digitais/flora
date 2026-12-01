@@ -12,8 +12,8 @@
 
 	const trust = [
 		{ label: 'Custo', value: 'Sem mensalidade por usuário' },
-		{ label: 'Dados', value: 'Ficam na sua empresa' },
-		{ label: 'Implantação', value: 'Acompanhada pela MDMV' },
+		{ label: 'Hospedagem', value: 'No seu servidor' },
+		{ label: 'Serviço', value: 'Opcional, pela MDMV' },
 		{ label: 'Crescimento', value: 'Sem trocar de sistema' }
 	];
 
@@ -59,7 +59,7 @@
 	>
 		<div>
 			<p class="font-mono text-[10px] tracking-[0.26em] text-flora uppercase sm:text-[11px]">
-				Flora Workspace · uma solução MDMV
+				Flora Workspace · código aberto · auto-hospedagem gratuita
 			</p>
 
 			<h1
@@ -70,8 +70,8 @@
 			</h1>
 
 			<p class="mt-7 max-w-[54ch] text-[15px]/[1.75] text-ink-soft sm:text-base/relaxed">
-				Conversas, tarefas, arquivos e busca em um só lugar, instalados no seu ambiente. A sua
-				equipe trabalha junta, os dados ficam com você e a MDMV acompanha a implantação.
+				Conversas, tarefas, arquivos e busca em um só lugar, no seu servidor. O Flora é aberto e
+				gratuito para auto-hospedar; se quiser, a MDMV instala, configura e mantém para você.
 			</p>
 
 			<div class="mt-9 flex flex-wrap items-center gap-3">

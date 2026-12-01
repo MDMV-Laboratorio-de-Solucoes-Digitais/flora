@@ -22,7 +22,7 @@
 				{ label: 'Benefícios', href: '#recursos' },
 				{ label: 'Controle', href: '#arquitetura' },
 				{ label: 'Crescer', href: '#escala' },
-				{ label: 'Implantação', href: '#licenca' }
+				{ label: 'Serviço', href: '#licenca' }
 			]
 		},
 		{
@@ -37,8 +37,9 @@
 		{
 			title: 'Para o seu TI',
 			links: [
+				{ label: 'Baixar e instalar', href: `${repo}#readme`, external: true },
 				{ label: 'GitHub', href: repo, external: true },
-				{ label: 'Documentação', href: `${repo}#readme`, external: true },
+				{ label: 'Documentação', href: `${repo}/tree/main/docs`, external: true },
 				{ label: 'Licença', href: `${repo}/blob/main/LICENSE`, external: true },
 				{ label: 'Arquitetura', href: `${repo}/tree/main/docs/adr`, external: true }
 			]
@@ -69,7 +70,7 @@
 				</p>
 
 				<p class="mt-6 font-mono text-[10px] tracking-[0.2em] text-sprout uppercase">
-					implantação acompanhada pela MDMV
+					código aberto (AGPL) · serviço opcional da MDMV
 				</p>
 			</div>
 
@@ -127,13 +128,16 @@
 			class="mt-14 flex flex-col gap-4 border-t border-paper/12 pt-6 sm:flex-row sm:items-center sm:justify-between"
 		>
 			<p class="text-xs/[1.6] text-paper/60">
-				Flora Workspace é uma solução da MDMV — Laboratório de Soluções Digitais.
+				Flora Workspace é código aberto (AGPL). A MDMV oferece instalação, configuração e manutenção
+				de servidores para PMEs.
 			</p>
 			<div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
-				<p class="font-mono text-[10px] tracking-[0.16em] text-paper/60 uppercase">
+				<p
+					class="font-mono text-[10px] tracking-[0.16em] whitespace-nowrap text-paper/60 uppercase"
+				>
 					© 2026 Flora Workspace
 				</p>
-				<p class="font-mono text-[10px] tracking-[0.08em] text-paper/60">
+				<p class="font-mono text-[10px] tracking-[0.08em] whitespace-nowrap text-paper/60">
 					Feito para crescer devagar e durar.
 				</p>
 			</div>

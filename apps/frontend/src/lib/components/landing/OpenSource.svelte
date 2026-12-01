@@ -3,31 +3,35 @@
 	import Reveal from './Reveal.svelte';
 
 	const contactUrl = 'https://mdmv.com.br/#contato';
+	const downloadUrl = 'https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora#readme';
 	const githubUrl = 'https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora';
 	const tiMailto =
 		'mailto:?subject=Flora%20Workspace%20-%20resumo%20para%20o%20TI&body=Ol%C3%A1%2C%0A%0AEstou%20avaliando%20o%20Flora%20Workspace%2C%20da%20MDMV.%20A%20ideia%20%C3%A9%20reunir%20conversas%2C%20tarefas%2C%20arquivos%20e%20busca%20em%20um%20s%C3%B3%20lugar%2C%20instalado%20no%20nosso%20ambiente.%0A%0APodemos%20conversar%20sobre%20uma%20avalia%C3%A7%C3%A3o%3F%0A%0AObrigado.';
 
 	const steps = [
 		{
-			title: 'Diagnóstico da operação',
-			detail: 'Mapeamos as ferramentas e os processos que precisam entrar no Flora.'
+			title: 'Instalação e configuração',
+			detail: 'Colocamos o Flora no seu servidor, com acesso e backups configurados.'
 		},
 		{
-			title: 'Instalação no seu ambiente',
-			detail: 'Servidor próprio ou nuvem, com os seus dados sob o seu controle.'
+			title: 'Manutenção do servidor',
+			detail: 'Cuidamos das atualizações, do monitoramento e do suporte no dia a dia.'
 		},
 		{
-			title: 'Treinamento e acompanhamento',
-			detail: 'A equipe começa usando com segurança, com o suporte da MDMV.'
+			title: 'Treinamento da equipe',
+			detail: 'Sua equipe começa usando com segurança.'
 		}
 	];
 
 	const plan = [
 		{ title: 'Diagnóstico', detail: 'Entendemos a operação e o que precisa mudar.' },
-		{ title: 'Instalação', detail: 'Colocamos o Flora Workspace no seu ambiente.' },
+		{
+			title: 'Instalação e configuração',
+			detail: 'Colocamos o Flora no seu servidor, com acesso e backups.'
+		},
 		{ title: 'Migração', detail: 'Trazemos conversas, tarefas e arquivos importantes.' },
 		{ title: 'Treinamento', detail: 'Sua equipe aprende a usar no dia a dia.' },
-		{ title: 'Acompanhamento', detail: 'Seguimos por perto para ajustar o que for preciso.' }
+		{ title: 'Manutenção', detail: 'Cuidamos das atualizações, do servidor e do suporte.' }
 	];
 </script>
 
@@ -44,15 +48,15 @@
 		class="mx-auto grid w-full max-w-[1200px] gap-12 px-5 sm:px-8 lg:grid-cols-[1fr_0.94fr] lg:items-center lg:gap-16"
 	>
 		<Reveal>
-			<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Implantação</p>
+			<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Serviço opcional</p>
 			<h2
 				class="mt-4 font-display text-[clamp(2.1rem,4.4vw,3.8rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance text-ink"
 			>
-				Do primeiro diagnóstico à equipe usando.
+				O Flora é seu. A MDMV ajuda se você quiser.
 			</h2>
 			<p class="mt-5 max-w-[62ch] text-[15px]/[1.75] text-ink-soft">
-				Você não precisa montar nada sozinho. A MDMV entende a sua operação, instala o Flora
-				Workspace no seu ambiente, migra o que importa e treina a sua equipe.
+				O Flora é código aberto e gratuito para auto-hospedar. Se a sua equipe prefere não cuidar do
+				servidor, a MDMV instala, configura e mantém a operação para você.
 			</p>
 
 			<ul class="mt-8 space-y-4 border-t border-hairline pt-6">
@@ -79,20 +83,32 @@
 					rel="noopener noreferrer"
 					class="inline-flex h-12 items-center gap-2 rounded-[4px] bg-flora px-6 text-sm font-semibold text-paper transition-colors duration-200 hover:bg-forest focus-visible:ring-2 focus-visible:ring-flora focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus-visible:outline-none"
 				>
-					Agendar uma conversa
+					Falar com a MDMV
 					<ArrowUpRight class="size-4" aria-hidden="true" />
 					<span class="sr-only">(abre em nova aba)</span>
 				</a>
 				<a
-					href={tiMailto}
+					href={downloadUrl}
+					target="_blank"
+					rel="noopener noreferrer"
 					class="inline-flex h-12 items-center gap-2 rounded-[4px] border border-hairline px-6 text-sm font-semibold text-ink transition-colors duration-200 hover:border-ink/30 hover:bg-paper-deep focus-visible:ring-2 focus-visible:ring-flora focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus-visible:outline-none"
 				>
-					Enviar resumo para o meu TI
+					Baixar e instalar
+					<span class="sr-only">(abre em nova aba)</span>
 				</a>
 			</div>
 
+			<p class="mt-4 text-[13px]/[1.7] text-ink-soft">
+				<a
+					href={tiMailto}
+					class="inline-flex items-center gap-1.5 rounded-[2px] underline decoration-ink/25 underline-offset-4 transition-colors duration-200 hover:text-ink hover:decoration-ink/45 focus-visible:ring-2 focus-visible:ring-flora focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus-visible:outline-none"
+				>
+					Prefere envolver o seu TI? Enviar resumo para o TI.
+				</a>
+			</p>
+
 			<p class="mt-6 text-[13px]/[1.7] text-ink-soft">
-				Código aberto e auditável. O projeto está disponível para o seu time de TI.
+				Código aberto e auditável. O projeto está no GitHub para o seu time de TI.
 				<a
 					href={githubUrl}
 					target="_blank"
@@ -112,12 +128,12 @@
 			>
 				<div class="flex items-center justify-between gap-3 border-b border-paper/10 px-5 py-3">
 					<span class="font-mono text-[9px] tracking-[0.16em] text-paper/70 uppercase">
-						Plano de implantação
+						Serviço da MDMV
 					</span>
 					<span
 						class="rounded-full border border-paper/20 px-2.5 py-0.5 font-mono text-[9px] tracking-[0.16em] text-paper/70 uppercase"
 					>
-						MDMV
+						Opcional
 					</span>
 				</div>
 
@@ -138,8 +154,8 @@
 				<div
 					class="flex flex-wrap items-center justify-between gap-2 border-t border-paper/10 px-5 py-3 font-mono text-[9px] tracking-[0.14em] text-paper/50 uppercase"
 				>
-					<span>Implantação acompanhada pela MDMV</span>
-					<span>Seus dados ficam com você</span>
+					<span>Instalação, configuração e manutenção</span>
+					<span>O Flora continua seu</span>
 				</div>
 			</div>
 		</Reveal>

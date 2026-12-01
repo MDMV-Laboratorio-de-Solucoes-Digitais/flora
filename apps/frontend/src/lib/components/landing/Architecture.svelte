@@ -24,11 +24,11 @@
 		},
 		{
 			index: '02',
-			label: 'MDMV',
-			role: 'quem cuida',
-			caption: 'A MDMV instala, configura, atualiza e treina a sua equipe.',
-			chips: ['instalação', 'atualizações', 'treinamento'],
-			flow: 'acompanhamento'
+			label: 'MDMV (opcional)',
+			role: 'quem pode cuidar',
+			caption: 'Se você preferir, a MDMV instala, configura e mantém o servidor.',
+			chips: ['instalação', 'manutenção', 'suporte'],
+			flow: 'serviço opcional'
 		},
 		{
 			index: '03',
@@ -76,8 +76,8 @@
 				Os dados da sua empresa ficam na sua empresa.
 			</h2>
 			<p class="mt-5 max-w-[62ch] text-[15px]/[1.75] text-paper/70">
-				O Flora Workspace roda no ambiente que você escolher. A MDMV instala e cuida da operação. A
-				informação continua sob a sua guarda.
+				O Flora roda no ambiente que você escolher. Você pode operar sozinho ou contar com a MDMV
+				para instalar, configurar e manter.
 			</p>
 		</Reveal>
 

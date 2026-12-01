@@ -38,7 +38,7 @@
 			name: 'Floresta',
 			stack: 'Tudo do Bosque + várias unidades',
 			tagline: 'Para crescer com segurança.',
-			detail: 'Múltiplas unidades, alta disponibilidade e acompanhamento da MDMV.'
+			detail: 'Múltiplas unidades, alta disponibilidade e operação assistida.'
 		}
 	];
 
@@ -137,7 +137,7 @@
 					<em class="text-flora italic">Você decide quando cada camada entra.</em>
 				</p>
 				<p class="mt-3 max-w-[66ch] text-[13px]/[1.7] text-ink-soft">
-					A MDMV ajuda a escolher o ponto de partida certo para a sua empresa.
+					O Flora é aberto e gratuito em qualquer estágio. A MDMV é opcional.
 				</p>
 			</div>
 		</Reveal>

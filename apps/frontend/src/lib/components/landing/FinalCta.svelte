@@ -4,6 +4,7 @@
 	import Reveal from './Reveal.svelte';
 
 	const contactUrl = 'https://mdmv.com.br/#contato';
+	const downloadUrl = 'https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora#readme';
 	const tiMailto =
 		'mailto:?subject=Flora%20Workspace%20-%20resumo%20para%20o%20TI&body=Ol%C3%A1%2C%0A%0AEstou%20avaliando%20o%20Flora%20Workspace%2C%20da%20MDMV.%20A%20ideia%20%C3%A9%20reunir%20conversas%2C%20tarefas%2C%20arquivos%20e%20busca%20em%20um%20s%C3%B3%20lugar%2C%20instalado%20no%20nosso%20ambiente.%0A%0APodemos%20conversar%20sobre%20uma%20avalia%C3%A7%C3%A3o%3F%0A%0AObrigado.';
 </script>
@@ -33,9 +34,9 @@
 				Pronto para colocar a operação no controle?
 			</h2>
 
-			<p class="mt-6 max-w-[46ch] text-[15px]/[1.75] text-paper/80 sm:text-base/[1.75]">
-				A MDMV mostra o Flora Workspace funcionando e indica o caminho de implantação para a sua
-				empresa.
+			<p class="mt-6 max-w-[48ch] text-[15px]/[1.75] text-paper/80 sm:text-base/[1.75]">
+				O Flora é código aberto e gratuito para auto-hospedar. Se preferir, a MDMV instala,
+				configura e mantém o servidor para a sua empresa.
 			</p>
 
 			<div class="mt-9 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
@@ -53,19 +54,31 @@
 					<span class="sr-only">(abre em nova aba)</span>
 				</a>
 				<a
-					href={tiMailto}
+					href={downloadUrl}
+					target="_blank"
+					rel="noopener noreferrer"
 					class="inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-paper/25 px-7 text-sm font-semibold text-paper transition-colors duration-200 hover:border-paper/45 hover:bg-paper/10 focus-visible:ring-2 focus-visible:ring-flora-bright focus-visible:ring-offset-2 focus-visible:ring-offset-forest focus-visible:outline-none"
 				>
-					Enviar resumo para o meu TI
+					Baixar e instalar
+					<span class="sr-only">(abre em nova aba)</span>
 				</a>
 			</div>
+
+			<p class="mt-4 text-[13px]/[1.7] text-paper/70">
+				<a
+					href={tiMailto}
+					class="inline-flex items-center gap-1.5 rounded-[2px] underline decoration-paper/25 underline-offset-4 transition-colors duration-200 hover:text-paper hover:decoration-paper/50 focus-visible:ring-2 focus-visible:ring-flora-bright focus-visible:ring-offset-2 focus-visible:ring-offset-forest focus-visible:outline-none"
+				>
+					Prefere o seu TI? Enviar resumo para o TI.
+				</a>
+			</p>
 
 			<p class="mt-6 max-w-[42ch] text-[13px]/[1.7] text-paper/65">
 				Sem compromisso. A conversa serve para entender se faz sentido para a sua operação.
 			</p>
 
 			<p class="mt-8 font-mono text-[10px] tracking-[0.18em] text-paper/55 uppercase">
-				Flora Workspace · uma solução MDMV · código aberto e auditável
+				Flora Workspace · código aberto (AGPL) · serviço opcional da MDMV
 			</p>
 		</Reveal>
 	</div>

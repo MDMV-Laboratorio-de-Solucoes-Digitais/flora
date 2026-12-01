@@ -7,7 +7,7 @@
 		{ label: 'Benefícios', href: '#recursos' },
 		{ label: 'Controle', href: '#arquitetura' },
 		{ label: 'Crescer', href: '#escala' },
-		{ label: 'Implantação', href: '#licenca' }
+		{ label: 'Serviço', href: '#licenca' }
 	] as const;
 
 	const focusRing =
