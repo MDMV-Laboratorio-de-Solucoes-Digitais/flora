@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import { ArrowLeft } from '@lucide/svelte';
 	import { API_BASE_URL } from '$lib/api/client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -34,6 +35,10 @@
 	let isSubmitting = $state(false);
 
 	onMount(() => {
+		const errorCode = new URLSearchParams(location.search).get('error');
+		if (errorCode) {
+			errorMessage = t['error.ssoFailed'];
+		}
 		void (async () => {
 			try {
 				const response = await fetch(`${API_BASE_URL}/api/v1/bootstrap/status`);
@@ -190,7 +195,14 @@
 	}
 </script>
 
-<div class="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+<div class="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted/40 p-4">
+	<a
+		href="/"
+		class="inline-flex w-full max-w-md items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+	>
+		<ArrowLeft class="size-4" />
+		Voltar ao início
+	</a>
 	<Card class="w-full max-w-md shadow-lg">
 		{#if canBootstrap}
 			<CardHeader class="space-y-1 text-center">

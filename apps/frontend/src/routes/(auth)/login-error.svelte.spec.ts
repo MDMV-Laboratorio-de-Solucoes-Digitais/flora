@@ -5,7 +5,7 @@ import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
-import LoginPage from './+page.svelte';
+import LoginPage from './login/+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -49,7 +49,7 @@ function errorMessagePattern(key: TranslationKey): RegExp {
 	return new RegExp(t[key].replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`), 'i');
 }
 
-describe('(auth)/+page.svelte — login local em pt-BR', () => {
+describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 	beforeEach(() => {
 		authState.logout();
 		localStorage.clear();

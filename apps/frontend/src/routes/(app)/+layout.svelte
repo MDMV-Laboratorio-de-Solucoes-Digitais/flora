@@ -46,7 +46,7 @@
 	function enforceAuth() {
 		if (globalThis.window === undefined) return;
 		if (!authState.isAuthenticated || !authState.token) {
-			void goto('/');
+			void goto('/login');
 			return;
 		}
 		const path = page.url.pathname;
@@ -256,7 +256,7 @@
 					<DropdownMenu.Item
 						onclick={() => {
 							authState.logout();
-							void goto('/');
+							void goto('/login');
 						}}
 					>
 						<LogOut class="mr-2 h-4 w-4" />
