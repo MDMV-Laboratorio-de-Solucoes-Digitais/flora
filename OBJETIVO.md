@@ -431,3 +431,7 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 ## Estado verificado — 2026-12-01 (ciclo 137; append-only)
 
 - Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, `0.22.0 -> 0.23.0`): gerador de senhas fortes qualificado com pesquisa multilíngue (13 jurisdições) e endurecido contra lockout no Bootstrap, vazamento auditivo e conflito de cofre em `/settings`. **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 138 — fechamento Fase 0 RLS; append-only)
+
+- Ciclo 138 (`138-rls-ws-org`, `#474..#475`, `0.23.0 -> 0.24.0`): **Fase 0 do `RLS-01` 100% concluída** em todo o perímetro tenant (`org.rs`, `websocket.rs`, `select_organization`, `rbac.rs`, `hitl.rs`, `files.rs`, `search.rs`, `notifications.rs`, `channels.rs`, `tasks.rs`, `workspace.rs`). **[NV]** CI remoto, ACR e produção.
