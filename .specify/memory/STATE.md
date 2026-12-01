@@ -1821,3 +1821,19 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **[EV]** `T-002` / `T-003` (`#463`, `#464`): `passwordGenerator.ts` (`crypto.getRandomValues` + *rejection sampling* duplo, ~142,9 bits), `PasswordGeneratorField.svelte`, `(auth)/+page.svelte` (Bootstrap `<form>`), `MemberManager.svelte` (`#member-create-account`), Vitest `23/23` (`94/94`), `svelte-check` 0/0, `prettier`/`eslint` 0, `build` ok, `bun run test:e2e` **`4 passed (32.2s)`** com `18/18` WCAG 2.2 AA `sem achados`, `POST /api/v1/auth/password/login` `200 OK`, e 8 capturas Before/After publicadas em Gist público (`https://gist.github.com/lfgranja/ea4a25bcf33d0f407cfa60143f7b7706`, `HTTP 200` em 8/8).
 - **[EV]** `T-004` (`#465`): SDD completo (`specs/135-password-generator/*`, `.specify/assessments/135-password-generator/*`, `.specify/validations/135-password-generator/*`, `.specify/releases/135-password-generator/release.md` `0.20.0 -> 0.21.0`) e `docs/governance/2026-12-01-135-briefing-compreensao.md`. Item `BF-PG-01` -> **`fechado`**.
 - **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
+## Escolha 80/20 e DoD — 2026-12-01T07:52Z (Ciclo 136: RLS Fase 0h — rbac e hitl na transação tenant, append-only)
+
+**session_title:** `flora - RLS Fase 0h: rbac e hitl na transação tenant` · **session_id:** `orch-20261201-lightsout-136`.
+
+- **[EV]** Gate de abertura v4.9: `dev=github/dev=ce99053d95` (após merge do PR #466), `github/main=937a02094f` (`main` ancestral de `dev`), working tree raiz limpo; `check_gate_integrity.py` PASS (`11 legs / 93 total`).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×5×5×4×4 = 2000/3125`. Candidato: `IMPLEMENTAÇÃO` — migrar todos os 9 handlers de `rbac.rs` e `require_hitl_operator` de `hitl.rs` para `TenantTx` única por requisição (`#467..#469`).
+- **DoD (0.9):** `*_in_tx` em `Role`/`Membership`/`Session`/`User` repositories, 9 handlers de `rbac.rs` + `hitl.rs` em `TenantTx` (Argon2id e `HitlReceiptAdapter` fora da transação), `contract::rbac` (`6/6`) e `contract::hitl` (`3/3`) com `assert_tenant_guc_bound_and_not_leaked`, prova PG18 RLS + mutação em `roles`/`memberships` e release documental `0.21.0 -> 0.22.0`.
+
+## Execução e fechamento local — 2026-12-01 (Ciclo 136: RLS Fase 0h — rbac e hitl na transação tenant, append-only)
+
+**session_title:** `flora - RLS Fase 0h: rbac e hitl na transação tenant` · **session_id:** `orch-20261201-lightsout-136`.
+
+- **[EV]** `T-001` (`#467`): adicionados métodos `*_in_tx` em `PgRoleRepository`, `PgMembershipRepository` (incl. `delete_with_role_in_tx`), `PgSessionRepository` e `PgUserRepository`.
+- **[EV]** `T-002` (`#468`): todos os 9 handlers de `rbac.rs` e `require_hitl_operator` em `hitl.rs` migrados para `TenantTx` única (`begin_tenant` + `finish_tenant_tx`), mantendo Argon2id (`prepare_member_password`) e `HitlReceiptAdapter::emit` fora da transação e preservando precedência HTTP.
+- **[EV]** `T-003` (`#469`): `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace`, `check_gate_integrity.py` (`PASS`, 11/93), `contract::rbac::db::db_` (`6/6`), `contract::hitl::db::db_` (`3/3`) e prova PG18 descartável (`roles`/`memberships` (i)–(vi), pós-commit `EMPTY`) PASS. Release documental `0.21.0 -> 0.22.0`.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.

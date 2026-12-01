@@ -24,9 +24,9 @@ use flora_core::models::{Membership, Permission, Role, User};
 use flora_core::repositories::{
     PgMembershipRepository, PgRoleRepository, PgSessionRepository, PgUserRepository,
 };
-use flora_core::rls::begin_tenant;
+use flora_core::rls::{TenantTx, begin_tenant};
 use flora_core::services::PasswordService;
-use flora_core::traits::{MembershipRepository, RoleRepository, SessionRepository, UserRepository};
+use sqlx::{PgConnection, PgPool};
 
 /// Creates the RBAC (role-based access control) router.
 pub fn create_rbac_router() -> Router<AppState> {
@@ -191,51 +191,64 @@ fn can_revoke_member(actor_user_id: Uuid, target_user_id: Uuid) -> bool {
     actor_user_id != target_user_id
 }
 
-/// Resolve the verified session organization and require an active membership with read access.
-async fn require_org_reader(state: &AppState, auth: &AuthExtractor) -> Result<Uuid> {
-    let org_id = auth
-        .require_org()
-        .map_err(|_| Error::OrganizationContextRequired)?;
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+async fn finish_tenant_tx<T>(mut tx: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            tx.reassert().await?;
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
+/// Require an active membership with read access inside an existing tenant transaction.
+async fn require_org_reader_in_tx(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    org_id: Uuid,
+) -> Result<()> {
+    let membership_repo = PgMembershipRepository::new(pool.clone());
     let membership = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
+        .find_by_user_and_organization_in_tx(conn, user_id, org_id)
         .await?
         .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new(pool.clone());
     let role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
+        .find_by_id_and_organization_in_tx(conn, membership.role_id, org_id)
         .await?
         .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
     if !can_list_roles(&role) {
         return Err(Error::Forbidden("Insufficient permissions".to_string()));
     }
-    Ok(org_id)
+    Ok(())
 }
 
-/// Resolve the verified session organization and require an admin membership role.
-///
-/// C046/R1: these mutating endpoints were public no-ops echoing the id. Even while
-/// their semantics are unimplemented, the surface must be authenticated and
-/// tenant-scoped so a future implementation cannot inherit an unauthenticated
-/// endpoint that accepts arbitrary `role_id`/`user_id` (OWASP A01:2021 / BOLA).
-async fn require_org_admin(state: &AppState, auth: &AuthExtractor) -> Result<Uuid> {
-    let org_id = auth
-        .require_org()
-        .map_err(|_| Error::OrganizationContextRequired)?;
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+/// Require an admin membership role inside an existing tenant transaction.
+async fn require_org_admin_in_tx(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    org_id: Uuid,
+) -> Result<()> {
+    let membership_repo = PgMembershipRepository::new(pool.clone());
     let membership = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
+        .find_by_user_and_organization_in_tx(conn, user_id, org_id)
         .await?
         .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new(pool.clone());
     let role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
+        .find_by_id_and_organization_in_tx(conn, membership.role_id, org_id)
         .await?
         .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
     if !can_manage_roles(&role) {
         return Err(Error::Forbidden("Insufficient permissions".to_string()));
     }
-    Ok(org_id)
+    Ok(())
 }
 
 /// `GET /api/v1/roles` — List roles in the caller's organization.
@@ -250,24 +263,16 @@ async fn list_roles(
     let org_id = auth
         .require_org()
         .map_err(|_| Error::OrganizationContextRequired)?;
-    let user_id = auth.user_id;
-
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let membership_role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
-    if !can_list_roles(&membership_role) {
-        return Err(Error::Forbidden("Insufficient permissions".to_string()));
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_reader_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        role_repo
+            .find_by_organization_id_in_tx(tx.executor(), org_id)
+            .await
     }
-
-    let roles = role_repo.find_by_organization_id(org_id).await?;
+    .await;
+    let roles = finish_tenant_tx(tx, outcome).await?;
     Ok(Json(roles.into_iter().map(RoleResponse::from).collect()))
 }
 
@@ -277,18 +282,26 @@ async fn create_role(
     auth: AuthExtractor,
     Json(req): Json<CreateRoleRequest>,
 ) -> Result<(StatusCode, Json<RoleResponse>)> {
-    let org_id = require_org_admin(&state, &auth).await?;
-    if req.name.trim().is_empty() {
-        return Err(Error::InvalidInput("Role name is required".to_string()));
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_admin_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        if req.name.trim().is_empty() {
+            return Err(Error::InvalidInput("Role name is required".to_string()));
+        }
+        let permissions = parse_permissions(&req.permissions)?;
+        let mut role = Role::new(org_id, req.name.trim());
+        for permission in permissions {
+            role.add_permission(permission);
+        }
+        role.description = req.description;
+        let repo = PgRoleRepository::new((*state.db_pool).clone());
+        repo.create_in_tx(tx.executor(), role).await
     }
-    let permissions = parse_permissions(&req.permissions)?;
-    let mut role = Role::new(org_id, req.name.trim());
-    for permission in permissions {
-        role.add_permission(permission);
-    }
-    role.description = req.description;
-    let repo = PgRoleRepository::new((*state.db_pool).clone());
-    let created = repo.create(role).await?;
+    .await;
+    let created = finish_tenant_tx(tx, outcome).await?;
     Ok((StatusCode::CREATED, Json(RoleResponse::from(created))))
 }
 
@@ -301,23 +314,17 @@ async fn get_role(
     let org_id = auth
         .require_org()
         .map_err(|_| Error::OrganizationContextRequired)?;
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let membership_role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
-    if !can_list_roles(&membership_role) {
-        return Err(Error::Forbidden("Insufficient permissions".to_string()));
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_reader_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        role_repo
+            .find_by_id_and_organization_in_tx(tx.executor(), id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(id.to_string()))
     }
-    let role = role_repo
-        .find_by_id_and_organization(id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
+    .await;
+    let role = finish_tenant_tx(tx, outcome).await?;
     Ok(Json(RoleResponse::from(role)))
 }
 
@@ -328,33 +335,41 @@ async fn update_role(
     auth: AuthExtractor,
     Json(req): Json<UpdateRoleRequest>,
 ) -> Result<Json<RoleResponse>> {
-    let org_id = require_org_admin(&state, &auth).await?;
-    let repo = PgRoleRepository::new((*state.db_pool).clone());
-    let mut role = repo
-        .find_by_id_and_organization(id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
-    if !can_modify_role(&role) {
-        return Err(Error::Forbidden("Cannot modify built-in role".to_string()));
-    }
-    if let Some(name) = req.name {
-        if name.trim().is_empty() {
-            return Err(Error::InvalidInput("Role name is required".to_string()));
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_admin_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        let repo = PgRoleRepository::new((*state.db_pool).clone());
+        let mut role = repo
+            .find_by_id_and_organization_in_tx(tx.executor(), id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
+        if !can_modify_role(&role) {
+            return Err(Error::Forbidden("Cannot modify built-in role".to_string()));
         }
-        role.name = String::from(name.trim());
+        if let Some(name) = req.name {
+            if name.trim().is_empty() {
+                return Err(Error::InvalidInput("Role name is required".to_string()));
+            }
+            role.name = String::from(name.trim());
+        }
+        if let Some(description) = req.description {
+            role.description = Some(description);
+        }
+        if let Some(raw) = req.permissions {
+            role.permissions = serde_json::Value::Array(
+                parse_permissions(&raw)?
+                    .into_iter()
+                    .map(|p| serde_json::Value::String(p.to_string()))
+                    .collect(),
+            );
+        }
+        repo.update_in_tx(tx.executor(), id, role).await
     }
-    if let Some(description) = req.description {
-        role.description = Some(description);
-    }
-    if let Some(raw) = req.permissions {
-        role.permissions = serde_json::Value::Array(
-            parse_permissions(&raw)?
-                .into_iter()
-                .map(|p| serde_json::Value::String(p.to_string()))
-                .collect(),
-        );
-    }
-    let updated = repo.update(id, role).await?;
+    .await;
+    let updated = finish_tenant_tx(tx, outcome).await?;
     Ok(Json(RoleResponse::from(updated)))
 }
 
@@ -364,16 +379,24 @@ async fn delete_role(
     State(state): State<AppState>,
     auth: AuthExtractor,
 ) -> Result<StatusCode> {
-    let org_id = require_org_admin(&state, &auth).await?;
-    let repo = PgRoleRepository::new((*state.db_pool).clone());
-    let role = repo
-        .find_by_id_and_organization(id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
-    if !can_modify_role(&role) {
-        return Err(Error::Forbidden("Cannot delete built-in role".to_string()));
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_admin_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        let repo = PgRoleRepository::new((*state.db_pool).clone());
+        let role = repo
+            .find_by_id_and_organization_in_tx(tx.executor(), id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
+        if !can_modify_role(&role) {
+            return Err(Error::Forbidden("Cannot delete built-in role".to_string()));
+        }
+        repo.delete_in_tx(tx.executor(), id).await
     }
-    repo.delete(id).await?;
+    .await;
+    finish_tenant_tx(tx, outcome).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -382,21 +405,40 @@ async fn list_members(
     State(state): State<AppState>,
     auth: AuthExtractor,
 ) -> Result<Json<Vec<OrganizationMemberResponse>>> {
-    let org_id = require_org_reader(&state, &auth).await?;
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let memberships = membership_repo.find_by_organization_id(org_id).await?;
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = list_members_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await;
+    let response = finish_tenant_tx(tx, outcome).await?;
+    Ok(Json(response))
+}
+
+async fn list_members_in_tx(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    org_id: Uuid,
+) -> Result<Vec<OrganizationMemberResponse>> {
+    require_org_reader_in_tx(pool, conn, user_id, org_id).await?;
+    let membership_repo = PgMembershipRepository::new(pool.clone());
+    let memberships = membership_repo
+        .find_by_organization_id_in_tx(conn, org_id)
+        .await?;
     if memberships.is_empty() {
-        return Ok(Json(Vec::new()));
+        return Ok(Vec::new());
     }
 
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let roles = role_repo.find_by_organization_id(org_id).await?;
+    let role_repo = PgRoleRepository::new(pool.clone());
+    let roles = role_repo
+        .find_by_organization_id_in_tx(conn, org_id)
+        .await?;
     let role_names: HashMap<Uuid, String> =
         roles.into_iter().map(|role| (role.id, role.name)).collect();
 
     let user_ids: Vec<Uuid> = memberships.iter().map(|m| m.user_id).collect();
-    let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let users = user_repo.find_by_ids(&user_ids).await?;
+    let user_repo = PgUserRepository::new(pool.clone());
+    let users = user_repo.find_by_ids_in_tx(conn, &user_ids).await?;
     let users_by_id: HashMap<Uuid, User> = users.into_iter().map(|user| (user.id, user)).collect();
 
     let mut response = Vec::with_capacity(memberships.len());
@@ -424,7 +466,7 @@ async fn list_members(
             .then_with(|| a.user_id.cmp(&b.user_id))
     });
 
-    Ok(Json(response))
+    Ok(response)
 }
 
 fn resolve_provisioned_display_name(raw_name: Option<&str>, email: &str) -> String {
@@ -439,16 +481,16 @@ fn resolve_provisioned_display_name(raw_name: Option<&str>, email: &str) -> Stri
         .to_string()
 }
 
-/// Provisions a new local user with an Argon2id password and organization membership
-/// atomically inside a tenant transaction, rejecting already-registered emails with 409.
-async fn provision_new_member_user_in_tx(
-    state: &AppState,
-    org_id: Uuid,
-    email: &str,
-    raw_display_name: Option<&str>,
+struct PreparedMemberPassword {
+    password_hash: String,
+    display_name: String,
+}
+
+fn prepare_member_password(
     raw_password: &str,
-    role: &Role,
-) -> Result<(StatusCode, Json<OrganizationMemberResponse>)> {
+    raw_display_name: Option<&str>,
+    email: &str,
+) -> Result<PreparedMemberPassword> {
     PasswordService::validate_password(raw_password, "password")?;
     if let Some(name) = raw_display_name.map(str::trim)
         && name.chars().count() > 255
@@ -460,115 +502,81 @@ async fn provision_new_member_user_in_tx(
     }
     let password_hash = PasswordService::shared().hash(raw_password)?;
     let display_name = resolve_provisioned_display_name(raw_display_name, email);
+    Ok(PreparedMemberPassword {
+        password_hash,
+        display_name,
+    })
+}
 
-    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
-    let existing_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
-        .bind(email)
-        .fetch_optional(tenant.executor())
-        .await
-        .map_err(Error::from_sqlx)?;
-    if existing_id.is_some() {
-        let _ = tenant.rollback().await;
+/// Provisions a new local user with a pre-hashed Argon2id password and organization membership
+/// inside an already tenant-bound transaction, rejecting already-registered emails with 409.
+async fn provision_new_member_user_in_tx(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    email: &str,
+    prepared: PreparedMemberPassword,
+    role: &Role,
+) -> Result<OrganizationMemberResponse> {
+    let user_repo = PgUserRepository::new(pool.clone());
+    if user_repo.find_by_email_in_tx(conn, email).await?.is_some() {
         return Err(Error::DuplicateEntry(
             "A user with this email already exists".to_string(),
         ));
     }
 
-    let mut new_user = User::new(email, &display_name);
-    new_user.password_hash = Some(password_hash);
+    let mut new_user = User::new(email, &prepared.display_name);
+    new_user.password_hash = Some(prepared.password_hash);
     new_user.password_updated_at = Some(Utc::now());
 
-    let user = sqlx::query_as::<_, User>(
-        "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at,
-                            display_name, avatar_url, profile, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         RETURNING id, email, oidc_subject, password_hash, password_updated_at,
-                   display_name, avatar_url, profile, is_active, created_at, updated_at",
-    )
-    .bind(new_user.id)
-    .bind(&new_user.email)
-    .bind(&new_user.oidc_subject)
-    .bind(&new_user.password_hash)
-    .bind(new_user.password_updated_at)
-    .bind(&new_user.display_name)
-    .bind(&new_user.avatar_url)
-    .bind(&new_user.profile)
-    .bind(new_user.is_active)
-    .fetch_one(tenant.executor())
-    .await
-    .map_err(Error::from_sqlx)?;
+    let user = user_repo.create_in_tx(conn, new_user).await?;
+    let membership_repo = PgMembershipRepository::new(pool.clone());
+    let created = membership_repo
+        .create_in_tx(conn, Membership::new(user.id, org_id, role.id))
+        .await?;
 
-    let membership = Membership::new(user.id, org_id, role.id);
-    let created = sqlx::query_as::<_, Membership>(
-        "INSERT INTO memberships (user_id, organization_id, role_id, metadata)
-         VALUES ($1, $2, $3, $4)
-         RETURNING user_id, organization_id, role_id, joined_at, metadata",
-    )
-    .bind(membership.user_id)
-    .bind(membership.organization_id)
-    .bind(membership.role_id)
-    .bind(&membership.metadata)
-    .fetch_one(tenant.executor())
-    .await
-    .map_err(Error::from_sqlx)?;
-
-    if let Err(err) = tenant.reassert().await {
-        let _ = tenant.rollback().await;
-        return Err(err);
-    }
-    tenant.commit().await?;
-
-    Ok((
-        StatusCode::CREATED,
-        Json(OrganizationMemberResponse {
-            user_id: user.id,
-            email: user.email,
-            display_name: user.display_name,
-            role_id: role.id,
-            role_name: role.name.clone(),
-            joined_at: created.joined_at,
-        }),
-    ))
+    Ok(OrganizationMemberResponse {
+        user_id: user.id,
+        email: user.email,
+        display_name: user.display_name,
+        role_id: role.id,
+        role_name: role.name.clone(),
+        joined_at: created.joined_at,
+    })
 }
 
-/// `POST /api/v1/roles/members` — Add an existing active user or provision a new local user
-/// in the caller's organization.
-async fn add_member(
-    State(state): State<AppState>,
-    auth: AuthExtractor,
-    Json(req): Json<AddMemberRequest>,
-) -> Result<(StatusCode, Json<OrganizationMemberResponse>)> {
-    let org_id = require_org_admin(&state, &auth).await?;
+async fn add_member_in_tx(
+    pool: &PgPool,
+    conn: &mut PgConnection,
+    actor_user_id: Uuid,
+    org_id: Uuid,
+    req: &AddMemberRequest,
+    precomputed_password: Option<Result<PreparedMemberPassword>>,
+) -> Result<OrganizationMemberResponse> {
+    require_org_admin_in_tx(pool, conn, actor_user_id, org_id).await?;
     let email = validate_member_email(&req.email)?;
 
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new(pool.clone());
     let role = role_repo
-        .find_by_id_and_organization(req.role_id, org_id)
+        .find_by_id_and_organization_in_tx(conn, req.role_id, org_id)
         .await?
         .ok_or_else(|| Error::RoleNotFound(req.role_id.to_string()))?;
 
-    if let Some(raw_password) = req.password.as_deref() {
-        return provision_new_member_user_in_tx(
-            &state,
-            org_id,
-            &email,
-            req.display_name.as_deref(),
-            raw_password,
-            &role,
-        )
-        .await;
+    if let Some(prepared_result) = precomputed_password {
+        let prepared = prepared_result?;
+        return provision_new_member_user_in_tx(pool, conn, org_id, &email, prepared, &role).await;
     }
 
-    let user_repo = PgUserRepository::new((*state.db_pool).clone());
+    let user_repo = PgUserRepository::new(pool.clone());
     let user = user_repo
-        .find_by_email(&email)
+        .find_by_email_in_tx(conn, &email)
         .await?
         .filter(|candidate| candidate.is_active)
         .ok_or_else(|| Error::UserNotFound(email.clone()))?;
 
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let membership_repo = PgMembershipRepository::new(pool.clone());
     if membership_repo
-        .find_by_user_and_organization(user.id, org_id)
+        .find_by_user_and_organization_in_tx(conn, user.id, org_id)
         .await?
         .is_some()
     {
@@ -578,20 +586,46 @@ async fn add_member(
     }
 
     let created = membership_repo
-        .create(Membership::new(user.id, org_id, role.id))
+        .create_in_tx(conn, Membership::new(user.id, org_id, role.id))
         .await?;
 
-    Ok((
-        StatusCode::CREATED,
-        Json(OrganizationMemberResponse {
-            user_id: user.id,
-            email: user.email,
-            display_name: user.display_name,
-            role_id: role.id,
-            role_name: role.name,
-            joined_at: created.joined_at,
-        }),
-    ))
+    Ok(OrganizationMemberResponse {
+        user_id: user.id,
+        email: user.email,
+        display_name: user.display_name,
+        role_id: role.id,
+        role_name: role.name,
+        joined_at: created.joined_at,
+    })
+}
+
+/// `POST /api/v1/roles/members` — Add an existing active user or provision a new local user
+/// in the caller's organization.
+async fn add_member(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Json(req): Json<AddMemberRequest>,
+) -> Result<(StatusCode, Json<OrganizationMemberResponse>)> {
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    // Validate & Argon2id-hash outside the DB transaction so CPU hashing never holds a connection.
+    let precomputed_password = req.password.as_deref().map(|raw_password| {
+        let email = req.email.trim().to_lowercase();
+        prepare_member_password(raw_password, req.display_name.as_deref(), &email)
+    });
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = add_member_in_tx(
+        &state.db_pool,
+        tx.executor(),
+        auth.user_id,
+        org_id,
+        &req,
+        precomputed_password,
+    )
+    .await;
+    let member = finish_tenant_tx(tx, outcome).await?;
+    Ok((StatusCode::CREATED, Json(member)))
 }
 
 /// `POST /api/v1/roles/{id}/assign` — Reassign an existing organization member's role atomically.
@@ -601,18 +635,29 @@ async fn assign_role(
     auth: AuthExtractor,
     Json(req): Json<UserRoleRequest>,
 ) -> Result<StatusCode> {
-    let org_id = require_org_admin(&state, &auth).await?;
-    if !can_change_member_role(auth.user_id, req.user_id) {
-        return Err(Error::Forbidden("Cannot change own role".to_string()));
-    }
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let _target_role = role_repo
-        .find_by_id_and_organization(id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_admin_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        if !can_change_member_role(auth.user_id, req.user_id) {
+            return Err(Error::Forbidden("Cannot change own role".to_string()));
+        }
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let _target_role = role_repo
+            .find_by_id_and_organization_in_tx(tx.executor(), id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
 
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _updated = membership_repo.update_role(req.user_id, org_id, id).await?;
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let _updated = membership_repo
+            .update_role_in_tx(tx.executor(), req.user_id, org_id, id)
+            .await?;
+        Ok(())
+    }
+    .await;
+    finish_tenant_tx(tx, outcome).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -623,35 +668,43 @@ async fn revoke_role(
     auth: AuthExtractor,
     Json(req): Json<UserRoleRequest>,
 ) -> Result<StatusCode> {
-    let org_id = require_org_admin(&state, &auth).await?;
-    if !can_revoke_member(auth.user_id, req.user_id) {
-        return Err(Error::Forbidden("Cannot revoke own membership".to_string()));
-    }
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let _target_role = role_repo
-        .find_by_id_and_organization(id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
-
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let deleted = membership_repo
-        .delete_with_role(req.user_id, org_id, id)
-        .await?;
-    if !deleted {
-        if membership_repo
-            .find_by_user_and_organization(req.user_id, org_id)
-            .await?
-            .is_some()
-        {
-            return Err(Error::InvalidInput(
-                "User does not hold the specified role".to_string(),
-            ));
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_org_admin_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await?;
+        if !can_revoke_member(auth.user_id, req.user_id) {
+            return Err(Error::Forbidden("Cannot revoke own membership".to_string()));
         }
-        return Err(Error::MembershipNotFound);
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let _target_role = role_repo
+            .find_by_id_and_organization_in_tx(tx.executor(), id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(id.to_string()))?;
+
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let deleted = membership_repo
+            .delete_with_role_in_tx(tx.executor(), req.user_id, org_id, id)
+            .await?;
+        if !deleted {
+            if membership_repo
+                .find_by_user_and_organization_in_tx(tx.executor(), req.user_id, org_id)
+                .await?
+                .is_some()
+            {
+                return Err(Error::InvalidInput(
+                    "User does not hold the specified role".to_string(),
+                ));
+            }
+            return Err(Error::MembershipNotFound);
+        }
+        PgSessionRepository::new((*state.db_pool).clone())
+            .revoke_for_user_and_organization_in_tx(tx.executor(), req.user_id, org_id)
+            .await
     }
-    PgSessionRepository::new((*state.db_pool).clone())
-        .revoke_for_user_and_organization(req.user_id, org_id)
-        .await?;
+    .await;
+    finish_tenant_tx(tx, outcome).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

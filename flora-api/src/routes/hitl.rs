@@ -9,7 +9,9 @@ use crate::state::AppState;
 use flora_core::error::{Error, Result};
 use flora_core::models::{HitlDecision, HitlReceipt, Permission, Role, validate_decision};
 use flora_core::repositories::{PgMembershipRepository, PgRoleRepository};
-use flora_core::traits::{HitlReceiptPort, MembershipRepository, RoleRepository};
+use flora_core::rls::{TenantTx, begin_tenant};
+use flora_core::traits::HitlReceiptPort;
+use sqlx::PgConnection;
 
 /// Request body to emit a signed Tier 4 HITL receipt.
 ///
@@ -61,23 +63,50 @@ fn build_decision(req: EmitHitlReceiptRequest, operator_id: Uuid) -> HitlDecisio
     }
 }
 
-async fn require_hitl_operator(state: &AppState, auth: &AuthExtractor) -> Result<Uuid> {
-    let org_id = auth
-        .require_org()
-        .map_err(|_| Error::OrganizationContextRequired)?;
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+async fn finish_tenant_tx<T>(mut tx: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            tx.reassert().await?;
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
+async fn require_hitl_operator_in_tx(
+    pool: &sqlx::PgPool,
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    org_id: Uuid,
+) -> Result<()> {
+    let membership_repo = PgMembershipRepository::new(pool.clone());
     let membership = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
+        .find_by_user_and_organization_in_tx(conn, user_id, org_id)
         .await?
         .ok_or_else(|| Error::Forbidden("Not a member".to_owned()))?;
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new(pool.clone());
     let role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
+        .find_by_id_and_organization_in_tx(conn, membership.role_id, org_id)
         .await?
         .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
     if !can_emit_hitl_receipt(&role) {
         return Err(Error::Forbidden("Insufficient permissions".to_owned()));
     }
+    Ok(())
+}
+
+async fn require_hitl_operator(state: &AppState, auth: &AuthExtractor) -> Result<Uuid> {
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome =
+        require_hitl_operator_in_tx(&state.db_pool, tx.executor(), auth.user_id, org_id).await;
+    finish_tenant_tx(tx, outcome).await?;
     Ok(org_id)
 }
 

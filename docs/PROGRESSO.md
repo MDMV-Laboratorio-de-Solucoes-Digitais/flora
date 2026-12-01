@@ -719,3 +719,8 @@ permanecem intactas; apenas acréscimos.
 
 - Ciclo 135 (`135-password-generator`, `#462..#465`, SemVer `0.20.0 -> 0.21.0`, fecha `BF-PG-01`): gerador CSPRNG `xxxxxx-xxxxxx-xxxxxx-xxxxxx` (`passwordGenerator.ts`, `PasswordGeneratorField.svelte`) no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio `409` anti-takeover e `Debug` redacted.
 - **[EV]** `contract::rbac::db::db_` `6/6`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, Vitest `server` `94/94`, `bun run test:e2e` `4 passed` + `18/18` WCAG 2.2 AA `sem achados`, 8 capturas Before/After `HTTP 200` em Gist público (`ea4a25bcf33d0f407cfa60143f7b7706`). **[NV]** CI remoto, ACR, merge e produção.
+
+### Estado verificado — 2026-12-01 (ciclo 136; append-only)
+
+- Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, SemVer documental `0.21.0 -> 0.22.0`): migra todos os 9 handlers de `rbac.rs` e `require_hitl_operator` em `hitl.rs` para `TenantTx` única por requisição (`begin_tenant` + `finish_tenant_tx`), com Argon2id e `HitlReceiptAdapter::emit` fora da transação.
+- **[EV]** `contract::rbac::db::db_` `6/6`, `contract::hitl::db::db_` `3/3`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `cargo fmt`/`clippy`/`deny`/`test --workspace` RC 0, prova PG18 RLS + mutação (`roles`/`memberships`) PASS. **[NV]** CI remoto, ACR, merge e produção.
