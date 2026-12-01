@@ -23,6 +23,6 @@
 
 ## If go — Handoff to `/speckit.specify`
 
-- **Chosen approach**: opção 3 (escopar o nome, preservar `assignee_id`) + restauração de select por retorno `boolean`.
+- **Chosen approach**: opção 3 (escopar o nome, preservar `assignee_id`) + restauração de select por sinal de sucesso (`Promise<void>` com exceção capturada pelo componente).
 - **In scope**: `flora-core/src/repositories/user_repository.rs`, `flora-api/src/routes/tasks.rs`, `flora-tests/src/contract/tasks.rs`, `.github/workflows/rust.yml`, `scripts/ci/check_gate_integrity.py`, `AGENTS.md`, `apps/frontend/src/lib/components/tasks/{status-patch.svelte.ts,KanbanBoard.svelte}`, `apps/frontend/src/routes/(app)/tasks/+page.svelte`, `apps/frontend/src/lib/i18n/pt-BR.ts`, `apps/frontend/tests/unit/*`.
 - **Out of scope**: migrations SQL, 403-vs-404 cross-org (decisão de produto do SWE), rate-limit por IP/proxy (decisão de topologia de deploy), tema escuro/E2E de falha forçada de PATCH.

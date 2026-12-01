@@ -8,7 +8,7 @@
   - Contrato PG18 `db_task_list_hides_cross_org_assignee_name` (`tasks 8 -> 9`; total `94 -> 95`) em lockstep: `.github/workflows/rust.yml`, `scripts/ci/check_gate_integrity.py`, `AGENTS.md`.
 - **Frontend (`T002`)**:
   - `status-patch.svelte.ts`: `resolveAssigneeLabel(task, options, unassignedLabel, unknownLabel)` nunca devolve UUID; novo `resolveSelectOutcome(ok, persisted, attempted)` puro.
-  - `KanbanBoard.svelte`: callbacks viram `Promise<boolean>`; `select` é restaurado ao valor persistido quando o resultado é `false`; foco retorna ao botão "Excluir" após cancelar/confirmar (via `id` estável + `tick()`); quadro com `aria-busy`.
-  - `(app)/tasks/+page.svelte`: `changeStatus`/`changeAssignee` devolvem `Promise<boolean>`; fallback do usuário atual usa nome/e-mail (nunca UUID) e banners ganham `role="alert"`/`role="status"`.
+  - `KanbanBoard.svelte`: callbacks viram `Promise<void>` (falha = exceção capturada); `select` é restaurado ao valor persistido quando a chamada falha; foco retorna ao botão "Excluir" após cancelar e para `#task-board`/`#task-list-title` após confirmar (via `id` estável + `tick()`); quadro com `aria-busy={busy}`.
+  - `(app)/tasks/+page.svelte`: `changeStatus`/`changeAssignee`/`deleteTask` devolvem `Promise<void>` (throw após exibir a mensagem; recarga com catch próprio) e a flag `isMutating` alimenta `busy`; fallback do usuário atual usa nome/e-mail (nunca UUID) e banners ganham `role="alert"`/`role="status"`.
   - `pt-BR.ts`: `tasks.unknownAssignee`, `tasks.you`.
 - **Testes (`T003`)**: Vitest `server` para os dois helpers + `resolveAssigneeLabel`; E2E Playwright mantém auditoria WCAG 2.2 AA; `evidence.md` com capturas.

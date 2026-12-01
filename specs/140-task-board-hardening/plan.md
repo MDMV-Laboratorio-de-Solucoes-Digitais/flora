@@ -10,8 +10,8 @@
 2. **Frontend (`apps/frontend`)**:
    - `pt-BR.ts`: `tasks.unknownAssignee` ("Responsável indisponível") e `tasks.you` ("Você").
    - `status-patch.svelte.ts`: `resolveAssigneeLabel(task, options, unassignedLabel, unknownLabel)`; `resolveSelectOutcome(ok, persisted, attempted)`.
-   - `KanbanBoard.svelte`: props `onStatusChange`/`onAssigneeChange` → `Promise<boolean>`; handlers `async` restauram o select via `resolveSelectOutcome`; `aria-busy`; `id` estável no botão "Excluir" + `tick()` para devolver foco após cancelar/confirmar.
-   - `(app)/tasks/+page.svelte`: `changeStatus`/`changeAssignee` → `Promise<boolean>`; fallback sem UUID; banners `role="alert"`/`role="status"`.
+   - `KanbanBoard.svelte`: props `onStatusChange`/`onAssigneeChange`/`onDeleteTask` → `Promise<void>` (falha = exceção capturada); handlers `async` restauram o select via `resolveSelectOutcome`; `aria-busy={busy}`; `id` estável no botão "Excluir" + `tick()` para devolver foco após cancelar/confirmar.
+   - `(app)/tasks/+page.svelte`: `changeStatus`/`changeAssignee`/`deleteTask` → `Promise<void>` com catch/throw separado da recarga; flag `isMutating` para `busy`; fallback sem UUID; banners `role="alert"`/`role="status"`.
    - `tests/unit/kanban.test.ts` (ou arquivo novo): casos dos dois helpers novos.
 3. **Evidência**: `test-roadmap.md`, `evidence.md`, `validate.md`, `release.md` (`0.25.0 -> 0.25.1`, PATCH documental).
 
