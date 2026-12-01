@@ -1763,3 +1763,22 @@ RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada.
 ### `[NV]` e o que resta
 
 CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+
+## Escolha 80/20 e DoD — 2026-12-01T05:45Z (Ciclo 135: Gerador CSPRNG de senhas fortes e provisionamento local, append-only)
+
+**session_title:** `flora - gerador CSPRNG de senhas fortes e provisionamento local de membros` · **session_id:** `orch-20261201-lightsout-135`.
+
+- **[EV]** Gate de abertura v4.9: checkout `dev=github/dev=feffadb9c3`, `github/main=937a02094f` (`main` ancestral de `dev`, RC 0); 0 PRs para `dev`; PR [#460](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/460) (`dev→main`) `OPEN`/`CLEAN` com 4 required verdes — não mesclar (`0.7`), mantido na fila SWE; 0 stashes; 1 arquivo sujo herdado (`AGENTS.md`, consolidado no ciclo 135); `FONTE_FACTORY=606d032c`; `check_gate_integrity.py` PASS (`11 legs / 92 total`).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×5×5×4×4 = 2000/3125` + imposição explícita de `GO` pelo SWE qualificada em R1 (`135-password-generator`). Candidato: `IMPLEMENTAÇÃO` — gerador CSPRNG (`crypto.getRandomValues`, sampling sem viés por rejeição de byte e candidato inteiro, formato `xxxxxx-xxxxxx-xxxxxx-xxxxxx`, ~142,9 bits, zero homóglifos `0O1lI` e sem `$`/aspas) acionável no Bootstrap (`(auth)/+page.svelte`) e em Configurações/Membros (`MemberManager.svelte`), somado ao provisionamento atômico opcional (`display_name` + `password`) em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio anti-takeover `409 Conflict`. Consumidor nomeado = operador realizando o First Seed Bootstrap ou admin da organização provisionando usuário local em `/settings`.
+- **DoD (0.9):** artefatos finais = `POST /api/v1/roles/members` com provisionamento local atômico + anti-takeover `409` + debug redacted em `flora-api/src/routes/rbac.rs`, contrato `db_add_member_provisions_new_local_user_and_rejects_password_on_existing_user` (`rbac: 5 -> 6`, `93` total), `passwordGenerator.ts` + `PasswordGeneratorField.svelte` + integrações em Bootstrap e `MemberManager.svelte`, Passo 11 E2E (incl. `POST /api/v1/auth/password/login` 200 OK e WCAG 2.2 AA), 8 capturas Before/After em Gist público, `AGENTS.md` consolidado e artefatos SDD R1/R4/R6/R7. Comandos que provam = `cargo test -p flora-tests 'contract::rbac::db::db_' -- --ignored --test-threads=1` (`6 passed`), `python3 scripts/ci/check_gate_integrity.py` (`93 total`), `bun run test:unit -- --run --project server` e `bun run test:e2e`. Item do backlog = `BF-PG-01` passa a `fechado`.
+
+
+## Execução e fechamento local — 2026-12-01T07:22Z (Ciclo 135: Gerador CSPRNG de Senhas Fortes, append-only)
+
+**session_title:** `flora - gerador CSPRNG de senhas fortes e provisionamento local de membros` · **session_id:** `orch-20261201-lightsout-135`.
+
+- **[EV]** `T-001` (`#462`): `AddMemberRequest` estendido com `display_name`/`password` (`Debug` redacted), `provision_new_member_user_in_tx` (`PasswordService::validate_password` + Argon2id + `TenantTx` + `409` anti-takeover), `contract::rbac::db::db_` `6 passed; 0 failed`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `AGENTS.md` herdado e consolidado.
+- **[EV]** `T-002` / `T-003` (`#463`, `#464`): `passwordGenerator.ts` (`crypto.getRandomValues` + *rejection sampling* duplo, ~142,9 bits), `PasswordGeneratorField.svelte`, `(auth)/+page.svelte` (Bootstrap `<form>`), `MemberManager.svelte` (`#member-create-account`), Vitest `23/23` (`94/94`), `svelte-check` 0/0, `prettier`/`eslint` 0, `build` ok, `bun run test:e2e` **`4 passed (32.2s)`** com `18/18` WCAG 2.2 AA `sem achados`, `POST /api/v1/auth/password/login` `200 OK`, e 8 capturas Before/After publicadas em Gist público (`https://gist.github.com/lfgranja/ea4a25bcf33d0f407cfa60143f7b7706`, `HTTP 200` em 8/8).
+- **[EV]** `T-004` (`#465`): SDD completo (`specs/135-password-generator/*`, `.specify/assessments/135-password-generator/*`, `.specify/validations/135-password-generator/*`, `.specify/releases/135-password-generator/release.md` `0.19.0 -> 0.20.0`) e `docs/governance/2026-12-01-135-briefing-compreensao.md`. Item `BF-PG-01` -> **`fechado`**.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
