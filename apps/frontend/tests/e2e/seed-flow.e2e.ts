@@ -108,6 +108,25 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(page.getByText('Usuário 22222222')).toHaveCount(0);
 	await capture(page, '03-channels-chat.png');
 
+	// 3b. own-message actions — inline edit and delete go through the real endpoints.
+	const messageRow = page.locator('[data-message-id]', { hasText: message });
+	await messageRow.getByRole('button', { name: t['chat.edit'] }).click();
+	await messageRow.locator('textarea').fill(`${message} editada`);
+	await messageRow.getByRole('button', { name: t['chat.save'] }).click();
+	await expect(page.getByText(`${message} editada`)).toBeVisible();
+	await expect(messageRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: t['chat.savedMessage'] })).toBeVisible();
+
+	const bobMessageRow = page.locator('[data-message-id]', { hasText: 'Bob Builder' }).first();
+	await expect(bobMessageRow).toBeVisible();
+	await expect(bobMessageRow.getByRole('button', { name: t['chat.edit'] })).toHaveCount(0);
+	await messageRow.getByRole('button', { name: t['chat.delete'] }).click();
+	await messageRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
+	await expect(page.getByText(`${message} editada`)).toHaveCount(0);
+	await expect(
+		page.getByRole('status').filter({ hasText: t['chat.deletedMessage'] })
+	).toBeVisible();
+
 	// 4. task — collaborative workspace board: teammate tasks visible, unassigned persistence,
 	//    accessible non-drag status transition (WCAG 2.2 SC 2.5.7), reassignment, filter & delete.
 	await page.goto('/tasks');

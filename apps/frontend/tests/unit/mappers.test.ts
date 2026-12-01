@@ -39,6 +39,19 @@ describe('api mappers', () => {
 		expect(message.threadId).toBe('55555555-5555-5555-5555-555555555555');
 		expect(message.fileAttachments).toEqual([]);
 		expect(message.updatedAt).toBe('2026-11-16T00:01:00Z');
+		expect(message.isEdited).toBe(false);
+	});
+
+	it('maps is_edited to isEdited', () => {
+		const edited = toMessage({
+			id: '33333333-3333-3333-3333-333333333333',
+			channel_id: '11111111-1111-1111-1111-111111111111',
+			sender_id: '44444444-4444-4444-4444-444444444444',
+			content: 'hello',
+			is_edited: true,
+			created_at: '2026-11-16T00:00:00Z'
+		});
+		expect(edited.isEdited).toBe(true);
 	});
 
 	it('maps trimmed sender_name and sender_avatar_url and normalizes blank values to null', () => {

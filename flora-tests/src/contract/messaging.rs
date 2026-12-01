@@ -14,7 +14,7 @@ mod db_messaging {
     };
     use flora_core::{
         config::Config,
-        models::{Membership, Organization, Role, Session, User, Workspace},
+        models::{Membership, Message, Organization, Role, Session, User, Workspace},
         repositories::{
             PgFileRepository, PgMembershipRepository, PgMessageRepository,
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
@@ -704,6 +704,109 @@ mod db_messaging {
         anyhow::ensure!(
             patched["sender_name"] == "Messaging Test User" && patched["is_edited"] == true,
             "patch lost sender_name: {patched}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 141)"]
+    async fn db_messages_hide_cross_org_sender_name() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let channel_id =
+            insert_channel(&state, seed_a.workspace.id, seed_a.org.id, "cross-org").await?;
+        let app = channels_app(state.clone());
+
+        let (s_post, posted) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &seed_a.token,
+            Some(json!({ "content": "in-org message" })),
+        )
+        .await?;
+        anyhow::ensure!(s_post == StatusCode::CREATED, "post: {s_post} {posted}");
+        anyhow::ensure!(
+            posted["sender_name"] == seed_a.user.display_name,
+            "in-org author unresolved: {posted}"
+        );
+        let normal_id = posted["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing posted id"))?
+            .to_string();
+
+        // Legacy row written directly, bypassing the API membership checks.
+        let legacy = Message::new(
+            channel_id,
+            seed_a.org.id,
+            seed_b.user.id,
+            "legacy cross-org",
+        );
+        let legacy_id = legacy.id;
+        let mut tx = state.db_pool.begin().await?;
+        let _legacy_saved = PgMessageRepository::create_in_tx(&mut tx, &legacy).await?;
+        tx.commit().await?;
+
+        let legacy_id_str = legacy_id.to_string();
+        let user_b_id_str = seed_b.user.id.to_string();
+
+        let (s_list, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels/{channel_id}/messages?limit=50"),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(s_list == StatusCode::OK, "list: {s_list} {listed}");
+        let items = listed
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array"))?;
+        let legacy_listed = items
+            .iter()
+            .find(|m| m["id"].as_str() == Some(legacy_id_str.as_str()))
+            .ok_or_else(|| anyhow::anyhow!("legacy message missing from list: {listed}"))?;
+        anyhow::ensure!(
+            legacy_listed["sender_id"].as_str() == Some(user_b_id_str.as_str()),
+            "legacy sender_id mismatch: {legacy_listed}"
+        );
+        anyhow::ensure!(
+            legacy_listed["sender_name"].is_null() && legacy_listed["sender_avatar_url"].is_null(),
+            "cross-org author leaked: {legacy_listed}"
+        );
+        let normal_listed = items
+            .iter()
+            .find(|m| m["id"].as_str() == Some(normal_id.as_str()))
+            .ok_or_else(|| anyhow::anyhow!("normal message missing from list: {listed}"))?;
+        anyhow::ensure!(
+            normal_listed["sender_name"] == seed_a.user.display_name,
+            "in-org author unresolved: {normal_listed}"
+        );
+
+        // Catch-up window keeps the same suppression for the legacy row.
+        let (s_after, after) = authed_json(
+            app,
+            "GET",
+            format!("/channels/{channel_id}/messages?after={normal_id}&limit=50"),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(s_after == StatusCode::OK, "after: {s_after} {after}");
+        let after_items = after
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array"))?;
+        let legacy_after = after_items
+            .iter()
+            .find(|m| m["id"].as_str() == Some(legacy_id_str.as_str()))
+            .ok_or_else(|| anyhow::anyhow!("legacy missing from catch-up: {after}"))?;
+        anyhow::ensure!(
+            legacy_after["sender_name"].is_null() && legacy_after["sender_avatar_url"].is_null(),
+            "catch-up leaked cross-org author: {legacy_after}"
         );
 
         Ok(())
