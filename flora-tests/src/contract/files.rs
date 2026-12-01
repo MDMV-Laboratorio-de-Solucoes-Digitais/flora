@@ -20,6 +20,7 @@ mod db_files {
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
             PgSessionRepository, PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
         },
+        rls::begin_tenant,
         services::{
             ChannelService, FileService, MessageService, NotificationService, OrganizationService,
             RbacService, SessionService, TaskService, WorkspaceService,
@@ -248,6 +249,45 @@ mod db_files {
         Router::new()
             .nest("/api/v1/files", create_files_router())
             .with_state(state)
+    }
+
+    async fn assert_tenant_guc_bound_and_not_leaked(
+        state: &AppState,
+        org_id: Uuid,
+    ) -> anyhow::Result<()> {
+        let expected = org_id.to_string();
+        let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+        let bound: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            bound.as_deref() == Some(expected.as_str()),
+            "tenant GUC bound={bound:?}, expected={expected}"
+        );
+        tenant.reassert().await?;
+        let reasserted: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            reasserted.as_deref() == Some(expected.as_str()),
+            "tenant GUC after reassert={reasserted:?}, expected={expected}"
+        );
+        tenant.commit().await?;
+
+        let leaked: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            leaked.as_deref().is_none_or(str::is_empty),
+            "tenant GUC leaked after commit: {leaked:?}"
+        );
+        Ok(())
     }
 
     async fn json_body(resp: axum::response::Response) -> anyhow::Result<Value> {
@@ -713,6 +753,7 @@ mod db_files {
         let seed = seed_user_org_workspace(&state, state.config.as_ref()).await?;
         let (ws_same_org_2_id, ws_other_org_id) =
             setup_extra_list_workspaces(&state.db_pool, seed.org.id).await?;
+        assert_tenant_guc_bound_and_not_leaked(&state, seed.org.id).await?;
         let app = files_app(state);
 
         // Missing workspace_id -> 422 validation_error
