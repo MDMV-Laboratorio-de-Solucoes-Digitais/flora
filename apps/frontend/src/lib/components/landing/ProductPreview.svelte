@@ -169,7 +169,7 @@
 				</div>
 
 				<div
-					class="rounded-[6px] border border-hairline bg-paper p-2 shadow-[0_1px_0_rgba(11,31,23,0.04),0_22px_50px_-34px_rgba(4,35,27,0.45)] sm:p-3"
+					class="rounded-[6px] border border-hairline bg-paper p-2 font-sans shadow-[0_1px_0_rgba(11,31,23,0.04),0_22px_50px_-34px_rgba(4,35,27,0.45)] sm:p-3"
 				>
 					<!-- Conversas -->
 					<div

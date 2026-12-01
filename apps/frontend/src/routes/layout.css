@@ -31,7 +31,8 @@
 
 	--font-sans: 'Inter', 'Geist', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
-	--font-display: 'Fraunces', ui-serif, Georgia, 'Times New Roman', serif;
+	--font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+	--font-body: 'Source Sans 3', 'Inter', ui-sans-serif, system-ui, sans-serif;
 
 	/* Landing-page art direction: botanical systems. Explicit values so the
 	   marketing surface keeps its identity in both app themes. */
@@ -104,5 +105,9 @@
 	}
 	body {
 		@apply bg-background font-sans text-foreground;
+	}
+	/* Bricolage Grotesque has no true italic; keep the green emphasis upright. */
+	.font-body em {
+		font-style: normal;
 	}
 }

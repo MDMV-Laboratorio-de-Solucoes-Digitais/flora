@@ -134,7 +134,7 @@
 					class="font-display text-[clamp(1.25rem,2.4vw,1.7rem)] leading-snug tracking-[-0.02em] text-balance text-ink"
 				>
 					O mesmo Flora Workspace. A mesma equipe.
-					<em class="text-flora italic">Você decide quando cada camada entra.</em>
+					<em class="text-flora">Você decide quando cada camada entra.</em>
 				</p>
 				<p class="mt-3 max-w-[66ch] text-[13px]/[1.7] text-ink-soft">
 					O Flora é aberto e gratuito em qualquer estágio. A MDMV é opcional.

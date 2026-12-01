@@ -19,12 +19,12 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link
-		href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&display=swap"
+		href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Source+Sans+3:wght@300;400;500;600;700&display=swap"
 		rel="stylesheet"
 	/>
 </svelte:head>
 
-<div class="min-h-screen bg-paper text-ink selection:bg-sprout-soft selection:text-ink">
+<div class="min-h-screen bg-paper font-body text-ink selection:bg-sprout-soft selection:text-ink">
 	<a
 		href="#conteudo"
 		class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-[4px] focus:bg-flora focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-paper focus:outline-none"

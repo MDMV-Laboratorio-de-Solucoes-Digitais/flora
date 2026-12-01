@@ -66,7 +66,7 @@
 				class="mt-6 font-display text-[clamp(3.1rem,7.4vw,6.4rem)] leading-[0.9] font-semibold tracking-[-0.035em] text-balance text-ink"
 			>
 				Cresça sem<br />
-				pedir <em class="text-flora italic">licença</em>.
+				pedir <em class="text-flora">licença</em>.
 			</h1>
 
 			<p class="mt-7 max-w-[54ch] text-[15px]/[1.75] text-ink-soft sm:text-base/relaxed">
@@ -117,7 +117,7 @@
 		<div class="relative mx-auto w-full max-w-[520px] lg:mx-0">
 			<ContourField class="absolute -inset-10 h-[calc(100%+5rem)] w-[calc(100%+5rem)] opacity-70" />
 
-			<div class="relative flex flex-col gap-4 lg:block lg:aspect-square">
+			<div class="relative flex flex-col gap-4 font-sans lg:block lg:aspect-square">
 				<div
 					class="relative z-10 overflow-hidden rounded-[6px] border border-hairline bg-paper p-5 shadow-[0_1px_0_rgba(11,31,23,0.04),0_22px_50px_-34px_rgba(4,35,27,0.45)] lg:absolute lg:top-1/2 lg:left-1/2 lg:w-[62%] lg:-translate-x-1/2 lg:-translate-y-1/2"
 				>
