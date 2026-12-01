@@ -493,7 +493,7 @@ mod db_files {
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 018)"]
     async fn db_upload_requires_workspace_and_rejects_empty_file() -> anyhow::Result<()> {
-        let Some((state, _config)) = db_state().await? else {
+        let Some((state, config)) = db_state().await? else {
             return Ok(());
         };
         let seed = seed_user_org_workspace(&state, state.config.as_ref()).await?;
@@ -534,8 +534,55 @@ mod db_files {
                 format!("multipart/form-data; boundary={boundary}"),
             )
             .body(Body::from(body))?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // file staged before an invalid workspace_id field: the staged blob
+        // must be removed when the post-file validation fails.
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"orphan.txt\"\r\nContent-Type: text/plain\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(b"orphan");
+        body.extend_from_slice(b"\r\n");
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"workspace_id\"\r\n\r\nnot-a-uuid\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!(
+                "/api/v1/files/upload?workspace_id={}",
+                seed.workspace.id
+            ))
+            .header("authorization", format!("Bearer {}", seed.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
         let resp = app.oneshot(req).await?;
         assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let root = std::path::Path::new(config.storage.local_path.as_str());
+        let files_dir = root
+            .join("orgs")
+            .join(seed.org.id.to_string())
+            .join("workspaces")
+            .join(seed.workspace.id.to_string())
+            .join("files");
+        assert_eq!(
+            count_files_in_dir(&files_dir).await?,
+            0,
+            "post-staging validation error must not leave an orphan blob"
+        );
         Ok(())
     }
 

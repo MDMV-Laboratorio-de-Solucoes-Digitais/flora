@@ -143,6 +143,13 @@ async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Re
     }
 }
 
+async fn validate_membership(state: &AppState, org_id: Uuid, user_id: Uuid) -> Result<()> {
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome =
+        async { ensure_member_in_tx(state, tenant.executor(), org_id, user_id).await }.await;
+    finish_tenant_tx(tenant, outcome).await
+}
+
 /// Short preflight for upload: rejects non-members / foreign workspaces before
 /// any bytes are written to storage. The write path repeats the guards.
 async fn validate_tenant_scope(
@@ -184,6 +191,10 @@ fn to_file_response(file: &flora_core::models::File) -> FileResponse {
 }
 
 /// `POST /api/v1/files/upload` — Stream-upload a binary file (multipart/form-data).
+#[expect(
+    clippy::too_many_lines,
+    reason = "multipart parsing, staged-byte cleanup and the short tenant write share one error path"
+)]
 async fn upload_file_multipart(
     State(state): State<AppState>,
     auth: AuthExtractor,
@@ -192,77 +203,95 @@ async fn upload_file_multipart(
 ) -> Result<(StatusCode, Json<FileAttachmentResponse>)> {
     let org_id = require_org_uuid(&auth)?;
     let user_id = auth.user_id;
+    validate_membership(&state, org_id, user_id).await?;
 
-    let mut workspace_id = query.workspace_id;
-    let mut staged: Option<StagedUpload> = None;
+    let mut cleanup_path: Option<String> = None;
+    let parsed = async {
+        let mut workspace_id = query.workspace_id;
+        let mut staged: Option<StagedUpload> = None;
 
-    while let Some(field) = multipart
-        .next_field()
-        .await
-        .map_err(|e| Error::Validation {
-            field: "multipart".to_string(),
-            message: format!("invalid multipart payload: {e}"),
-        })?
-    {
-        let field_name = field.name().unwrap_or_default().to_string();
-        match field_name.as_str() {
-            "workspace_id" | "workspaceId" => {
-                let text = field.text().await.map_err(|e| Error::Validation {
-                    field: "workspace_id".to_string(),
-                    message: format!("invalid workspace_id: {e}"),
-                })?;
-                let parsed = Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
-                    field: "workspace_id".to_string(),
-                    message: "workspace_id must be a valid UUID".to_string(),
-                })?;
-                workspace_id = Some(parsed);
-            }
-            "file" => {
-                if staged.is_some() {
-                    return Err(Error::Validation {
-                        field: "file".to_string(),
-                        message: "only one file upload is supported per request".to_string(),
-                    });
+        while let Some(field) = multipart
+            .next_field()
+            .await
+            .map_err(|e| Error::Validation {
+                field: "multipart".to_string(),
+                message: format!("invalid multipart payload: {e}"),
+            })?
+        {
+            let field_name = field.name().unwrap_or_default().to_string();
+            match field_name.as_str() {
+                "workspace_id" | "workspaceId" => {
+                    let text = field.text().await.map_err(|e| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message: format!("invalid workspace_id: {e}"),
+                    })?;
+                    let parsed = Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message: "workspace_id must be a valid UUID".to_string(),
+                    })?;
+                    workspace_id = Some(parsed);
                 }
-                let name = field
-                    .file_name()
-                    .map_or_else(|| "file".to_string(), ToString::to_string);
-                let mime = field.content_type().map_or_else(
-                    || "application/octet-stream".to_string(),
-                    ToString::to_string,
-                );
-                let ws = workspace_id.ok_or_else(|| Error::Validation {
-                    field: "workspace_id".to_string(),
-                    message:
-                        "workspace_id is required as query parameter or as a form field before file"
-                            .to_string(),
-                })?;
-                validate_tenant_scope(&state, org_id, user_id, ws).await?;
+                "file" => {
+                    if staged.is_some() {
+                        return Err(Error::Validation {
+                            field: "file".to_string(),
+                            message: "only one file upload is supported per request".to_string(),
+                        });
+                    }
+                    let name = field
+                        .file_name()
+                        .map_or_else(|| "file".to_string(), ToString::to_string);
+                    let mime = field.content_type().map_or_else(
+                        || "application/octet-stream".to_string(),
+                        ToString::to_string,
+                    );
+                    let ws = workspace_id.ok_or_else(|| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message:
+                            "workspace_id is required as query parameter or as a form field before file"
+                                .to_string(),
+                    })?;
+                    validate_tenant_scope(&state, org_id, user_id, ws).await?;
 
-                let reader = tokio_util::io::StreamReader::new(TryStreamExt::map_err(field, |e| {
-                    std::io::Error::other(e.to_string())
-                }));
-                let result = state
-                    .file_service
-                    .stage_upload(org_id, ws, user_id, &name, &mime, reader)
-                    .await?;
-                staged = Some(result);
-            }
-            _ => {
-                // ignore unknown fields
+                    let reader =
+                        tokio_util::io::StreamReader::new(TryStreamExt::map_err(field, |e| {
+                            std::io::Error::other(e.to_string())
+                        }));
+                    let result = state
+                        .file_service
+                        .stage_upload(org_id, ws, user_id, &name, &mime, reader)
+                        .await?;
+                    cleanup_path = Some(result.storage_path.clone());
+                    staged = Some(result);
+                }
+                _ => {
+                    // ignore unknown fields
+                }
             }
         }
-    }
 
-    let staged = staged.ok_or_else(|| Error::Validation {
-        field: "file".to_string(),
-        message: "file field is required".to_string(),
-    })?;
-    let ws = workspace_id.ok_or_else(|| Error::Validation {
-        field: "workspace_id".to_string(),
-        message: "workspace_id is required as query parameter or as a form field before file"
-            .to_string(),
-    })?;
+        let staged = staged.ok_or_else(|| Error::Validation {
+            field: "file".to_string(),
+            message: "file field is required".to_string(),
+        })?;
+        let ws = workspace_id.ok_or_else(|| Error::Validation {
+            field: "workspace_id".to_string(),
+            message: "workspace_id is required as query parameter or as a form field before file"
+                .to_string(),
+        })?;
+        Ok((staged, ws))
+    }
+    .await;
+
+    let (staged, ws) = match parsed {
+        Ok(value) => value,
+        Err(err) => {
+            if let Some(path) = cleanup_path.as_deref() {
+                state.file_service.discard_staged_path(path).await;
+            }
+            return Err(err);
+        }
+    };
     let storage_path = staged.storage_path.clone();
 
     let mut tenant = match begin_tenant(&state.db_pool, org_id).await {
@@ -283,10 +312,33 @@ async fn upload_file_multipart(
     }
     .await;
 
-    if outcome.is_err() {
-        state.file_service.discard_staged_path(&storage_path).await;
-    }
-    let persisted = finish_tenant_tx(tenant, outcome).await?;
+    let persisted = match outcome {
+        Ok(persisted) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                state.file_service.discard_staged_path(&storage_path).await;
+                return Err(err);
+            }
+            match tenant.commit().await {
+                Ok(()) => persisted,
+                Err(err) => {
+                    // A commit error is ambiguous: the row may exist. Keep the
+                    // staged bytes for reconciliation instead of orphaning a row.
+                    tracing::warn!(
+                        error = %err,
+                        storage_path = %storage_path,
+                        "upload commit outcome is ambiguous; staged bytes retained"
+                    );
+                    return Err(err);
+                }
+            }
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            state.file_service.discard_staged_path(&storage_path).await;
+            return Err(err);
+        }
+    };
 
     Ok((StatusCode::CREATED, Json(to_attachment(&persisted.file))))
 }
@@ -434,11 +486,12 @@ async fn delete_file(
         }
         state
             .file_service
-            .delete_file_in_tx(tenant.executor(), file_id)
+            .soft_delete_file_in_tx(tenant.executor(), file_id)
             .await
     }
     .await;
-    finish_tenant_tx(tenant, outcome).await?;
+    let file = finish_tenant_tx(tenant, outcome).await?;
+    state.file_service.delete_stored_file(&file).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -458,14 +511,16 @@ async fn list_files(
     Query(query): Query<ListFilesQuery>,
 ) -> Result<Json<Vec<FileAttachmentResponse>>> {
     let org_id = require_org_uuid(&auth)?;
-    let workspace_id = query.workspace_id.ok_or_else(|| Error::Validation {
-        field: "workspace_id".to_string(),
-        message: "workspace_id query parameter is required".to_string(),
-    })?;
+    let workspace_id = query.workspace_id;
+    let limit = resolve_list_limit(query.limit);
 
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let outcome = async {
         ensure_member_in_tx(&state, tenant.executor(), org_id, auth.user_id).await?;
+        let workspace_id = workspace_id.ok_or_else(|| Error::Validation {
+            field: "workspace_id".to_string(),
+            message: "workspace_id query parameter is required".to_string(),
+        })?;
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
         state
             .file_service
@@ -473,10 +528,7 @@ async fn list_files(
                 tenant.executor(),
                 org_id,
                 workspace_id,
-                Pagination {
-                    limit: resolve_list_limit(query.limit),
-                    offset: 0,
-                },
+                Pagination { limit, offset: 0 },
             )
             .await
     }

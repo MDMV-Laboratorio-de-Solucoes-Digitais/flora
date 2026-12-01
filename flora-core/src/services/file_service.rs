@@ -153,43 +153,6 @@ impl FileService {
         self.persist_staged_upload(staged).await
     }
 
-    /// Uploads a binary file and persists metadata inside a tenant-bound transaction.
-    ///
-    /// The bytes are staged outside the transaction; only the metadata/quota
-    /// insert runs on `conn`. The caller owns commit/rollback and `reassert()`.
-    ///
-    /// # Errors
-    /// Returns an error on validation, IO, quota, or database failure.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "tenant-bound upload mirrors upload_file plus the transaction executor"
-    )]
-    pub async fn upload_file_in_tx<R>(
-        &self,
-        conn: &mut PgConnection,
-        org_id: Uuid,
-        workspace_id: Uuid,
-        uploader_id: Uuid,
-        original_name: &str,
-        declared_mime: &str,
-        reader: R,
-    ) -> Result<UploadedFile>
-    where
-        R: AsyncRead + Unpin + Send,
-    {
-        let staged = self
-            .stage_upload(
-                org_id,
-                workspace_id,
-                uploader_id,
-                original_name,
-                declared_mime,
-                reader,
-            )
-            .await?;
-        self.persist_staged_upload_in_tx(conn, staged).await
-    }
-
     /// Persists a staged upload through the plain repository path.
     ///
     /// # Errors
@@ -524,17 +487,38 @@ impl FileService {
         Ok(())
     }
 
-    /// Soft-delete a file and remove stored bytes on a tenant-bound transaction.
+    /// Soft-deletes a file on a tenant-bound transaction and returns the
+    /// metadata needed to remove the stored bytes after the commit.
+    ///
+    /// Storage deletion must happen only after this transaction commits, so a
+    /// rollback cannot leave a live row whose blob is already gone.
     ///
     /// # Errors
     /// Returns an error if the database update fails.
-    pub async fn delete_file_in_tx(&self, conn: &mut PgConnection, file_id: Uuid) -> Result<()> {
-        if let Ok(file) = self.get_file_in_tx(conn, file_id).await {
-            let _ = self.storage.delete(&file.storage_path).await;
-        }
+    pub async fn soft_delete_file_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        file_id: Uuid,
+    ) -> Result<File> {
+        let file = self.get_file_in_tx(conn, file_id).await?;
         self.file_repo.soft_delete_in_tx(conn, file_id).await?;
         tracing::info!(file_id = %file_id, "File soft-deleted");
-        Ok(())
+        Ok(file)
+    }
+
+    /// Removes the stored bytes for a file after its soft-delete committed.
+    ///
+    /// Best-effort: the database metadata remains authoritative if storage
+    /// cleanup fails.
+    pub async fn delete_stored_file(&self, file: &File) {
+        if let Err(err) = self.storage.delete(&file.storage_path).await {
+            tracing::warn!(
+                file_id = %file.id,
+                storage_path = %file.storage_path,
+                error = %err,
+                "failed to remove stored file after soft-delete commit"
+            );
+        }
     }
 
     /// Restore a soft-deleted file.
