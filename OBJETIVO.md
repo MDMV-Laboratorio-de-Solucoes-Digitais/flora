@@ -427,3 +427,7 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 ## Estado verificado — 2026-12-01 (ciclo 136; append-only)
 
 - Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, `0.21.0 -> 0.22.0`): `rbac.rs` (9 handlers) e `hitl.rs` agora operam em `TenantTx` única com GUC `app.current_organization_id` vinculado e sem vazamento no pool (`rbac: 6/6`, `hitl: 3/3`, `93` contratos). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 137; append-only)
+
+- Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, `0.22.0 -> 0.23.0`): gerador de senhas fortes qualificado com pesquisa multilíngue (13 jurisdições) e endurecido contra lockout no Bootstrap, vazamento auditivo e conflito de cofre em `/settings`. **[NV]** CI remoto, ACR e produção.
