@@ -25,7 +25,7 @@ Como administrador de organização em `/settings`, quero marcar "Criar nova con
 
 ## Functional Requirements
 - **FR-001**: `generateFloraPassword` DEVE usar `crypto.getRandomValues` com *rejection sampling* em nível de byte (`byte < 248`) sobre alfabeto de 62 chars sem homóglifos (`0O1lI`) e sem `$`/aspas/barras, e *rejection sampling* de candidato inteiro garantindo todas as 4 classes, no formato `xxxxxx-xxxxxx-xxxxxx-xxxxxx`.
-- **FR-002**: `validateFloraPassword` DEVE espelhar exatamente os critérios de `PasswordService::validate_password` (15..=1024 chars, maiúscula, minúscula, dígito, símbolo de `!@#$%^&*()_+-=[]{}|;:,.<>?`).
+- **FR-002**: `isValidFloraPassword` DEVE espelhar exatamente os critérios de `PasswordService::validate_password` (15..=1024 chars, maiúscula, minúscula, dígito, símbolo de `!@#$%^&*()_+-=[]{}|;:,.<>?`).
 - **FR-003**: `PasswordGeneratorField.svelte` DEVE suportar `mode="self"` (`autocomplete="new-password"`) e `mode="admin-provision"` (`autocomplete="off"` + `data-1p-ignore`/`data-bwignore`/`data-lpignore`), botões Gerar, Copiar e Mostrar/Ocultar, e status `aria-live="polite"` sem vazar o segredo.
 - **FR-004**: `AddMemberRequest` DEVE aceitar `display_name: Option<String>` e `password: Option<String>` com `#[serde(deny_unknown_fields)]` e `Debug` customizado redigindo `password`.
 - **FR-005**: `add_member` com `password` DEVE executar em `TenantTx` (`begin_tenant` + `reassert` + `commit`/`rollback`) e rejeitar e-mail existente com `409 Conflict`.
