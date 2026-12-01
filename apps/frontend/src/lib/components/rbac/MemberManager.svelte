@@ -16,10 +16,14 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import PasswordGeneratorField from '$lib/components/auth/PasswordGeneratorField.svelte';
 	import { apiErrorMessage, format, t, type TranslationKey } from '$lib/i18n';
 
 	let addEmail = $state('');
 	let addRoleId = $state('');
+	let shouldCreateLocalAccount = $state(false);
+	let addDisplayName = $state('');
+	let addPassword = $state('');
 	let draftRoleIds = $state<Record<string, string>>({});
 	let isMutating = $state(false);
 	let errorMessage = $state('');
@@ -134,7 +138,13 @@
 		event.preventDefault();
 		if (isMutating || memberStore.isLoading) return;
 		const roleId = effectiveAddRoleId;
-		const invalid = validateAddMemberForm({ email: addEmail, roleId });
+		const invalid = validateAddMemberForm({
+			email: addEmail,
+			roleId,
+			createNewAccount: shouldCreateLocalAccount,
+			displayName: addDisplayName,
+			password: addPassword
+		});
 		successMessage = '';
 		if (invalid) {
 			errorMessage = t[invalid];
@@ -146,11 +156,19 @@
 		isMutating = true;
 		errorMessage = '';
 		try {
-			const created = await addOrganizationMember({ email: addEmail, roleId });
+			const created = await addOrganizationMember({
+				email: addEmail,
+				roleId,
+				displayName: shouldCreateLocalAccount ? addDisplayName : undefined,
+				password: shouldCreateLocalAccount ? addPassword : undefined
+			});
 			if (contextKey() === key) {
 				memberStore.upsert(created);
 				draftRoleIds = { ...draftRoleIds, [created.userId]: created.roleId };
 				addEmail = '';
+				addDisplayName = '';
+				addPassword = '';
+				shouldCreateLocalAccount = false;
 				successMessage = format('members.added', { name: created.displayName });
 			}
 		} catch (error) {
@@ -303,6 +321,48 @@
 				</select>
 			</div>
 		</div>
+
+		<div class="flex items-center gap-2">
+			<input
+				id="member-create-account"
+				type="checkbox"
+				class="size-4 rounded border-input accent-primary"
+				bind:checked={shouldCreateLocalAccount}
+				disabled={isMutating}
+			/>
+			<Label for="member-create-account" class="cursor-pointer text-sm font-normal">
+				{t['members.createLocalAccount']}
+			</Label>
+		</div>
+
+		{#if shouldCreateLocalAccount}
+			<div class="grid gap-4 rounded-md border bg-muted/20 p-4">
+				<div class="space-y-2">
+					<Label for="member-display-name">{t['members.displayNameLabel']}</Label>
+					<Input
+						id="member-display-name"
+						type="text"
+						bind:value={addDisplayName}
+						placeholder={t['members.displayNamePlaceholder']}
+						autocomplete="off"
+						data-1p-ignore="true"
+						data-bwignore="true"
+						data-lpignore="true"
+						disabled={isMutating}
+					/>
+				</div>
+				<PasswordGeneratorField
+					id="member-password"
+					label={t['members.passwordLabel']}
+					bind:value={addPassword}
+					minlength={15}
+					placeholder={t['auth.setup.adminPasswordPlaceholder']}
+					disabled={isMutating}
+					mode="admin-provision"
+				/>
+			</div>
+		{/if}
+
 		<Button type="submit" disabled={isMutating || memberStore.isLoading || !effectiveAddRoleId}>
 			{t['members.addSubmit']}
 		</Button>
