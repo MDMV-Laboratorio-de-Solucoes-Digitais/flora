@@ -96,6 +96,40 @@ impl PgUserRepository {
         Ok(users)
     }
 
+    /// Finds users by id that are members of `organization_id` through an
+    /// existing transaction executor.
+    ///
+    /// Ids without a membership in `organization_id` are omitted, so a sender
+    /// from another organization never leaks its public profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_member_users_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        organization_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<User>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let users = sqlx::query_as::<_, User>(
+            "SELECT u.id, u.email, u.oidc_subject, u.password_hash, u.password_updated_at,
+                    u.display_name, u.avatar_url, u.profile, u.is_active, u.created_at,
+                    u.updated_at
+             FROM users u
+             JOIN memberships m ON m.user_id = u.id
+             WHERE m.organization_id = $1 AND u.id = ANY($2)",
+        )
+        .bind(organization_id)
+        .bind(ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(users)
+    }
+
     /// Resolves display names for users that belong to an organization.
     ///
     /// Ids without a membership in `organization_id` are omitted, so an

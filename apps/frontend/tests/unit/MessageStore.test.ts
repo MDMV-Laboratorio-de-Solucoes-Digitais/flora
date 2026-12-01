@@ -11,6 +11,7 @@ describe('MessageStore', () => {
 			channelId: 'c1',
 			authorId: 'u1',
 			threadId: null,
+			isEdited: false,
 			fileAttachments: [],
 			createdAt: '2023-01-01',
 			updatedAt: null
@@ -30,6 +31,7 @@ describe('MessageStore', () => {
 			authorName: 'Alice Admin',
 			authorAvatarUrl: 'https://example.test/alice.png',
 			threadId: null,
+			isEdited: false,
 			fileAttachments: [],
 			createdAt: '2026-11-23T00:00:00Z',
 			updatedAt: null
@@ -43,6 +45,7 @@ describe('MessageStore', () => {
 			authorName: null,
 			authorAvatarUrl: null,
 			threadId: null,
+			isEdited: false,
 			fileAttachments: [],
 			createdAt: '2026-11-23T00:00:00Z',
 			updatedAt: '2026-11-23T00:01:00Z'
