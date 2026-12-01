@@ -20,6 +20,7 @@ mod db_messaging {
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
             PgSessionRepository, PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
         },
+        rls::begin_tenant,
         services::{
             ChannelService, FileService, MessageService, NotificationService, OrganizationService,
             RbacService, SessionService, TaskService, WorkspaceService,
@@ -399,7 +400,7 @@ mod db_messaging {
         let seed_b = seed_member(&state, &config).await?;
         let foreign = insert_channel(&state, seed_b.workspace.id, seed_b.org.id, "foreign").await?;
 
-        let app = channels_app(state);
+        let app = channels_app(state.clone());
         let (status, _body) = authed_json(
             app,
             "GET",
@@ -412,6 +413,59 @@ mod db_messaging {
             status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND,
             "expected cross-org rejection, got {status}"
         );
+
+        // Phase 0d: the tenant GUC is transaction-local. Binding it must not leak
+        // outside the transaction nor survive the commit on a pooled connection.
+        let org_a_text = seed_a.org.id.to_string();
+        let mut tenant = begin_tenant(&state.db_pool, seed_a.org.id).await?;
+        let bound = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            bound == org_a_text,
+            "tenant GUC must be bound to Org A {org_a_text}: {bound}"
+        );
+
+        tenant.reassert().await?;
+        let reasserted = sqlx::query_scalar::<_, String>(
+            "SELECT current_setting('app.current_organization_id', true)",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            reasserted == org_a_text,
+            "reasserted tenant GUC must stay on Org A {org_a_text}: {reasserted}"
+        );
+
+        tenant.commit().await?;
+
+        // The connection may return to the pool asynchronously; give the pool a
+        // chance to settle, then drain every idle connection while holding them
+        // so no checkout can observe a different one.
+        for _ in 0..5 {
+            tokio::task::yield_now().await;
+        }
+        let mut verified = 0_usize;
+        let mut held = Vec::new();
+        while let Some(mut conn) = state.db_pool.try_acquire() {
+            let residual = sqlx::query_scalar::<_, Option<String>>(
+                "SELECT current_setting('app.current_organization_id', true)",
+            )
+            .fetch_one(&mut *conn)
+            .await?;
+            let clean = residual.as_deref().unwrap_or_default().is_empty();
+            anyhow::ensure!(clean, "tenant GUC leaked after commit: {residual:?}");
+            held.push(conn);
+            verified += 1;
+        }
+        anyhow::ensure!(
+            verified > 0,
+            "no pooled connection available for the post-commit GUC leak check"
+        );
+        drop(held);
+
         Ok(())
     }
 

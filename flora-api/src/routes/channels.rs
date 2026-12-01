@@ -20,10 +20,8 @@ use flora_core::repositories::{
     PgChannelRepository, PgMembershipRepository, PgMessageRepository, PgNotificationRepository,
     PgUserRepository, PgWorkspaceRepository,
 };
-use flora_core::traits::{
-    ChannelRepository, MembershipRepository, MessageRepository, NotificationRepository,
-    UserRepository, WorkspaceRepository,
-};
+use flora_core::rls::{TenantTx, begin_tenant};
+use flora_core::traits::UserRepository;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
@@ -210,6 +208,26 @@ fn emit_event(state: &AppState, org_id: Uuid, channel_id: Uuid, event: RealtimeE
     );
 }
 
+/// Reasserts the tenant GUC and commits, or rolls back on any handler error.
+///
+/// The handler's original error is preserved; a rollback failure is secondary.
+async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                return Err(err);
+            }
+            tenant.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// Creates the channels router.
 pub fn create_channels_router() -> Router<AppState> {
     Router::new()
@@ -231,35 +249,41 @@ async fn list_channels(
         field: "organization_id".to_string(),
         message: m,
     })?;
-    let user_id = auth.user_id;
-
     let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-
     let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
-    let workspace = workspace_repo
-        .find_by_id(params.workspace_id)
-        .await?
-        .ok_or_else(|| Error::Validation {
-            field: "workspace_id".to_string(),
-            message: "workspace not found".to_string(),
-        })?;
-    if workspace.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "Workspace belongs to a different organization".to_string(),
-        ));
-    }
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let user_id = auth.user_id;
+    let workspace_id = params.workspace_id;
 
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    let channels = channel_repo
-        .find_by_workspace_id(params.workspace_id)
-        .await?;
-    Ok(Json(
-        channels.into_iter().map(ChannelResponse::from).collect(),
-    ))
+    let outcome = async {
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+
+        let workspace = workspace_repo
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::Validation {
+                field: "workspace_id".to_string(),
+                message: "workspace not found".to_string(),
+            })?;
+        if workspace.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        let listed =
+            PgChannelRepository::find_by_workspace_id_in_tx(tenant.executor(), workspace_id)
+                .await?;
+        Ok(Json(
+            listed.into_iter().map(ChannelResponse::from).collect(),
+        ))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `POST /api/v1/channels` — Create a channel in a workspace.
@@ -272,28 +296,11 @@ async fn create_channel(
         field: "organization_id".to_string(),
         message: m,
     })?;
-    let user_id = auth.user_id;
-
     let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-
     let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
-    let workspace = workspace_repo
-        .find_by_id(req.workspace_id)
-        .await?
-        .ok_or_else(|| Error::Validation {
-            field: "workspace_id".to_string(),
-            message: "workspace not found".to_string(),
-        })?;
-    if workspace.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "Workspace belongs to a different organization".to_string(),
-        ));
-    }
-
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let user_id = auth.user_id;
+    let workspace_id = req.workspace_id;
     let channel_type =
         req.channel_type
             .as_deref()
@@ -301,20 +308,43 @@ async fn create_channel(
                 "Private" | "private" => flora_core::models::ChannelType::Private,
                 _ => flora_core::models::ChannelType::Public,
             });
-    let channel = Channel {
-        id: Uuid::now_v7(),
-        workspace_id: req.workspace_id,
-        organization_id: org_id,
-        name: req.name,
-        channel_type,
-        created_at: chrono::Utc::now(),
-        updated_at: chrono::Utc::now(),
-    };
 
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    let created = channel_repo.create(channel).await?;
+    let outcome = async {
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    tracing::info!(channel_id = %created.id, workspace_id = %req.workspace_id, user_id = %user_id, "Channel created");
+        let workspace = workspace_repo
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::Validation {
+                field: "workspace_id".to_string(),
+                message: "workspace not found".to_string(),
+            })?;
+        if workspace.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        let channel = Channel {
+            id: Uuid::now_v7(),
+            workspace_id,
+            organization_id: org_id,
+            name: req.name,
+            channel_type,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        let created = PgChannelRepository::create_in_tx(tenant.executor(), &channel).await?;
+        Ok(created)
+    }
+    .await;
+
+    let created = finish_tenant_tx(tenant, outcome).await?;
+    tracing::info!(channel_id = %created.id, workspace_id = %workspace_id, user_id = %user_id, "Channel created");
     Ok((StatusCode::CREATED, Json(ChannelResponse::from(created))))
 }
 
@@ -332,37 +362,43 @@ async fn list_messages(
         field: "organization_id".to_string(),
         message: m,
     })?;
-
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    let channel = channel_repo
-        .find_by_id(channel_id)
-        .await?
-        .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
-
-    if channel.organization_id != org_id {
-        return Err(Error::ChannelNotAccessible(channel_id.to_string()));
-    }
-
     let limit = usize::try_from(params.limit.unwrap_or(50).clamp(1, 100)).unwrap_or(50);
-    let msg_repo = PgMessageRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
-    if let Some(after_id) = params.after {
-        let msgs = msg_repo
-            .find_by_channel_id_after(channel_id, after_id, limit)
+    let outcome = async {
+        let channel = PgChannelRepository::find_by_id_in_tx(tenant.executor(), channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+
+        if channel.organization_id != org_id {
+            return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        }
+
+        if let Some(after_id) = params.after {
+            let msgs = PgMessageRepository::find_by_channel_id_after_in_tx(
+                tenant.executor(),
+                channel_id,
+                after_id,
+                limit,
+            )
             .await?;
-        let resp = enrich_messages(&state, msgs).await?;
-        return Ok(Json(resp));
-    }
+            return Ok(msgs);
+        }
 
-    let page = msg_repo
-        .find_by_channel_id(
+        let page = PgMessageRepository::find_by_channel_id_in_tx(
+            tenant.executor(),
             channel_id,
             flora_core::models::Pagination { limit, offset: 0 },
         )
         .await?;
 
-    let msgs = enrich_messages(&state, page.items).await?;
-    Ok(Json(msgs))
+        Ok(page.items)
+    }
+    .await;
+
+    let msgs = finish_tenant_tx(tenant, outcome).await?;
+    let resp = enrich_messages(&state, msgs).await?;
+    Ok(Json(resp))
 }
 
 /// `POST /api/v1/channels/{channel_id}/messages` — Post a message.
@@ -376,31 +412,35 @@ async fn post_message(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    let channel = channel_repo
-        .find_by_id(channel_id)
-        .await?
-        .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+    let outcome = async {
+        let channel = PgChannelRepository::find_by_id_in_tx(tenant.executor(), channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
 
-    if channel.organization_id != org_id {
-        return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        if channel.organization_id != org_id {
+            return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        }
+
+        if req.content.trim().is_empty() {
+            return Err(Error::Validation {
+                field: "content".to_string(),
+                message: "message content cannot be empty".to_string(),
+            });
+        }
+
+        let mut message = Message::new(channel_id, org_id, user_id, &req.content);
+        message.thread_id = req.thread_id;
+        PgMessageRepository::create_in_tx(tenant.executor(), &message).await
     }
+    .await;
 
-    if req.content.trim().is_empty() {
-        return Err(Error::Validation {
-            field: "content".to_string(),
-            message: "message content cannot be empty".to_string(),
-        });
-    }
-
-    let mut message = Message::new(channel_id, org_id, user_id, &req.content);
-    message.thread_id = req.thread_id;
-    let msg_repo = PgMessageRepository::new((*state.db_pool).clone());
-    let created = msg_repo.create(message).await?;
+    let created = finish_tenant_tx(tenant, outcome).await?;
 
     // 019: best-effort reply notification (must not fail the message path).
+    // It runs in its own tenant transaction after the message commit.
     if let Some(parent_id) = created.thread_id
         && let Err(e) = maybe_notify_reply(
             &state,
@@ -444,30 +484,36 @@ async fn maybe_notify_reply(
     sender_id: Uuid,
     reply_id: Uuid,
 ) -> Result<()> {
-    let msg_repo = PgMessageRepository::new((*state.db_pool).clone());
-    let Some(parent) = msg_repo.find_by_id(parent_id).await? else {
-        return Ok(());
-    };
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
-    if parent.is_deleted
-        || parent.organization_id != org_id
-        || parent.channel_id != channel_id
-        || parent.sender_id == sender_id
-    {
-        return Ok(());
+    let outcome = async {
+        let parent = PgMessageRepository::find_by_id_in_tx(tenant.executor(), parent_id).await?;
+        let Some(parent) = parent else {
+            return Ok(());
+        };
+
+        if parent.is_deleted
+            || parent.organization_id != org_id
+            || parent.channel_id != channel_id
+            || parent.sender_id == sender_id
+        {
+            return Ok(());
+        }
+
+        let notification = Notification::new(
+            org_id,
+            parent.sender_id,
+            NotificationType::Reply,
+            reply_id,
+            None,
+        );
+        // 022: conflict-safe unread dedup; suppression is not an error.
+        let _ = PgNotificationRepository::create_in_tx(tenant.executor(), &notification).await?;
+        Ok(())
     }
+    .await;
 
-    let notif_repo = PgNotificationRepository::new((*state.db_pool).clone());
-    let notification = Notification::new(
-        org_id,
-        parent.sender_id,
-        NotificationType::Reply,
-        reply_id,
-        None,
-    );
-    // 022: conflict-safe unread dedup; suppression is not an error.
-    let _ = notif_repo.create(notification).await?;
-    Ok(())
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `PATCH /api/v1/channels/{channel_id}/messages/{msg_id}` — Edit a message.
@@ -481,39 +527,41 @@ async fn edit_message(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    let channel = channel_repo
-        .find_by_id(channel_id)
-        .await?
-        .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
-    if channel.organization_id != org_id {
-        return Err(Error::ChannelNotAccessible(channel_id.to_string()));
-    }
+    let outcome = async {
+        let channel = PgChannelRepository::find_by_id_in_tx(tenant.executor(), channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        if channel.organization_id != org_id {
+            return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        }
 
-    let msg_repo = PgMessageRepository::new((*state.db_pool).clone());
-    let existing = msg_repo
-        .find_by_id(msg_id)
-        .await?
-        .ok_or_else(|| Error::MessageNotFound(msg_id.to_string()))?;
+        let existing = PgMessageRepository::find_by_id_in_tx(tenant.executor(), msg_id)
+            .await?
+            .ok_or_else(|| Error::MessageNotFound(msg_id.to_string()))?;
 
-    if existing.channel_id != channel_id || existing.organization_id != org_id {
-        return Err(Error::MessageNotFound(msg_id.to_string()));
-    }
-    if existing.sender_id != user_id {
-        return Err(Error::Forbidden("Not the message author".to_string()));
-    }
-    if req.content.trim().is_empty() {
-        return Err(Error::Validation {
-            field: "content".to_string(),
-            message: "message content cannot be empty".to_string(),
-        });
-    }
+        if existing.channel_id != channel_id || existing.organization_id != org_id {
+            return Err(Error::MessageNotFound(msg_id.to_string()));
+        }
+        if existing.sender_id != user_id {
+            return Err(Error::Forbidden("Not the message author".to_string()));
+        }
+        if req.content.trim().is_empty() {
+            return Err(Error::Validation {
+                field: "content".to_string(),
+                message: "message content cannot be empty".to_string(),
+            });
+        }
 
-    let mut updated = existing.clone();
-    updated.content = req.content;
-    let saved = msg_repo.update(msg_id, updated).await?;
+        let mut updated = existing.clone();
+        updated.content = req.content;
+        PgMessageRepository::update_in_tx(tenant.executor(), msg_id, &updated).await
+    }
+    .await;
+
+    let saved = finish_tenant_tx(tenant, outcome).await?;
     let resp = enrich_single_message(&state, saved).await?;
 
     emit_event(
@@ -539,32 +587,37 @@ async fn delete_message(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    let channel = channel_repo
-        .find_by_id(channel_id)
-        .await?
-        .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
-    if channel.organization_id != org_id {
-        return Err(Error::ChannelNotAccessible(channel_id.to_string()));
-    }
+    let outcome = async {
+        let channel = PgChannelRepository::find_by_id_in_tx(tenant.executor(), channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        if channel.organization_id != org_id {
+            return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        }
 
-    let msg_repo = PgMessageRepository::new((*state.db_pool).clone());
-    let existing = msg_repo
-        .find_by_id(msg_id)
-        .await?
-        .ok_or_else(|| Error::MessageNotFound(msg_id.to_string()))?;
+        let existing = PgMessageRepository::find_by_id_in_tx(tenant.executor(), msg_id)
+            .await?
+            .ok_or_else(|| Error::MessageNotFound(msg_id.to_string()))?;
 
-    if existing.channel_id != channel_id || existing.organization_id != org_id {
-        return Err(Error::MessageNotFound(msg_id.to_string()));
-    }
-    if existing.sender_id != user_id {
-        return Err(Error::Forbidden("Not the message author".to_string()));
-    }
+        if existing.channel_id != channel_id || existing.organization_id != org_id {
+            return Err(Error::MessageNotFound(msg_id.to_string()));
+        }
+        if existing.sender_id != user_id {
+            return Err(Error::Forbidden("Not the message author".to_string()));
+        }
 
-    msg_repo.soft_delete(msg_id).await?;
-    let deleted = msg_repo.find_by_id(msg_id).await?.unwrap_or(existing);
+        PgMessageRepository::soft_delete_in_tx(tenant.executor(), msg_id).await?;
+        let deleted = PgMessageRepository::find_by_id_in_tx(tenant.executor(), msg_id)
+            .await?
+            .unwrap_or(existing);
+        Ok(deleted)
+    }
+    .await;
+
+    let deleted = finish_tenant_tx(tenant, outcome).await?;
     let resp = enrich_single_message(&state, deleted).await?;
 
     emit_event(
