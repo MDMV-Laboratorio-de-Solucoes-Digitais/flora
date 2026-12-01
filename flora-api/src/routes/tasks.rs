@@ -156,19 +156,13 @@ async fn require_member_in_tx(
 async fn enrich_tasks_in_tx(
     pool: &PgPool,
     executor: &mut PgConnection,
+    org_id: Uuid,
     tasks: Vec<Task>,
 ) -> Result<Vec<TaskResponse>> {
     let assignee_ids: Vec<Uuid> = tasks.iter().filter_map(|t| t.assignee_id).collect();
-    let names_by_id: HashMap<Uuid, String> = if assignee_ids.is_empty() {
-        HashMap::new()
-    } else {
-        PgUserRepository::new(pool.clone())
-            .find_by_ids_in_tx(executor, &assignee_ids)
-            .await?
-            .into_iter()
-            .map(|u| (u.id, u.display_name))
-            .collect()
-    };
+    let names_by_id: HashMap<Uuid, String> = PgUserRepository::new(pool.clone())
+        .find_member_names_in_tx(executor, org_id, &assignee_ids)
+        .await?;
     Ok(tasks
         .into_iter()
         .map(|task| {
@@ -185,13 +179,15 @@ async fn enrich_tasks_in_tx(
 async fn enrich_task_in_tx(
     pool: &PgPool,
     executor: &mut PgConnection,
+    org_id: Uuid,
     task: Task,
 ) -> Result<TaskResponse> {
     let assignee_name = match task.assignee_id {
         Some(id) => PgUserRepository::new(pool.clone())
-            .find_by_id_in_tx(executor, id)
+            .find_member_names_in_tx(executor, org_id, &[id])
             .await?
-            .map(|u| u.display_name),
+            .get(&id)
+            .cloned(),
         None => None,
     };
     let mut resp = TaskResponse::from(task);
@@ -269,7 +265,8 @@ async fn list_tasks(
             .into_iter()
             .filter(|t| !t.is_deleted && t.organization_id == org_id)
             .collect();
-        let tasks = enrich_tasks_in_tx(&state.db_pool, tenant.executor(), active_tasks).await?;
+        let tasks =
+            enrich_tasks_in_tx(&state.db_pool, tenant.executor(), org_id, active_tasks).await?;
 
         Ok(Json(tasks))
     }
@@ -332,7 +329,7 @@ async fn create_task(
         }
 
         tracing::info!(task_id = %created.id, user_id = %user_id, "Task created");
-        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), created).await?;
+        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), org_id, created).await?;
         Ok((StatusCode::CREATED, Json(resp)))
     }
     .await;
@@ -366,7 +363,7 @@ async fn get_task(
             ));
         }
 
-        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), task).await?;
+        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), org_id, task).await?;
         Ok(Json(resp))
     }
     .await;
@@ -443,7 +440,7 @@ async fn update_task(
             );
         }
 
-        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), result).await?;
+        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), org_id, result).await?;
         Ok(Json(resp))
     }
     .await;

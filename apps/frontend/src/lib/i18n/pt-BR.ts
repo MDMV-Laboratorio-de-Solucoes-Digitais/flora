@@ -306,6 +306,8 @@ export const t = {
 	'tasks.filterAssignee': 'Filtrar por responsável',
 	'tasks.filterAll': 'Todas do workspace',
 	'tasks.unassigned': 'Sem responsável',
+	'tasks.unknownAssignee': 'Responsável indisponível',
+	'tasks.you': 'Você',
 	'tasks.assigneeLabel': 'Responsável',
 	'tasks.assigneeFor': 'Responsável de {title}',
 	'tasks.statusFor': 'Status de {title}',

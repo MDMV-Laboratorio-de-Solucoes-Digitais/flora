@@ -1,5 +1,7 @@
 //! User repository implementation using `PostgreSQL` + sqlx.
 
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
@@ -92,6 +94,37 @@ impl PgUserRepository {
         .await
         .map_err(Error::from_sqlx)?;
         Ok(users)
+    }
+
+    /// Resolves display names for users that belong to an organization.
+    ///
+    /// Ids without a membership in `organization_id` are omitted, so an
+    /// assignee from another organization never leaks its display name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_member_names_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        organization_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, String>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows = sqlx::query_as::<_, (Uuid, String)>(
+            "SELECT u.id, u.display_name
+             FROM users u
+             JOIN memberships m ON m.user_id = u.id
+             WHERE m.organization_id = $1 AND u.id = ANY($2)",
+        )
+        .bind(organization_id)
+        .bind(ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(rows.into_iter().collect())
     }
 
     /// Creates a user through an existing transaction executor.
