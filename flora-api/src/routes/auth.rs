@@ -16,8 +16,9 @@ use uuid::Uuid;
 use flora_core::error::{Error, Result};
 use flora_core::models::{Session, User};
 use flora_core::repositories::{PgMembershipRepository, PgSessionRepository, PgUserRepository};
+use flora_core::rls::begin_tenant;
 use flora_core::services::PasswordService;
-use flora_core::traits::{MembershipRepository, SessionRepository, UserRepository};
+use flora_core::traits::{SessionRepository, UserRepository};
 use flora_core::utils::jwt::{FloraClaims, encode_token};
 use flora_core::utils::pkce::{derive_s256_challenge, generate_code_verifier, generate_state};
 
@@ -347,13 +348,6 @@ async fn select_organization(
         return Err(Error::SessionExpired);
     }
 
-    let _ = membership_repo
-        .find_by_user_and_organization(auth.user_id, req.organization_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member of this organization".to_string()))?;
-
-    session_repo.revoke(current.id).await?;
-
     let ttl = state.config.app.session_ttl_secs;
     let jti = Uuid::now_v7().to_string();
     let now = chrono::Utc::now();
@@ -372,7 +366,31 @@ async fn select_organization(
         created_at: now,
         updated_at: now,
     };
-    let _session = session_repo.create(session).await?;
+
+    let mut tx = begin_tenant(&state.db_pool, req.organization_id).await?;
+    let outcome = async {
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tx.executor(), auth.user_id, req.organization_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member of this organization".to_string()))?;
+        session_repo.create_in_tx(tx.executor(), session).await
+    }
+    .await;
+    let _session = match outcome {
+        Ok(created) => {
+            tx.reassert().await?;
+            tx.commit().await?;
+            created
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            return Err(err);
+        }
+    };
+
+    // Revoke the pre-org session (`organization_id = Uuid::nil()`) only after the new
+    // org-scoped membership and session commit succeeds.
+    session_repo.revoke(current.id).await?;
 
     let claims = FloraClaims::new(auth.user_id, jti, req.organization_id, &auth.email, ttl);
     let token = encode_token(&claims, &state.config.app.jwt_secret);

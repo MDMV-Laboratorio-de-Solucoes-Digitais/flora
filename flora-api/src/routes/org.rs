@@ -17,7 +17,8 @@ use flora_core::models::{Membership, Organization, Role};
 use flora_core::repositories::{
     PgMembershipRepository, PgOrganizationRepository, PgRoleRepository,
 };
-use flora_core::traits::{MembershipRepository, OrganizationRepository, RoleRepository};
+use flora_core::rls::{TenantTx, begin_tenant};
+use flora_core::traits::MembershipRepository;
 
 use crate::extractors::AuthExtractor;
 
@@ -84,6 +85,20 @@ pub fn create_org_router() -> Router<AppState> {
         .route("/{id}", get(get_org))
 }
 
+async fn finish_tenant_tx<T>(mut tx: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            tx.reassert().await?;
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// `GET /api/orgs` — List organizations the authenticated user belongs to.
 async fn list_user_orgs(
     State(state): State<AppState>,
@@ -95,23 +110,41 @@ async fn list_user_orgs(
     let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
     let role_repo = PgRoleRepository::new((*state.db_pool).clone());
 
+    // Pre-org discovery (session has Uuid::nil() prior to select-organization per ADR-0005).
     let memberships = membership_repo.find_by_user_id(user_id).await?;
 
     let mut orgs = Vec::new();
     for membership in memberships {
-        if let Some(org) = org_repo.find_by_id(membership.organization_id).await? {
+        if membership.organization_id.is_nil() {
+            continue;
+        }
+        let mut tx = begin_tenant(&state.db_pool, membership.organization_id).await?;
+        let outcome = async {
+            let Some(org) = org_repo
+                .find_by_id_in_tx(tx.executor(), membership.organization_id)
+                .await?
+            else {
+                return Ok(None);
+            };
             let role_name = role_repo
-                .find_by_id_and_organization(membership.role_id, membership.organization_id)
+                .find_by_id_and_organization_in_tx(
+                    tx.executor(),
+                    membership.role_id,
+                    membership.organization_id,
+                )
                 .await?
                 .map_or_else(|| "Member".to_string(), |r| r.name);
-
-            orgs.push(OrgListItem {
+            Ok(Some(OrgListItem {
                 id: org.id.to_string(),
                 name: org.name,
                 slug: org.slug,
                 role: role_name,
                 settings: org.settings,
-            });
+            }))
+        }
+        .await;
+        if let Some(item) = finish_tenant_tx(tx, outcome).await? {
+            orgs.push(item);
         }
     }
 
@@ -127,64 +160,75 @@ async fn create_org(
     Json(req): Json<CreateOrgRequest>,
 ) -> Result<(StatusCode, Json<OrgResponse>)> {
     let user_id = auth.user_id;
+    let mut org = Organization::new(&req.name, &req.slug);
+    if let Some(settings) = req.settings {
+        org.settings = settings;
+    }
 
-    // Create organization
-    let org = Organization::new(&req.name, &req.slug);
     let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
-    let created_org = org_repo.create(org).await?;
-
-    // Create default Owner role
     let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let owner_role = Role {
-        id: Uuid::now_v7(),
-        organization_id: created_org.id,
-        name: "Owner".to_string(),
-        permissions: serde_json::json!(["*"]),
-        description: Some("Full access to all resources".to_string()),
-        is_builtin: true,
-        created_at: chrono::Utc::now(),
-        updated_at: chrono::Utc::now(),
-    };
-    let _created_role = role_repo.create(owner_role.clone()).await?;
-
-    // Create Member role (for future members)
-    let member_role = Role {
-        id: Uuid::now_v7(),
-        organization_id: created_org.id,
-        name: "Member".to_string(),
-        // Canonical kebab-case permission strings: `has_permission()` compares
-        // against `Permission::to_string()`, so legacy ["read","write"] silently
-        // granted nothing (runtime-created orgs could not update their workspace).
-        permissions: serde_json::json!([
-            "workspace:read",
-            "workspace:write",
-            "channel:read",
-            "channel:write",
-            "message:read",
-            "message:write",
-            "task:read",
-            "task:write",
-            "file:read",
-            "file:write",
-            "notification:read"
-        ]),
-        description: Some("Read and write access to resources".to_string()),
-        is_builtin: true,
-        created_at: chrono::Utc::now(),
-        updated_at: chrono::Utc::now(),
-    };
-    let _created_member_role = role_repo.create(member_role).await?;
-
-    // Add creator as Owner
     let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = Membership {
-        user_id,
-        organization_id: created_org.id,
-        role_id: owner_role.id,
-        joined_at: chrono::Utc::now(),
-        metadata: serde_json::json!({}),
-    };
-    let _created_membership = membership_repo.create(membership).await?;
+
+    let mut tx = begin_tenant(&state.db_pool, org.id).await?;
+    let outcome = async {
+        let created_org = org_repo.create_in_tx(tx.executor(), org).await?;
+
+        let owner_role = Role {
+            id: Uuid::now_v7(),
+            organization_id: created_org.id,
+            name: "Owner".to_string(),
+            permissions: serde_json::json!(["*"]),
+            description: Some("Full access to all resources".to_string()),
+            is_builtin: true,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+        let _created_role = role_repo
+            .create_in_tx(tx.executor(), owner_role.clone())
+            .await?;
+
+        let member_role = Role {
+            id: Uuid::now_v7(),
+            organization_id: created_org.id,
+            name: "Member".to_string(),
+            // Canonical kebab-case permission strings: `has_permission()` compares
+            // against `Permission::to_string()`, so legacy ["read","write"] silently
+            // granted nothing (runtime-created orgs could not update their workspace).
+            permissions: serde_json::json!([
+                "workspace:read",
+                "workspace:write",
+                "channel:read",
+                "channel:write",
+                "message:read",
+                "message:write",
+                "task:read",
+                "task:write",
+                "file:read",
+                "file:write",
+                "notification:read"
+            ]),
+            description: Some("Read and write access to resources".to_string()),
+            is_builtin: true,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+        let _created_member_role = role_repo.create_in_tx(tx.executor(), member_role).await?;
+
+        let membership = Membership {
+            user_id,
+            organization_id: created_org.id,
+            role_id: owner_role.id,
+            joined_at: chrono::Utc::now(),
+            metadata: serde_json::json!({}),
+        };
+        let _created_membership = membership_repo
+            .create_in_tx(tx.executor(), membership)
+            .await?;
+
+        Ok(created_org)
+    }
+    .await;
+    let created_org = finish_tenant_tx(tx, outcome).await?;
 
     tracing::info!(org_id = %created_org.id, user_id = %user_id, "Organization created");
     Ok((StatusCode::CREATED, Json(OrgResponse::from(created_org))))
@@ -196,24 +240,33 @@ async fn get_org(
     auth: AuthExtractor,
     Path(org_id): Path<Uuid>,
 ) -> Result<Json<OrgResponse>> {
-    let user_id = auth.user_id;
-
-    // Verify user has membership in the org
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?;
-    if membership.is_none() {
+    if org_id.is_nil() {
         return Err(Error::Forbidden(
             "You are not a member of this organization".to_string(),
         ));
     }
-
+    let user_id = auth.user_id;
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
     let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
-    let org = org_repo
-        .find_by_id(org_id)
-        .await?
-        .ok_or_else(|| Error::OrganizationNotFound(org_id.to_string()))?;
+
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        let membership = membership_repo
+            .find_by_user_and_organization_in_tx(tx.executor(), user_id, org_id)
+            .await?;
+        if membership.is_none() {
+            return Err(Error::Forbidden(
+                "You are not a member of this organization".to_string(),
+            ));
+        }
+
+        org_repo
+            .find_by_id_in_tx(tx.executor(), org_id)
+            .await?
+            .ok_or_else(|| Error::OrganizationNotFound(org_id.to_string()))
+    }
+    .await;
+    let org = finish_tenant_tx(tx, outcome).await?;
 
     Ok(Json(OrgResponse::from(org)))
 }

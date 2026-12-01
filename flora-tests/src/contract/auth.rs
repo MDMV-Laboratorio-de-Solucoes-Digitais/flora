@@ -530,6 +530,27 @@ mod db_select_organization {
         assert!(old.is_some_and(|s| !s.is_active));
         let new = session_repo.find_by_jti(&claims.jti).await?;
         assert!(new.is_some_and(|s| s.is_active && s.organization_id == org.id));
+
+        let mut tenant = flora_core::rls::begin_tenant(&state.db_pool, org.id).await?;
+        let active: Option<String> =
+            sqlx::query_scalar("SELECT current_setting('app.current_organization_id', true)")
+                .fetch_one(tenant.executor())
+                .await?;
+        anyhow::ensure!(
+            active.as_deref() == Some(&org.id.to_string()),
+            "expected tenant GUC {}, got {active:?}",
+            org.id
+        );
+        tenant.commit().await?;
+        let leaked: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            leaked.is_none(),
+            "tenant GUC leaked across pool: {leaked:?}"
+        );
         Ok(())
     }
 
