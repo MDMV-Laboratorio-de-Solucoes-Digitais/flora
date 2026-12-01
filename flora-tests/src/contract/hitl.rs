@@ -33,6 +33,7 @@ mod db {
     const TEST_HITL_SECRET: &str = "d15-contract-test-secret-0123456789abcdef";
 
     struct Seed {
+        org_id: uuid::Uuid,
         user_id: uuid::Uuid,
         token: String,
     }
@@ -110,6 +111,7 @@ mod db {
             &config.app.jwt_secret,
         );
         Ok(Seed {
+            org_id: org.id,
             user_id: user.id,
             token,
         })
@@ -150,12 +152,39 @@ mod db {
         Ok((status, json, raw))
     }
 
+    async fn assert_tenant_guc_bound_and_not_leaked(
+        state: &AppState,
+        org_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        let mut tenant = flora_core::rls::begin_tenant(&state.db_pool, org_id).await?;
+        let active: Option<String> =
+            sqlx::query_scalar("SELECT current_setting('app.current_organization_id', true)")
+                .fetch_one(tenant.executor())
+                .await?;
+        anyhow::ensure!(
+            active.as_deref() == Some(&org_id.to_string()),
+            "expected tenant GUC {org_id}, got {active:?}"
+        );
+        tenant.commit().await?;
+        let leaked: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            leaked.is_none(),
+            "tenant GUC leaked across pool: {leaked:?}"
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres (FLORA_DATABASE__POSTGRES_URL)"]
     async fn db_hitl_emit_receipt_succeeds_for_org_admin_and_binds_server_operator_id()
     -> anyhow::Result<()> {
         let (state, config) = db_state(TEST_HITL_SECRET).await?;
         let admin = seed_member(&state, &config, &[Permission::OrgAdmin]).await?;
+        assert_tenant_guc_bound_and_not_leaked(&state, admin.org_id).await?;
 
         let (status, body, _) = post_hitl(&state, Some(&admin.token), valid_request_body()).await?;
         anyhow::ensure!(

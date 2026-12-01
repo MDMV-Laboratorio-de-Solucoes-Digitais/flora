@@ -1,7 +1,7 @@
 //! Organization repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -19,6 +19,53 @@ impl PgOrganizationRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Finds an organization by id through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_id_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        id: Uuid,
+    ) -> Result<Option<Organization>> {
+        let org = sqlx::query_as::<_, Organization>(
+            "SELECT id, name, slug, settings, created_at, updated_at
+             FROM organizations
+             WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(org)
+    }
+
+    /// Creates an organization through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert fails.
+    pub async fn create_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        org: Organization,
+    ) -> Result<Organization> {
+        let created = sqlx::query_as::<_, Organization>(
+            "INSERT INTO organizations (id, name, slug, settings)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id, name, slug, settings, created_at, updated_at",
+        )
+        .bind(org.id)
+        .bind(&org.name)
+        .bind(&org.slug)
+        .bind(&org.settings)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(created)
     }
 }
 

@@ -1821,3 +1821,51 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **[EV]** `T-002` / `T-003` (`#463`, `#464`): `passwordGenerator.ts` (`crypto.getRandomValues` + *rejection sampling* duplo, ~142,9 bits), `PasswordGeneratorField.svelte`, `(auth)/+page.svelte` (Bootstrap `<form>`), `MemberManager.svelte` (`#member-create-account`), Vitest `23/23` (`94/94`), `svelte-check` 0/0, `prettier`/`eslint` 0, `build` ok, `bun run test:e2e` **`4 passed (32.2s)`** com `18/18` WCAG 2.2 AA `sem achados`, `POST /api/v1/auth/password/login` `200 OK`, e 8 capturas Before/After publicadas em Gist público (`https://gist.github.com/lfgranja/ea4a25bcf33d0f407cfa60143f7b7706`, `HTTP 200` em 8/8).
 - **[EV]** `T-004` (`#465`): SDD completo (`specs/135-password-generator/*`, `.specify/assessments/135-password-generator/*`, `.specify/validations/135-password-generator/*`, `.specify/releases/135-password-generator/release.md` `0.20.0 -> 0.21.0`) e `docs/governance/2026-12-01-135-briefing-compreensao.md`. Item `BF-PG-01` -> **`fechado`**.
 - **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
+## Escolha 80/20 e DoD — 2026-12-01T07:52Z (Ciclo 136: RLS Fase 0h — rbac e hitl na transação tenant, append-only)
+
+**session_title:** `flora - RLS Fase 0h: rbac e hitl na transação tenant` · **session_id:** `orch-20261201-lightsout-136`.
+
+- **[EV]** Gate de abertura v4.9: `dev=github/dev=ce99053d95` (após merge do PR #466), `github/main=937a02094f` (`main` ancestral de `dev`), working tree raiz limpo; `check_gate_integrity.py` PASS (`11 legs / 93 total`).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×5×5×4×4 = 2000/3125`. Candidato: `IMPLEMENTAÇÃO` — migrar todos os 9 handlers de `rbac.rs` e `require_hitl_operator` de `hitl.rs` para `TenantTx` única por requisição (`#467..#469`).
+- **DoD (0.9):** `*_in_tx` em `Role`/`Membership`/`Session`/`User` repositories, 9 handlers de `rbac.rs` + `hitl.rs` em `TenantTx` (Argon2id e `HitlReceiptAdapter` fora da transação), `contract::rbac` (`6/6`) e `contract::hitl` (`3/3`) com `assert_tenant_guc_bound_and_not_leaked`, prova PG18 RLS + mutação em `roles`/`memberships` e release documental `0.21.0 -> 0.22.0`.
+
+## Execução e fechamento local — 2026-12-01 (Ciclo 136: RLS Fase 0h — rbac e hitl na transação tenant, append-only)
+
+**session_title:** `flora - RLS Fase 0h: rbac e hitl na transação tenant` · **session_id:** `orch-20261201-lightsout-136`.
+
+- **[EV]** `T-001` (`#467`): adicionados métodos `*_in_tx` em `PgRoleRepository`, `PgMembershipRepository` (incl. `delete_with_role_in_tx`), `PgSessionRepository` e `PgUserRepository`.
+- **[EV]** `T-002` (`#468`): todos os 9 handlers de `rbac.rs` e `require_hitl_operator` em `hitl.rs` migrados para `TenantTx` única (`begin_tenant` + `finish_tenant_tx`), mantendo Argon2id (`prepare_member_password`) e `HitlReceiptAdapter::emit` fora da transação e preservando precedência HTTP.
+- **[EV]** `T-003` (`#469`): `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace`, `check_gate_integrity.py` (`PASS`, 11/93), `contract::rbac::db::db_` (`6/6`), `contract::hitl::db::db_` (`3/3`) e prova PG18 descartável (`roles`/`memberships` (i)–(vi), pós-commit `EMPTY`) PASS. Release documental `0.21.0 -> 0.22.0`.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
+## Escolha 80/20 e DoD — 2026-12-01T10:35Z (Ciclo 137: Qualificação SpecKit Assess & Hardening UX/WCAG do Gerador de Senhas, append-only)
+
+**session_title:** `flora - qualificacao SpecKit assess e hardening UX/WCAG do gerador de senhas fortes` · **session_id:** `orch-20261201-lightsout-137`.
+
+- **[EV]** Gate de abertura: `dev=github/dev=5f781c3228`, `github/main=f06583ce65` (PR #460 promovido em `main`) reconciliado na branch via merge limpo.
+- **[INF]** Bloco 5: qualificação completa do pipeline `/speckit.assess.{intake,research,define,shape,decide}` em `135` e `137` + hardening cirúrgico de anti-lockout no Bootstrap, `PasswordGeneratorField.svelte`, paridade i18n e WCAG 2.2 AA (`#471`, `#472`).
+- **DoD (0.9):** 5 arquivos canônicos `/speckit.assess` em `135` e `137`, dossiê de 13 jurisdições/13 concorrentes + `ADOPT/ADAPT/DEFER/AVOID/REJECT`, `canSubmitGeneratedBootstrapPassword`, hardening Svelte 5/WCAG, `bun run check`/`lint`/`test:unit`/`build`/`test:e2e` verdes e release documental `0.22.0 -> 0.23.0`.
+
+## Execução e fechamento local — 2026-12-01 (Ciclo 137: Qualificação SpecKit Assess & Hardening UX/WCAG, append-only)
+
+**session_title:** `flora - qualificacao SpecKit assess e hardening UX/WCAG do gerador de senhas fortes` · **session_id:** `orch-20261201-lightsout-137`.
+
+- **[EV]** `T-001` (`#471`): dossiê multilíngue (13 jurisdições), 13 benchmarks/concorrentes, `npx skills find`/`use`, matriz `ADOPT/ADAPT/DEFER/AVOID/REJECT` e pipeline canônico `/speckit.assess.{intake,research,define,shape,decide}` completo em `135` e `137` (`Verdict: go`).
+- **[EV]** `T-002` (`#472`): gate anti-lockout no Bootstrap (`canSubmitGeneratedBootstrapPassword`), hardening em `PasswordGeneratorField.svelte` (`await tick()`, live region persistente, reset `isCopied`, `data-protonpass-ignore`/`data-form-type="other"`), separação i18n `memberPasswordValidation` vs `adminPasswordValidation` e `min-h-screen`.
+- **[EV]** `svelte-check` 0/0, `prettier`/`eslint` 0, `vitest --project server` PASS, `bun run build` ok, `bun run test:e2e` **4 passed (50.1s)** + `18/18` WCAG 2.2 AA `sem achados`. Release documental `0.22.0 -> 0.23.0`.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
+## Escolha 80/20 e DoD — 2026-12-01T11:16Z (Ciclo 138: Fechamento Fase 0 RLS — org, websocket e select_organization, append-only)
+
+**session_title:** `flora - RLS Fase 0i: websocket, org e select_organization na transação tenant (fechamento Fase 0)` · **session_id:** `orch-20261201-lightsout-138`.
+
+- **[EV]** Gate de abertura: `dev=github/dev=32abb0ad4f`, `github/main=f06583ce65` (`main` ancestral de `dev`), `check_gate_integrity.py` PASS (`11 legs / 93 total`).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×5×5×4×4 = 2000/3125`. Fecha 100% da Fase 0 do `RLS-01` nas rotas `org.rs`, `websocket.rs` e `auth.rs::select_organization` (`#474`, `#475`).
+- **DoD (0.9):** `PgOrganizationRepository::{find_by_id_in_tx, create_in_tx}`, `org.rs`/`websocket.rs`/`auth.rs::select_organization` em `TenantTx`, `contract::websocket` (`9/9`), `contract::auth` (`25/25`), prova PG18 nas 9 tabelas tenant diretas + `organizations` e fechamento `RLS-01` Fase 0 (`0.23.0 -> 0.24.0`).
+
+## Execução e fechamento local — 2026-12-01 (Ciclo 138: Fechamento Fase 0 RLS — org, websocket e select_organization, append-only)
+
+**session_title:** `flora - RLS Fase 0i: websocket, org e select_organization na transação tenant (fechamento Fase 0)` · **session_id:** `orch-20261201-lightsout-138`.
+
+- **[EV]** `T-001` (`#474`): `PgOrganizationRepository::{find_by_id_in_tx, create_in_tx}` + migração de `org.rs` (`create_org` atômico, `get_org`, enriquecimento por org em `list_user_orgs`), `websocket.rs` (`validate_channel_ownership`, `persist_ws_message_in_tx`) e `auth.rs::select_organization` para `TenantTx`, mantendo pré-org discovery, revogação de sessão `Uuid::nil()`, Valkey e `users` fora da transação.
+- **[EV]** `T-002` (`#475`): `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace`, `check_gate_integrity.py` (`PASS`, 11/93), `check_deploy_workflows.py --self-test`, `contract::websocket::db_` (`9/9`), `contract::auth::db_` (`25/25`) e prova PG18 descartável (`flora_rls_138`) nas **9 tabelas tenant diretas + `organizations`** (`(i) 10`, `(ii) 0`, `(iii) 0`, `(iv) 1`, `(v) 0`, `(vi) EMPTY`) PASS.
+- **[EV]** **Marco `RLS-01` Fase 0 (`TenantTx`) 100% concluído.** Backlog autônomo (`backlog_de_fechamento`) vazio; restam apenas itens Tier 4 / decisão SWE (Fase 4 RLS em runtime per ADR-0004/0006, segredos/webhooks Coolify, Zitadel/Passkeys per ADR-0008, e itens `DEFER` de Fase 2 em `MDMV-Autonoma`). Release documental `0.23.0 -> 0.24.0`.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.

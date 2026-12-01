@@ -423,3 +423,15 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 ## Estado verificado — 2026-12-01 (ciclo 135; append-only)
 
 - Ciclo 135 (`135-password-generator`, `#462..#465`, `0.20.0 -> 0.21.0`): adiciona gerador CSPRNG de senhas fortes (~142,9 bits, zero homóglifos, WCAG 2.2 AA) no First Seed Bootstrap e na criação de usuários locais em `/settings` (`POST /api/v1/roles/members` sob `TenantTx`, anti-takeover `409`). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 136; append-only)
+
+- Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, `0.21.0 -> 0.22.0`): `rbac.rs` (9 handlers) e `hitl.rs` agora operam em `TenantTx` única com GUC `app.current_organization_id` vinculado e sem vazamento no pool (`rbac: 6/6`, `hitl: 3/3`, `93` contratos). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 137; append-only)
+
+- Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, `0.22.0 -> 0.23.0`): gerador de senhas fortes qualificado com pesquisa multilíngue (13 jurisdições) e endurecido contra lockout no Bootstrap, vazamento auditivo e conflito de cofre em `/settings`. **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 138 — fechamento Fase 0 RLS; append-only)
+
+- Ciclo 138 (`138-rls-ws-org`, `#474..#475`, `0.23.0 -> 0.24.0`): **Fase 0 do `RLS-01` 100% concluída** em todo o perímetro tenant (`org.rs`, `websocket.rs`, `select_organization`, `rbac.rs`, `hitl.rs`, `files.rs`, `search.rs`, `notifications.rs`, `channels.rs`, `tasks.rs`, `workspace.rs`). **[NV]** CI remoto, ACR e produção.

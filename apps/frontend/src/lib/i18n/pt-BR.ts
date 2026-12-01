@@ -39,10 +39,16 @@ export const t = {
 	'password.show': 'Mostrar senha',
 	'password.hide': 'Ocultar senha',
 	'password.generatedStatus': 'Nova senha forte gerada e preenchida no campo.',
-	'password.copiedStatus': 'Senha copiada para a área de transferência.',
+	'password.copiedStatus':
+		'Senha copiada para a área de transferência (atenção ao histórico do sistema).',
 	'password.copyFallbackStatus':
 		'Área de transferência indisponível; senha selecionada para cópia manual.',
+	'password.statusRevealed': 'Senha visível no campo.',
+	'password.statusHidden': 'Senha ocultada no campo.',
 	'password.hint': 'Mínimo de 15 caracteres com maiúscula, minúscula, número e símbolo (!@%+=).',
+	'bootstrap.confirmSavedPassword': 'Confirmo que salvei ou anotei a senha gerada.',
+	'bootstrap.confirmSavedRequired':
+		'Copie ou confirme que salvou a senha gerada antes de criar o workspace.',
 
 	// Membros (provisionamento local)
 	'members.createLocalAccount': 'Criar nova conta local com senha',
@@ -310,8 +316,12 @@ export const t = {
 	'error.invalidCredentials': 'E-mail ou senha incorretos.',
 	'error.rateLimited': 'Muitas tentativas. Aguarde um momento e tente novamente.',
 	'error.validation': 'Verifique os dados informados.',
+	'error.organizationNameValidation': 'Informe um nome de workspace válido.',
+	'error.adminEmailValidation': 'Informe um e-mail válido para o administrador.',
 	'error.adminPasswordValidation':
 		'A senha do administrador deve atender aos requisitos de complexidade (15 a 1024 caracteres).',
+	'error.memberPasswordValidation':
+		'A senha inicial do usuário deve ter entre 15 e 1024 caracteres com maiúscula, minúscula, número e símbolo.',
 	'error.oidcUnavailable': 'O provedor de identidade não está disponível no momento.',
 	'error.oidcNoAuthorizationUrl': 'O provedor de identidade não retornou uma URL de autorização.',
 	'error.conflict': 'Este workspace já foi configurado. Faça login para continuar.',

@@ -362,3 +362,15 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 ## Estado verificado — 2026-12-01 (ciclo 135; append-only)
 
 - Ciclo 135 (`135-password-generator`, `#462..#465`, `0.20.0 -> 0.21.0`): fecha `BF-PG-01` com gerador CSPRNG de senhas fortes no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico sob `TenantTx` em `POST /api/v1/roles/members` (`rbac: 6`, `93` contratos DB). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 136; append-only)
+
+- Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, `0.21.0 -> 0.22.0`): conclui Fase 0h do RLS em `rbac.rs` (9 handlers) e `hitl.rs` sob `TenantTx`, com `rbac: 6`, `hitl: 3` (`93 total`) e prova PG18 descartável verde. **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 137; append-only)
+
+- Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, `0.22.0 -> 0.23.0`): qualificação SpecKit `assess` completa e hardening anti-lockout/WCAG/i18n no gerador de senhas fortes (`test:e2e` 4/4, 18/18 WCAG PASS). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 138 — fechamento Fase 0 RLS; append-only)
+
+- Ciclo 138 (`138-rls-ws-org`, `#474..#475`, `0.23.0 -> 0.24.0`): conclui Fase 0 do `RLS-01` (`org.rs`, `websocket.rs`, `select_organization` em `TenantTx` + prova PG18 10 tabelas, `websocket: 9/9`, `auth: 25/25`, gate `93/93`). Restam apenas decisões Tier 4 / SWE. **[NV]** CI remoto, ACR e produção.

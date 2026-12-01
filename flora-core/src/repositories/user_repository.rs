@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -20,6 +20,106 @@ impl PgUserRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Finds a user by email through an existing transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_email_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        email: &str,
+    ) -> Result<Option<User>> {
+        let user = sqlx::query_as::<_, User>(
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM users
+             WHERE email = $1",
+        )
+        .bind(email.to_lowercase())
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(user)
+    }
+
+    /// Finds a user by id through an existing transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_id_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        id: Uuid,
+    ) -> Result<Option<User>> {
+        let user = sqlx::query_as::<_, User>(
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM users
+             WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(user)
+    }
+
+    /// Finds users by a slice of ids through an existing transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_ids_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        ids: &[Uuid],
+    ) -> Result<Vec<User>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let users = sqlx::query_as::<_, User>(
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM users
+             WHERE id = ANY($1)",
+        )
+        .bind(ids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(users)
+    }
+
+    /// Creates a user through an existing transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert fails.
+    pub async fn create_in_tx(&self, conn: &mut PgConnection, user: User) -> Result<User> {
+        let created = sqlx::query_as::<_, User>(
+            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at,
+                                display_name, avatar_url, profile, is_active)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING id, email, oidc_subject, password_hash, password_updated_at,
+                       display_name, avatar_url, profile, is_active, created_at, updated_at",
+        )
+        .bind(user.id)
+        .bind(&user.email)
+        .bind(&user.oidc_subject)
+        .bind(&user.password_hash)
+        .bind(user.password_updated_at)
+        .bind(&user.display_name)
+        .bind(&user.avatar_url)
+        .bind(&user.profile)
+        .bind(user.is_active)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(created)
     }
 }
 

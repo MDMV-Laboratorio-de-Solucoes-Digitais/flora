@@ -19,7 +19,8 @@ use axum::{
 };
 use flora_core::models::Message;
 use flora_core::repositories::{PgChannelRepository, PgMessageRepository, PgUserRepository};
-use flora_core::traits::{ChannelRepository, MessageRepository, UserRepository};
+use flora_core::rls::{TenantTx, begin_tenant};
+use flora_core::traits::UserRepository;
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
@@ -255,10 +256,37 @@ async fn send_ws_response(
     Ok(())
 }
 
-/// Validate that a channel belongs to the user's organization.
+async fn finish_tenant_tx<T>(
+    mut tx: TenantTx<'_>,
+    outcome: flora_core::error::Result<T>,
+) -> flora_core::error::Result<T> {
+    match outcome {
+        Ok(value) => {
+            tx.reassert().await?;
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
+/// Validate that a channel belongs to the user's organization inside a tenant transaction.
 async fn validate_channel_ownership(state: &AppState, channel_id: Uuid, org_id: Uuid) -> bool {
-    let channel_repo = PgChannelRepository::new((*state.db_pool).clone());
-    match channel_repo.find_by_id(channel_id).await {
+    if org_id.is_nil() {
+        return false;
+    }
+    let mut tx = match begin_tenant(&state.db_pool, org_id).await {
+        Ok(tx) => tx,
+        Err(e) => {
+            tracing::warn!(%channel_id, error = %e, "Failed to start tenant transaction for channel check");
+            return false;
+        }
+    };
+    let outcome = PgChannelRepository::find_by_id_in_tx(tx.executor(), channel_id).await;
+    match finish_tenant_tx(tx, outcome).await {
         Ok(Some(channel)) => channel.organization_id == org_id,
         Ok(None) => false,
         Err(e) => {
@@ -266,6 +294,40 @@ async fn validate_channel_ownership(state: &AppState, channel_id: Uuid, org_id: 
             false
         }
     }
+}
+
+enum PersistWsOutcome {
+    Forbidden,
+    Saved(Message),
+}
+
+async fn persist_ws_message_in_tx(
+    state: &AppState,
+    channel_id: Uuid,
+    org_id: Uuid,
+    user_id: Uuid,
+    content: &str,
+    thread_id: Option<Uuid>,
+) -> flora_core::error::Result<PersistWsOutcome> {
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        let Some(channel) =
+            PgChannelRepository::find_by_id_in_tx(tx.executor(), channel_id).await?
+        else {
+            return Ok(PersistWsOutcome::Forbidden);
+        };
+        if channel.organization_id != org_id {
+            return Ok(PersistWsOutcome::Forbidden);
+        }
+        let mut new_msg = Message::new(channel_id, org_id, user_id, content);
+        if let Some(tid) = thread_id {
+            new_msg.thread_id = Some(tid);
+        }
+        let saved = PgMessageRepository::create_in_tx(tx.executor(), &new_msg).await?;
+        Ok(PersistWsOutcome::Saved(saved))
+    }
+    .await;
+    finish_tenant_tx(tx, outcome).await
 }
 
 /// Handle subscription to a channel.
@@ -325,43 +387,36 @@ async fn handle_send_message(
         return;
     }
 
-    // Validate channel belongs to the same organization (FR-035)
-    if !validate_channel_ownership(state, channel_id, org_id).await {
-        tracing::warn!(
-            %user_id,
-            %org_id,
-            %channel_id,
-            "Cross-organization WebSocket message rejected"
-        );
-        let response = WsServerMessage::Error {
-            code: "FORBIDDEN".to_string(),
-            message: "Channel does not belong to your organization".to_string(),
+    // Validate channel ownership and persist message in a single tenant transaction (FR-035)
+    let created =
+        match persist_ws_message_in_tx(state, channel_id, org_id, user_id, &content, thread_id)
+            .await
+        {
+            Ok(PersistWsOutcome::Saved(saved)) => saved,
+            Ok(PersistWsOutcome::Forbidden) => {
+                tracing::warn!(
+                    %user_id,
+                    %org_id,
+                    %channel_id,
+                    "Cross-organization WebSocket message rejected"
+                );
+                let response = WsServerMessage::Error {
+                    code: "FORBIDDEN".to_string(),
+                    message: "Channel does not belong to your organization".to_string(),
+                };
+                let _ = send_ws_response(socket, response).await;
+                return;
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "Failed to persist WebSocket message");
+                let response = WsServerMessage::Error {
+                    code: "INTERNAL".to_string(),
+                    message: "Failed to persist message".to_string(),
+                };
+                let _ = send_ws_response(socket, response).await;
+                return;
+            }
         };
-        let _ = send_ws_response(socket, response).await;
-        return;
-    }
-
-    tracing::info!(%user_id, %org_id, %channel_id, "Publishing message");
-
-    // Save message to database
-    let message_repo = PgMessageRepository::new((*state.db_pool).clone());
-    let mut new_msg = Message::new(channel_id, org_id, user_id, &content);
-    if let Some(tid) = thread_id {
-        new_msg.thread_id = Some(tid);
-    }
-
-    let created = match message_repo.create(new_msg).await {
-        Ok(saved) => saved,
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to persist WebSocket message");
-            let response = WsServerMessage::Error {
-                code: "INTERNAL".to_string(),
-                message: "Failed to persist message".to_string(),
-            };
-            let _ = send_ws_response(socket, response).await;
-            return;
-        }
-    };
 
     // Best-effort Valkey publish (optional, non-authoritative)
     if let Some(ref ms) = state.messaging_service {

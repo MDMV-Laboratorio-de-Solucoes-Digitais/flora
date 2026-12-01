@@ -719,3 +719,18 @@ permanecem intactas; apenas acréscimos.
 
 - Ciclo 135 (`135-password-generator`, `#462..#465`, SemVer `0.20.0 -> 0.21.0`, fecha `BF-PG-01`): gerador CSPRNG `xxxxxx-xxxxxx-xxxxxx-xxxxxx` (`passwordGenerator.ts`, `PasswordGeneratorField.svelte`) no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio `409` anti-takeover e `Debug` redacted.
 - **[EV]** `contract::rbac::db::db_` `6/6`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, Vitest `server` `94/94`, `bun run test:e2e` `4 passed` + `18/18` WCAG 2.2 AA `sem achados`, 8 capturas Before/After `HTTP 200` em Gist público (`ea4a25bcf33d0f407cfa60143f7b7706`). **[NV]** CI remoto, ACR, merge e produção.
+
+### Estado verificado — 2026-12-01 (ciclo 136; append-only)
+
+- Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, SemVer documental `0.21.0 -> 0.22.0`): migra todos os 9 handlers de `rbac.rs` e `require_hitl_operator` em `hitl.rs` para `TenantTx` única por requisição (`begin_tenant` + `finish_tenant_tx`), com Argon2id e `HitlReceiptAdapter::emit` fora da transação.
+- **[EV]** `contract::rbac::db::db_` `6/6`, `contract::hitl::db::db_` `3/3`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `cargo fmt`/`clippy`/`deny`/`test --workspace` RC 0, prova PG18 RLS + mutação (`roles`/`memberships`) PASS. **[NV]** CI remoto, ACR, merge e produção.
+
+### Estado verificado — 2026-12-01 (ciclo 137; append-only)
+
+- Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, SemVer documental `0.22.0 -> 0.23.0`): qualificação completa `/speckit.assess.{intake,research,define,shape,decide}` (13 jurisdições, 13 concorrentes, `ADOPT/ADAPT/DEFER/AVOID/REJECT`) + hardening UX/WCAG/anti-lockout no Bootstrap, `PasswordGeneratorField.svelte` e `i18n`.
+- **[EV]** `check`/`lint`/`test:unit`/`build` PASS e `bun run test:e2e` **4 passed (50.1s)** + `18/18` WCAG 2.2 AA `sem achados`. **[NV]** CI remoto, ACR, merge e produção.
+
+### Estado verificado — 2026-12-01 (ciclo 138 — fechamento Fase 0 RLS; append-only)
+
+- Ciclo 138 (`138-rls-ws-org`, `#474..#475`, SemVer documental `0.23.0 -> 0.24.0`): migra `org.rs`, `websocket.rs` e `auth.rs::select_organization` para `TenantTx`, encerrando 100% da Fase 0 do `RLS-01`.
+- **[EV]** `contract::websocket::db_` `9/9`, `contract::auth::db_` `25/25`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `check_deploy_workflows.py --self-test` `PASS`, `cargo fmt`/`clippy`/`deny`/`test --workspace` RC 0 e prova PG18 nas 9 tabelas tenant diretas + `organizations` PASS. **[NV]** CI remoto, ACR, merge e produção.
