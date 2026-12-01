@@ -1728,3 +1728,96 @@ RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada.
 ### `[NV]` e o que resta
 
 CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+## Escolha 80/20 e DoD — 2026-12-01T04:12:57Z (RLS Fase 0f: busca, append-only)
+
+**session_title:** `flora - RLS Fase 0f: busca na transação tenant` · **session_id:** `orch-20261201T0412Z-rls-search`.
+
+- **[EV]** Gate de abertura: checkout limpo; 1 worktree, 0 stashes, 0 branches pendentes; `dev=origin/dev=dbf5f758c2`, `main=3a0c5312f6` e `main` ancestral de `dev`; zero PRs para `dev`; PR #456 (`dev→main`, ciclos 131+132) OPEN/CLEAN, único pendente deliberado já escalado. Gate PASS 11 legs/92 em dbf5f758c2. FONTE_FACTORY `8ab377ed`; nada transplantado. Codegraph `Index is up to date`; `docs/architecture/` inexistente (nada a re-finalizar no Archify).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `4×5×3×4×5 = 1200/3125`. Candidato: `IMPLEMENTAÇÃO` — migrar o slice `search` (1 handler, 3 queries FTS em `state.db_pool`) para `TenantTx`. Consumidor nomeado = membro autenticado que busca mensagens/tarefas/arquivos da própria organização em `GET /api/v1/search`. Avança RLS-01 (Fase 0f). Reprovados: bugs reportados (todos corrigidos/mergeados, nenhum com reprodução aberta), Fase 4 (autorização Tier-4), `rbac`/demais rotas (maiores, próximos incrementos), P3 documentais (REFINAMENTO, fechamento=0).
+- **DoD (0.9):** artefato final = `search` executando associação e as três consultas FTS (messages/tasks/files) numa única `TenantTx` derivada de `require_org()`, com `search_pg` recebendo `&mut PgConnection`, `reassert()` antes do commit e rollback preservando o erro; contrato `contract::search` estendido com GUC/reassert/ausência de vazamento via helper, sem novas funções `db_` (piso `search=8`); `validate.md`/`release.md` do ciclo 133. Comando que prova = `cargo test -p flora-tests 'contract::search::db_' -- --ignored --test-threads=1` (8 passed) e `python3 scripts/ci/check_gate_integrity.py` (11 legs / 92 pisos, RC 0). Item do backlog = RLS-01 avança; nenhuma policy/`FORCE` em runtime, nenhum DTO/rota/status alterado.
+
+## Execução e fechamento local — 2026-12-01T04:21:07Z (ciclo 133: busca, append-only)
+
+**session_title:** `flora - RLS Fase 0f: busca na transação tenant` · **session_id:** `orch-20261201T0412Z-rls-search`.
+
+### Contexto
+
+Ciclo aberto sobre `dev@dbf5f758c2` (main ancestral; sem reconciliação). Entrega: Fase 0f do RLS — o handler de busca passa a executar sob a transação tenant, cobrindo as três tabelas FTS antes da promoção de policies (ADR-0005/0006). Commit de código `a68ee3f1ec`; branch `feature/133-rls-search`; worktree `.specify/queue/worktrees/rls-search-20261201`.
+
+### Inventário implementado
+
+- `GET /api/v1/search` abre uma `TenantTx` com `org_id` de `require_org()`; associação via `find_by_user_and_organization_in_tx` (403 "Not a member") e as três consultas FTS (messages/tasks/files) rodam no mesmo executor; `reassert()` antes do commit e `finish_tenant_tx` com rollback preservando o erro.
+- `search_pg` passa a receber `&mut PgConnection`; SQL, bindings, ordenação, limite 20/50, normalização de tipos, short-circuit de query vazia, DTO e `source: "postgres"` inalterados.
+- Contrato `contract::search` estendido com helper `assert_tenant_guc_bound_and_not_leaked` (GUC, reassert, drenagem de conexões ociosas); sem novas funções `db_`, piso `search=8`.
+- `specs/133-rls-search/spec.md`, `test-roadmap.md`, `evidence.md`, `validate.md` e `release.md` do ciclo.
+
+### Evidência confirmada `[EV]`
+
+`cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo test --workspace` 148 passed/93 ignored RC 0; `contract::search::db_` 8 passed em PG18.7 descartável (`127.0.0.1:15433/flora_133`); prova RLS: GUC ativo 1/1/1 (messages/tasks/files), sem GUC 0/0/0, cross-org 0/0/0, mutação permissiva 1, restaurada 0, GUC vazio pós-commit; `check_gate_integrity.py` PASS 11 legs/92; `cargo deny` RC 0; `git diff --check` RC 0; baseline do DB restaurado.
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada. Rollback = `git revert a68ee3f1ec` (NO FORCE); filtros da aplicação permanecem como fronteira primária.
+
+### `[NV]` e o que resta
+
+CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+## Execução e fechamento local — 2026-12-01T05:55Z (ciclo 134: files, append-only)
+
+**session_title:** `flora - RLS Fase 0g: files na transação tenant` · **session_id:** `orch-20261201T0520Z-rls-files` · **Base:** `feffadb9c3` · **Branch:** `feature/134-rls-files` · **Worktree:** `.specify/queue/worktrees/rls-files-20261201` · **Commit de código:** `e882ec6b6f`.
+
+### Contexto
+
+Ciclo aberto sobre `dev@feffadb9c3`; PR #460 (`dev→main`, ciclo 133) permanece OPEN/CLEAN e escalado, não mesclado por agente. Entrega: Fase 0g do RLS — os seis handlers de arquivos passam a executar membership, workspace guard e operações de banco na `TenantTx`; upload separa staging de bytes (fora da transação) da persistência de metadata/quota (transação curta).
+
+### Inventário implementado
+
+- `flora-api/src/routes/files.rs`: `get`, `download`, `delete`, `list`, `upload` metadata e `upload` multipart usam `begin_tenant`, `ensure_member_in_tx`, `ensure_workspace_in_org_in_tx` e `finish_tenant_tx`; multipart faz `stage_upload` fora da tx e `persist_staged_upload_in_tx` na tx curta, com cleanup best-effort.
+- `flora-core/src/repositories/file_repository.rs`: `find_by_id_in_tx`, `find_by_workspace_id_in_tx`, `create_with_quota_in_tx`, `soft_delete_in_tx`; quota advisory locks preservados no executor tenant.
+- `flora-core/src/services/file_service.rs`: `StagedUpload`, `stage_upload`, `persist_staged_upload_in_tx`, `create_file_in_tx`, `get_file_in_tx`, `list_files_in_tx`, `delete_file_in_tx`; métodos antigos preservados para outros callers.
+- Contrato `contract::files` estendido com `assert_tenant_guc_bound_and_not_leaked`; sem novas funções `db_` e piso `files=8`.
+- `specs/134-rls-files/*`, `.specify/assessments/134-rls-files/*`, `.specify/validations/134-rls-files/*`, `.specify/releases/134-rls-files/*`.
+
+### Evidência confirmada `[EV]`
+
+`cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo deny check bans licenses sources` RC 0; `cargo test --workspace` 148 passed / 0 failed / 92 ignored; `contract::files::db_` 8 passed; `check_gate_integrity.py` PASS 11 legs/92; prova RLS descartável (GUC A 1/1, sem GUC 0, GUC B 1/0, mutação 1, restaurada 0, pós-commit EMPTY); `git diff --check` RC 0.
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime; nenhuma policy/FORCE/role/credencial/migration alterada. O upload faz duas transações curtas (preflight + write) e nenhuma transação cobre o streaming. Rollback = `git revert e882ec6b6f` (NO FORCE); filtros da aplicação permanecem como fronteira primária.
+
+### `[NV]` e o que resta
+
+CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #460 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+### Remediação ACR — 2026-12-01T06:15Z (ciclo 134, append-only)
+
+O ACR independente devolveu `needs_changes` com quatro achados acionáveis. Correções no commit `699dc01fb5`:
+
+- **High**: todo erro pós-staging do multipart passa por um único caminho de cleanup; novo cenário no contrato envia `file` e depois `workspace_id` inválido e verifica 0 blobs órfãos após 422.
+- **Medium**: falha de `reassert`/handler faz rollback e remove o staging; falha ambígua de commit mantém os bytes e loga para reconciliação.
+- **Medium**: os bytes do delete são removidos somente após o commit do soft-delete (`soft_delete_file_in_tx` retorna metadata; rota chama `delete_stored_file` depois de `finish_tenant_tx`).
+- **Low**: membership é checado antes de `workspace_id`/`file` em upload/list, preservando o 403 anterior para não-membros.
+- **Info**: removido `upload_file_in_tx` sem callers; SemVer do release explicitamente documental; helper de GUC do pool é complementar à prova `psql` (vi).
+
+Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 0 failed / 92 ignored; `contract::files::db_` 8 passed / 0 failed; gate PASS 11 legs / 92. CI remoto/ACR/merge/promoção seguem `[NV]`.
+
+## Escolha 80/20 e DoD — 2026-12-01T05:45Z (Ciclo 135: Gerador CSPRNG de senhas fortes e provisionamento local, append-only)
+
+**session_title:** `flora - gerador CSPRNG de senhas fortes e provisionamento local de membros` · **session_id:** `orch-20261201-lightsout-135`.
+
+- **[EV]** Gate de abertura v4.9: checkout `dev=github/dev=feffadb9c3`, `github/main=937a02094f` (`main` ancestral de `dev`, RC 0); 0 PRs para `dev`; PR [#460](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/460) (`dev→main`) `OPEN`/`CLEAN` com 4 required verdes — não mesclar (`0.7`), mantido na fila SWE; 0 stashes; 1 arquivo sujo herdado (`AGENTS.md`, consolidado no ciclo 135); `FONTE_FACTORY=606d032c`; `check_gate_integrity.py` PASS (`11 legs / 92 total`).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×5×5×4×4 = 2000/3125` + imposição explícita de `GO` pelo SWE qualificada em R1 (`135-password-generator`). Candidato: `IMPLEMENTAÇÃO` — gerador CSPRNG (`crypto.getRandomValues`, sampling sem viés por rejeição de byte e candidato inteiro, formato `xxxxxx-xxxxxx-xxxxxx-xxxxxx`, ~142,9 bits, zero homóglifos `0O1lI` e sem `$`/aspas) acionável no Bootstrap (`(auth)/+page.svelte`) e em Configurações/Membros (`MemberManager.svelte`), somado ao provisionamento atômico opcional (`display_name` + `password`) em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio anti-takeover `409 Conflict`. Consumidor nomeado = operador realizando o First Seed Bootstrap ou admin da organização provisionando usuário local em `/settings`.
+- **DoD (0.9):** artefatos finais = `POST /api/v1/roles/members` com provisionamento local atômico + anti-takeover `409` + debug redacted em `flora-api/src/routes/rbac.rs`, contrato `db_add_member_provisions_new_local_user_and_rejects_password_on_existing_user` (`rbac: 5 -> 6`, `93` total), `passwordGenerator.ts` + `PasswordGeneratorField.svelte` + integrações em Bootstrap e `MemberManager.svelte`, Passo 11 E2E (incl. `POST /api/v1/auth/password/login` 200 OK e WCAG 2.2 AA), 8 capturas Before/After em Gist público, `AGENTS.md` consolidado e artefatos SDD R1/R4/R6/R7. Comandos que provam = `cargo test -p flora-tests 'contract::rbac::db::db_' -- --ignored --test-threads=1` (`6 passed`), `python3 scripts/ci/check_gate_integrity.py` (`93 total`), `bun run test:unit -- --run --project server` e `bun run test:e2e`. Item do backlog = `BF-PG-01` passa a `fechado`.
+
+
+## Execução e fechamento local — 2026-12-01T07:22Z (Ciclo 135: Gerador CSPRNG de Senhas Fortes, append-only)
+
+**session_title:** `flora - gerador CSPRNG de senhas fortes e provisionamento local de membros` · **session_id:** `orch-20261201-lightsout-135`.
+
+- **[EV]** `T-001` (`#462`): `AddMemberRequest` estendido com `display_name`/`password` (`Debug` redacted), `provision_new_member_user_in_tx` (`PasswordService::validate_password` + Argon2id + `TenantTx` + `409` anti-takeover), `contract::rbac::db::db_` `6 passed; 0 failed`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `AGENTS.md` herdado e consolidado.
+- **[EV]** `T-002` / `T-003` (`#463`, `#464`): `passwordGenerator.ts` (`crypto.getRandomValues` + *rejection sampling* duplo, ~142,9 bits), `PasswordGeneratorField.svelte`, `(auth)/+page.svelte` (Bootstrap `<form>`), `MemberManager.svelte` (`#member-create-account`), Vitest `23/23` (`94/94`), `svelte-check` 0/0, `prettier`/`eslint` 0, `build` ok, `bun run test:e2e` **`4 passed (32.2s)`** com `18/18` WCAG 2.2 AA `sem achados`, `POST /api/v1/auth/password/login` `200 OK`, e 8 capturas Before/After publicadas em Gist público (`https://gist.github.com/lfgranja/ea4a25bcf33d0f407cfa60143f7b7706`, `HTTP 200` em 8/8).
+- **[EV]** `T-004` (`#465`): SDD completo (`specs/135-password-generator/*`, `.specify/assessments/135-password-generator/*`, `.specify/validations/135-password-generator/*`, `.specify/releases/135-password-generator/release.md` `0.20.0 -> 0.21.0`) e `docs/governance/2026-12-01-135-briefing-compreensao.md`. Item `BF-PG-01` -> **`fechado`**.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.

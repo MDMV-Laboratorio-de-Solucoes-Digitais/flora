@@ -56,6 +56,33 @@ describe('member utilities', () => {
 			'members.roleRequired'
 		);
 		expect(validateAddMemberForm({ email: 'bob@acme.test', roleId: 'r-1' })).toBeNull();
+		expect(
+			validateAddMemberForm({
+				email: 'diana@acme.test',
+				roleId: 'r-1',
+				createNewAccount: true,
+				displayName: ' '.repeat(3),
+				password: 'ValidPass12345!@'
+			})
+		).toBe('members.displayNameRequired');
+		expect(
+			validateAddMemberForm({
+				email: 'diana@acme.test',
+				roleId: 'r-1',
+				createNewAccount: true,
+				displayName: 'Diana Prince',
+				password: 'weak'
+			})
+		).toBe('members.passwordInvalid');
+		expect(
+			validateAddMemberForm({
+				email: 'diana@acme.test',
+				roleId: 'r-1',
+				createNewAccount: true,
+				displayName: 'Diana Prince',
+				password: 'Abcdef-Ghijk2-Mnopq3-Rstuv!'
+			})
+		).toBeNull();
 		expect(t['members.title']).toBeTypeOf('string');
 	});
 });

@@ -6,6 +6,7 @@ use crate::models::{CreateFileInput, File, Page, Pagination};
 use crate::storage::LocalFileSystem;
 use crate::traits::{FileRepository, storage_provider::StorageProvider};
 use chrono::{Duration, Utc};
+use sqlx::PgConnection;
 use std::sync::Arc;
 use tokio::io::AsyncRead;
 use uuid::Uuid;
@@ -24,6 +25,15 @@ pub struct FileService {
 pub struct UploadedFile {
     /// Persisted file metadata.
     pub file: File,
+}
+
+/// A file whose bytes are already in storage but whose metadata is not persisted.
+#[derive(Debug)]
+pub struct StagedUpload {
+    /// Metadata prepared for insertion.
+    pub file: File,
+    /// Storage path holding the uploaded bytes.
+    pub storage_path: String,
 }
 
 impl FileService {
@@ -130,6 +140,99 @@ impl FileService {
     where
         R: AsyncRead + Unpin + Send,
     {
+        let staged = self
+            .stage_upload(
+                org_id,
+                workspace_id,
+                uploader_id,
+                original_name,
+                declared_mime,
+                reader,
+            )
+            .await?;
+        self.persist_staged_upload(staged).await
+    }
+
+    /// Persists a staged upload through the plain repository path.
+    ///
+    /// # Errors
+    /// Returns an error if the database insert or quota check fails; stored
+    /// bytes are removed best-effort on error.
+    pub async fn persist_staged_upload(&self, staged: StagedUpload) -> Result<UploadedFile> {
+        let StagedUpload { file, storage_path } = staged;
+        match self
+            .file_repo
+            .create_with_quota(
+                file,
+                self.config.org_quota_bytes,
+                self.config.workspace_quota_bytes,
+            )
+            .await
+        {
+            Ok(created) => {
+                tracing::info!(file_id = %created.id, org_id = %created.organization_id, "File uploaded");
+                Ok(UploadedFile { file: created })
+            }
+            Err(e) => {
+                let _ = self.storage.delete(&storage_path).await;
+                Err(e)
+            }
+        }
+    }
+
+    /// Persists a staged upload inside a tenant-bound transaction.
+    ///
+    /// # Errors
+    /// Returns an error if the database insert or quota check fails; stored
+    /// bytes are removed best-effort on error.
+    pub async fn persist_staged_upload_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        staged: StagedUpload,
+    ) -> Result<UploadedFile> {
+        let StagedUpload { file, storage_path } = staged;
+        match self
+            .file_repo
+            .create_with_quota_in_tx(
+                conn,
+                file,
+                self.config.org_quota_bytes,
+                self.config.workspace_quota_bytes,
+            )
+            .await
+        {
+            Ok(created) => {
+                tracing::info!(file_id = %created.id, org_id = %created.organization_id, "File uploaded");
+                Ok(UploadedFile { file: created })
+            }
+            Err(e) => {
+                let _ = self.storage.delete(&storage_path).await;
+                Err(e)
+            }
+        }
+    }
+
+    /// Removes a staged storage path best-effort.
+    pub async fn discard_staged_path(&self, storage_path: &str) {
+        let _ = self.storage.delete(storage_path).await;
+    }
+
+    /// Stages a binary upload in local storage without touching the database.
+    ///
+    /// # Errors
+    /// Returns an error on validation, IO, or size limits.
+    pub async fn stage_upload<R>(
+        &self,
+        org_id: Uuid,
+        workspace_id: Uuid,
+        uploader_id: Uuid,
+        original_name: &str,
+        declared_mime: &str,
+        reader: R,
+    ) -> Result<StagedUpload>
+    where
+        R: AsyncRead + Unpin + Send,
+    {
         let name = Self::sanitize_display_name(original_name)?;
         let declared = Self::normalize_mime(declared_mime);
         if !Self::is_allowed_mime(&declared) {
@@ -151,10 +254,8 @@ impl FileService {
         let file_id = Uuid::now_v7();
         let storage_path = format!("orgs/{org_id}/workspaces/{workspace_id}/files/{file_id}");
 
-        // Stream to temp+final via storage
         let (size_bytes, checksum) = self.storage.put_stream(&storage_path, reader, max).await?;
         if size_bytes == 0 {
-            // best-effort cleanup
             let _ = self.storage.delete(&storage_path).await;
             return Err(Error::Validation {
                 field: "file".to_string(),
@@ -162,7 +263,6 @@ impl FileService {
             });
         }
 
-        // Best-effort sniffing from written file header
         let detected = match self.storage.open(&storage_path).await {
             Ok(mut f) => {
                 use tokio::io::AsyncReadExt as _;
@@ -194,24 +294,7 @@ impl FileService {
         file.workspace_id = Some(workspace_id);
         file.checksum = Some(checksum);
 
-        match self
-            .file_repo
-            .create_with_quota(
-                file,
-                self.config.org_quota_bytes,
-                self.config.workspace_quota_bytes,
-            )
-            .await
-        {
-            Ok(created) => {
-                tracing::info!(file_id = %created.id, org_id = %org_id, workspace_id = %workspace_id, "File uploaded");
-                Ok(UploadedFile { file: created })
-            }
-            Err(e) => {
-                let _ = self.storage.delete(&storage_path).await;
-                Err(e)
-            }
-        }
+        Ok(StagedUpload { file, storage_path })
     }
 
     /// Create a new file record (metadata-only, legacy/compat path).
@@ -220,6 +303,54 @@ impl FileService {
     ///
     /// Returns an error if validation fails, file is too large, or database creation fails.
     pub async fn create_file(
+        &self,
+        org_id: Uuid,
+        input: CreateFileInput,
+        uploader_id: Uuid,
+        size_bytes: u64,
+    ) -> Result<File> {
+        let file = self.build_metadata_file(org_id, input, uploader_id, size_bytes)?;
+        let created = self
+            .file_repo
+            .create_with_quota(
+                file,
+                self.config.org_quota_bytes,
+                self.config.workspace_quota_bytes,
+            )
+            .await?;
+        tracing::info!(file_id = %created.id, org_id = %org_id, uploader_id = %uploader_id, "File record created");
+        Ok(created)
+    }
+
+    /// Create a metadata-only file record inside a tenant-bound transaction.
+    ///
+    /// The caller owns commit/rollback and `reassert()`.
+    ///
+    /// # Errors
+    /// Returns an error if validation fails, file is too large, or database creation fails.
+    pub async fn create_file_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        org_id: Uuid,
+        input: CreateFileInput,
+        uploader_id: Uuid,
+        size_bytes: u64,
+    ) -> Result<File> {
+        let file = self.build_metadata_file(org_id, input, uploader_id, size_bytes)?;
+        let created = self
+            .file_repo
+            .create_with_quota_in_tx(
+                conn,
+                file,
+                self.config.org_quota_bytes,
+                self.config.workspace_quota_bytes,
+            )
+            .await?;
+        tracing::info!(file_id = %created.id, org_id = %org_id, uploader_id = %uploader_id, "File record created");
+        Ok(created)
+    }
+
+    fn build_metadata_file(
         &self,
         org_id: Uuid,
         input: CreateFileInput,
@@ -265,17 +396,7 @@ impl FileService {
         if let Some(meta) = input.metadata {
             file.metadata = meta;
         }
-
-        let created = self
-            .file_repo
-            .create_with_quota(
-                file,
-                self.config.org_quota_bytes,
-                self.config.workspace_quota_bytes,
-            )
-            .await?;
-        tracing::info!(file_id = %created.id, org_id = %org_id, uploader_id = %uploader_id, "File record created");
-        Ok(created)
+        Ok(file)
     }
 
     /// Get a file by ID.
@@ -286,6 +407,17 @@ impl FileService {
     pub async fn get_file(&self, file_id: Uuid) -> Result<File> {
         self.file_repo
             .find_by_id(file_id)
+            .await?
+            .ok_or_else(|| Error::FileNotFound(file_id.to_string()))
+    }
+
+    /// Get a file by ID on a tenant-bound transaction.
+    ///
+    /// # Errors
+    /// Returns an error if the file is not found or the database query fails.
+    pub async fn get_file_in_tx(&self, conn: &mut PgConnection, file_id: Uuid) -> Result<File> {
+        self.file_repo
+            .find_by_id_in_tx(conn, file_id)
             .await?
             .ok_or_else(|| Error::FileNotFound(file_id.to_string()))
     }
@@ -325,6 +457,22 @@ impl FileService {
             .await
     }
 
+    /// List files in a workspace on a tenant-bound transaction.
+    ///
+    /// # Errors
+    /// Returns an error if the database query fails.
+    pub async fn list_files_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        organization_id: Uuid,
+        workspace_id: Uuid,
+        pagination: Pagination,
+    ) -> Result<Page<File>> {
+        self.file_repo
+            .find_by_workspace_id_in_tx(conn, organization_id, workspace_id, pagination)
+            .await
+    }
+
     /// Soft-delete a file and best-effort remove stored bytes.
     ///
     /// # Errors
@@ -337,6 +485,40 @@ impl FileService {
         self.file_repo.soft_delete(file_id).await?;
         tracing::info!(file_id = %file_id, "File soft-deleted");
         Ok(())
+    }
+
+    /// Soft-deletes a file on a tenant-bound transaction and returns the
+    /// metadata needed to remove the stored bytes after the commit.
+    ///
+    /// Storage deletion must happen only after this transaction commits, so a
+    /// rollback cannot leave a live row whose blob is already gone.
+    ///
+    /// # Errors
+    /// Returns an error if the database update fails.
+    pub async fn soft_delete_file_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        file_id: Uuid,
+    ) -> Result<File> {
+        let file = self.get_file_in_tx(conn, file_id).await?;
+        self.file_repo.soft_delete_in_tx(conn, file_id).await?;
+        tracing::info!(file_id = %file_id, "File soft-deleted");
+        Ok(file)
+    }
+
+    /// Removes the stored bytes for a file after its soft-delete committed.
+    ///
+    /// Best-effort: the database metadata remains authoritative if storage
+    /// cleanup fails.
+    pub async fn delete_stored_file(&self, file: &File) {
+        if let Err(err) = self.storage.delete(&file.storage_path).await {
+            tracing::warn!(
+                file_id = %file.id,
+                storage_path = %file.storage_path,
+                error = %err,
+                "failed to remove stored file after soft-delete commit"
+            );
+        }
     }
 
     /// Restore a soft-deleted file.

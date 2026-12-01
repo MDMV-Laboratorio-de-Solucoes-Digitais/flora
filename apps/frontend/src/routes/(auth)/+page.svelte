@@ -4,6 +4,7 @@
 	import { API_BASE_URL } from '$lib/api/client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import PasswordGeneratorField from '$lib/components/auth/PasswordGeneratorField.svelte';
 	import {
 		Card,
 		CardHeader,
@@ -167,43 +168,52 @@
 				<CardTitle class="text-2xl font-bold tracking-tight">{t['auth.setup.title']}</CardTitle>
 				<CardDescription>{t['auth.setup.description']}</CardDescription>
 			</CardHeader>
-			<CardContent class="grid gap-4">
-				<div class="grid gap-2">
-					<Label for="workspaceName">{t['auth.setup.workspaceName']}</Label>
-					<Input
-						id="workspaceName"
-						bind:value={workspaceName}
-						placeholder={t['auth.setup.workspacePlaceholder']}
-					/>
-				</div>
-				<div class="grid gap-2">
-					<Label for="adminEmail">{t['auth.setup.adminEmail']}</Label>
-					<Input
-						id="adminEmail"
-						type="email"
-						bind:value={adminEmail}
-						placeholder={t['auth.setup.adminEmailPlaceholder']}
-					/>
-				</div>
-				<div class="grid gap-2">
-					<Label for="adminPassword">{t['auth.setup.adminPassword']}</Label>
-					<Input
+			<form
+				novalidate
+				onsubmit={(event) => {
+					event.preventDefault();
+					void handleBootstrap();
+				}}
+			>
+				<CardContent class="grid gap-4">
+					<div class="grid gap-2">
+						<Label for="workspaceName">{t['auth.setup.workspaceName']}</Label>
+						<Input
+							id="workspaceName"
+							bind:value={workspaceName}
+							autocomplete="organization"
+							placeholder={t['auth.setup.workspacePlaceholder']}
+						/>
+					</div>
+					<div class="grid gap-2">
+						<Label for="adminEmail">{t['auth.setup.adminEmail']}</Label>
+						<Input
+							id="adminEmail"
+							type="email"
+							bind:value={adminEmail}
+							autocomplete="username"
+							placeholder={t['auth.setup.adminEmailPlaceholder']}
+						/>
+					</div>
+					<PasswordGeneratorField
 						id="adminPassword"
-						type="password"
+						label={t['auth.setup.adminPassword']}
 						bind:value={adminPassword}
 						minlength={15}
 						placeholder={t['auth.setup.adminPasswordPlaceholder']}
+						disabled={isSubmitting}
+						mode="self"
 					/>
-				</div>
-			</CardContent>
-			<CardFooter class="flex flex-col gap-2">
-				<Button class="w-full" onclick={handleBootstrap} disabled={isSubmitting}
-					>{t['auth.setup.submit']}</Button
-				>
-				<Button variant="ghost" class="w-full" onclick={toggleSetup}
-					>{t['auth.setup.backToLogin']}</Button
-				>
-			</CardFooter>
+				</CardContent>
+				<CardFooter class="flex flex-col gap-2 pt-4">
+					<Button type="submit" class="w-full" disabled={isSubmitting}
+						>{t['auth.setup.submit']}</Button
+					>
+					<Button type="button" variant="ghost" class="w-full" onclick={toggleSetup}
+						>{t['auth.setup.backToLogin']}</Button
+					>
+				</CardFooter>
+			</form>
 		{:else}
 			<CardHeader class="space-y-1 text-center">
 				<CardTitle class="text-2xl font-bold tracking-tight">{t['auth.login.title']}</CardTitle>

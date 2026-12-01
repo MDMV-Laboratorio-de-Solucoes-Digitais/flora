@@ -1,5 +1,6 @@
 import type { TranslationKey } from '$lib/i18n';
 import type { OrganizationMemberItem } from '$lib/types/models';
+import { isValidFloraPassword } from '$lib/utils/passwordGenerator';
 
 export interface ApiOrganizationMember {
 	user_id: string;
@@ -31,6 +32,9 @@ export function canManageMember(
 export function validateAddMemberForm(form: {
 	email: string;
 	roleId: string;
+	createNewAccount?: boolean;
+	displayName?: string;
+	password?: string;
 }): TranslationKey | null {
 	const email = form.email.trim();
 	if (email.length === 0 || !email.includes('@')) {
@@ -38,6 +42,14 @@ export function validateAddMemberForm(form: {
 	}
 	if (form.roleId.trim().length === 0) {
 		return 'members.roleRequired';
+	}
+	if (form.createNewAccount) {
+		if ((form.displayName ?? '').trim().length === 0) {
+			return 'members.displayNameRequired';
+		}
+		if (!isValidFloraPassword(form.password ?? '')) {
+			return 'members.passwordInvalid';
+		}
 	}
 	return null;
 }
