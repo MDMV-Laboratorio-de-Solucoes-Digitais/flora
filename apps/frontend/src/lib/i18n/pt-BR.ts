@@ -32,6 +32,29 @@ export const t = {
 	'auth.setup.submit': 'Criar workspace',
 	'auth.setup.backToLogin': 'Voltar para o login',
 
+	// Gerador de senhas fortes
+	'password.generate': 'Gerar senha forte',
+	'password.copy': 'Copiar senha',
+	'password.copied': 'Copiada',
+	'password.show': 'Mostrar senha',
+	'password.hide': 'Ocultar senha',
+	'password.generatedStatus': 'Nova senha forte gerada e preenchida no campo.',
+	'password.copiedStatus': 'Senha copiada para a área de transferência.',
+	'password.copyFallbackStatus':
+		'Área de transferência indisponível; senha selecionada para cópia manual.',
+	'password.hint': 'Mínimo de 15 caracteres com maiúscula, minúscula, número e símbolo (!@%+=).',
+
+	// Membros (provisionamento local)
+	'members.createLocalAccount': 'Criar nova conta local com senha',
+	'members.displayNameLabel': 'Nome completo',
+	'members.displayNamePlaceholder': 'Ex.: Diana Prince',
+	'members.displayNameRequired': 'Informe o nome completo do novo usuário.',
+	'members.passwordLabel': 'Senha inicial',
+	'members.passwordInvalid':
+		'A senha deve ter ao menos 15 caracteres com maiúscula, minúscula, número e símbolo.',
+	'members.accountExistsConflict':
+		'Já existe uma conta cadastrada com este e-mail. Desmarque a criação de conta para adicioná-la.',
+
 	// Autenticação — login
 	'auth.login.title': 'Bem-vindo ao Flora',
 	'auth.login.description': 'Entre com seu e-mail e senha para acessar seu workspace.',

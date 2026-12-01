@@ -714,3 +714,8 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Ciclo 134 (`feature/134-rls-files`, base `feffadb9c3`, commit de código `e882ec6b6f`): seis handlers de arquivos na `TenantTx`; `FileRepository`/`FileService` com métodos `*_in_tx`; upload com staging fora da transação; contrato `files` 8/8; gate PASS 11 legs/92; prova RLS descartável com mutação e pós-commit EMPTY.
 - **`[EV]`** `cargo test --workspace` 148 passed / 0 failed / 92 ignored; `cargo fmt`/`clippy`/`deny` RC 0; `git diff --check` RC 0.
 - **`[NV]`** CI remoto do PR 134, ACR independente, merge em `dev`, atualização do PR #460 (`dev→main`), promoção e deploy.
+
+### Estado verificado — 2026-12-01 (ciclo 135; append-only)
+
+- Ciclo 135 (`135-password-generator`, `#462..#465`, SemVer `0.20.0 -> 0.21.0`, fecha `BF-PG-01`): gerador CSPRNG `xxxxxx-xxxxxx-xxxxxx-xxxxxx` (`passwordGenerator.ts`, `PasswordGeneratorField.svelte`) no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio `409` anti-takeover e `Debug` redacted.
+- **[EV]** `contract::rbac::db::db_` `6/6`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, Vitest `server` `94/94`, `bun run test:e2e` `4 passed` + `18/18` WCAG 2.2 AA `sem achados`, 8 capturas Before/After `HTTP 200` em Gist público (`ea4a25bcf33d0f407cfa60143f7b7706`). **[NV]** CI remoto, ACR, merge e produção.

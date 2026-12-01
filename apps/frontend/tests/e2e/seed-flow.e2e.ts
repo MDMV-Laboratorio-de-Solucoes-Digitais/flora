@@ -63,7 +63,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	test.setTimeout(180_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
-		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %';`
+		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test';`
 	);
 
 	// 1. select-org proves the auth state was read on the frontend origin with a
@@ -583,4 +583,44 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await membersHeading.scrollIntoViewIfNeeded();
 	await auditAccessibility(page, '/settings (members light mode)');
 	await capture(page, '20-settings-members-light.png');
+
+	// 11. Provision a new local user with CSPRNG password generator and verify real login
+	const dianaEmail = `diana.e2e.${suffix}@acme.test`;
+	await page.getByLabel(t['members.createLocalAccount'], { exact: true }).check();
+	await page.getByLabel(t['members.displayNameLabel'], { exact: true }).fill('Diana Prince');
+	await page.getByLabel(t['members.emailLabel'], { exact: true }).fill(dianaEmail);
+	await page.getByRole('button', { name: t['password.generate'], exact: true }).click();
+
+	const memberPasswordInput = page.locator('#member-password');
+	await expect(memberPasswordInput).toHaveAttribute('type', 'text');
+	const generatedPassword = await memberPasswordInput.inputValue();
+	expect(generatedPassword).toMatch(/^[A-Za-z2-9!@%+=]{6}(-[A-Za-z2-9!@%+=]{6}){3}$/);
+
+	await page.getByRole('button', { name: t['password.copy'], exact: true }).click();
+	await auditAccessibility(page, '/settings (create local user light mode)');
+	await capture(page, '21-settings-create-user-generated-light.png');
+
+	const provisionPromise = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname === '/api/v1/roles/members' &&
+			response.request().method() === 'POST'
+	);
+	await page.getByRole('button', { name: t['members.addSubmit'], exact: true }).click();
+	const provisionResponse = await provisionPromise;
+	expect(provisionResponse.status()).toBe(201);
+	await expect(page.getByText('Diana Prince', { exact: true })).toBeVisible();
+
+	const loginCheck = await page.request.post('http://127.0.0.1:3000/api/v1/auth/password/login', {
+		data: {
+			email: dianaEmail,
+			password: generatedPassword
+		}
+	});
+	expect(loginCheck.status()).toBe(200);
+
+	await enableDarkMode(page);
+	await page.getByLabel(t['members.createLocalAccount'], { exact: true }).check();
+	await page.getByRole('button', { name: t['password.generate'], exact: true }).click();
+	await auditAccessibility(page, '/settings (create local user dark mode)');
+	await capture(page, '22-settings-create-user-generated-dark.png');
 });

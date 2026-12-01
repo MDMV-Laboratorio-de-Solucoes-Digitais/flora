@@ -20,10 +20,12 @@ use uuid::Uuid;
 use crate::extractors::auth::AuthExtractor;
 use crate::state::AppState;
 use flora_core::error::{Error, Result};
-use flora_core::models::{Membership, Permission};
+use flora_core::models::{Membership, Permission, Role, User};
 use flora_core::repositories::{
     PgMembershipRepository, PgRoleRepository, PgSessionRepository, PgUserRepository,
 };
+use flora_core::rls::begin_tenant;
+use flora_core::services::PasswordService;
 use flora_core::traits::{MembershipRepository, RoleRepository, SessionRepository, UserRepository};
 
 /// Creates the RBAC (role-based access control) router.
@@ -69,14 +71,30 @@ pub struct UserRoleRequest {
     pub user_id: Uuid,
 }
 
-/// Request body for adding an existing active user to the caller's organization.
-#[derive(Debug, Deserialize)]
+/// Request body for adding an existing active user or provisioning a new local user.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddMemberRequest {
-    /// Existing user's email address (trimmed and lowercased server-side).
+    /// User's email address (trimmed and lowercased server-side).
     pub email: String,
     /// Organization role identifier to assign on membership creation.
     pub role_id: Uuid,
+    /// Optional display name used when provisioning a new local account.
+    pub display_name: Option<String>,
+    /// Optional initial password; when present, provisions a new local user atomically
+    /// and rejects already-registered emails with `409 Conflict`.
+    pub password: Option<String>,
+}
+
+impl std::fmt::Debug for AddMemberRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AddMemberRequest")
+            .field("email", &self.email)
+            .field("role_id", &self.role_id)
+            .field("display_name", &self.display_name)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
 }
 
 /// Public view of an organization member (omits password hash, OIDC subject and profile).
@@ -121,8 +139,8 @@ pub struct RoleResponse {
     pub is_builtin: bool,
 }
 
-impl From<flora_core::models::Role> for RoleResponse {
-    fn from(role: flora_core::models::Role) -> Self {
+impl From<Role> for RoleResponse {
+    fn from(role: Role) -> Self {
         Self {
             id: role.id,
             name: role.name,
@@ -135,19 +153,19 @@ impl From<flora_core::models::Role> for RoleResponse {
 
 /// Pure authorization check for listing roles. Extracted so the decision is
 /// verifiable without a database (the `cargo test --workspace` gate).
-fn can_list_roles(role: &flora_core::models::Role) -> bool {
+fn can_list_roles(role: &Role) -> bool {
     role.has_permission(Permission::OrgRead) || role.has_permission(Permission::OrgAdmin)
 }
 
 /// Pure authorization check for mutating roles (create/update/delete/assign/revoke).
 /// `RoleWrite` is the dedicated permission; `OrgAdmin` keeps it enabled by default
 /// for the built-in Admin/Owner roles. `OrgRead` alone is not enough.
-fn can_manage_roles(role: &flora_core::models::Role) -> bool {
+fn can_manage_roles(role: &Role) -> bool {
     role.has_permission(Permission::RoleWrite) || role.has_permission(Permission::OrgAdmin)
 }
 
 /// Pure guard for modifying/deleting a role: built-ins are immutable by SE decision.
-const fn can_modify_role(role: &flora_core::models::Role) -> bool {
+const fn can_modify_role(role: &Role) -> bool {
     !role.is_builtin
 }
 
@@ -264,7 +282,7 @@ async fn create_role(
         return Err(Error::InvalidInput("Role name is required".to_string()));
     }
     let permissions = parse_permissions(&req.permissions)?;
-    let mut role = flora_core::models::Role::new(org_id, req.name.trim());
+    let mut role = Role::new(org_id, req.name.trim());
     for permission in permissions {
         role.add_permission(permission);
     }
@@ -379,8 +397,7 @@ async fn list_members(
     let user_ids: Vec<Uuid> = memberships.iter().map(|m| m.user_id).collect();
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
     let users = user_repo.find_by_ids(&user_ids).await?;
-    let users_by_id: HashMap<Uuid, flora_core::models::User> =
-        users.into_iter().map(|user| (user.id, user)).collect();
+    let users_by_id: HashMap<Uuid, User> = users.into_iter().map(|user| (user.id, user)).collect();
 
     let mut response = Vec::with_capacity(memberships.len());
     for membership in memberships {
@@ -410,7 +427,112 @@ async fn list_members(
     Ok(Json(response))
 }
 
-/// `POST /api/v1/roles/members` — Add an existing active user to the caller's organization.
+fn resolve_provisioned_display_name(raw_name: Option<&str>, email: &str) -> String {
+    if let Some(name) = raw_name.map(str::trim).filter(|n| !n.is_empty()) {
+        return name.to_string();
+    }
+    email
+        .split('@')
+        .next()
+        .filter(|part| !part.is_empty())
+        .unwrap_or("Usuário Flora")
+        .to_string()
+}
+
+/// Provisions a new local user with an Argon2id password and organization membership
+/// atomically inside a tenant transaction, rejecting already-registered emails with 409.
+async fn provision_new_member_user_in_tx(
+    state: &AppState,
+    org_id: Uuid,
+    email: &str,
+    raw_display_name: Option<&str>,
+    raw_password: &str,
+    role: &Role,
+) -> Result<(StatusCode, Json<OrganizationMemberResponse>)> {
+    PasswordService::validate_password(raw_password, "password")?;
+    if let Some(name) = raw_display_name.map(str::trim)
+        && name.chars().count() > 255
+    {
+        return Err(Error::Validation {
+            field: "display_name".to_string(),
+            message: "display_name must be at most 255 characters".to_string(),
+        });
+    }
+    let password_hash = PasswordService::shared().hash(raw_password)?;
+    let display_name = resolve_provisioned_display_name(raw_display_name, email);
+
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let existing_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(email)
+        .fetch_optional(tenant.executor())
+        .await
+        .map_err(Error::from_sqlx)?;
+    if existing_id.is_some() {
+        let _ = tenant.rollback().await;
+        return Err(Error::DuplicateEntry(
+            "A user with this email already exists".to_string(),
+        ));
+    }
+
+    let mut new_user = User::new(email, &display_name);
+    new_user.password_hash = Some(password_hash);
+    new_user.password_updated_at = Some(Utc::now());
+
+    let user = sqlx::query_as::<_, User>(
+        "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at,
+                            display_name, avatar_url, profile, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, email, oidc_subject, password_hash, password_updated_at,
+                   display_name, avatar_url, profile, is_active, created_at, updated_at",
+    )
+    .bind(new_user.id)
+    .bind(&new_user.email)
+    .bind(&new_user.oidc_subject)
+    .bind(&new_user.password_hash)
+    .bind(new_user.password_updated_at)
+    .bind(&new_user.display_name)
+    .bind(&new_user.avatar_url)
+    .bind(&new_user.profile)
+    .bind(new_user.is_active)
+    .fetch_one(tenant.executor())
+    .await
+    .map_err(Error::from_sqlx)?;
+
+    let membership = Membership::new(user.id, org_id, role.id);
+    let created = sqlx::query_as::<_, Membership>(
+        "INSERT INTO memberships (user_id, organization_id, role_id, metadata)
+         VALUES ($1, $2, $3, $4)
+         RETURNING user_id, organization_id, role_id, joined_at, metadata",
+    )
+    .bind(membership.user_id)
+    .bind(membership.organization_id)
+    .bind(membership.role_id)
+    .bind(&membership.metadata)
+    .fetch_one(tenant.executor())
+    .await
+    .map_err(Error::from_sqlx)?;
+
+    if let Err(err) = tenant.reassert().await {
+        let _ = tenant.rollback().await;
+        return Err(err);
+    }
+    tenant.commit().await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(OrganizationMemberResponse {
+            user_id: user.id,
+            email: user.email,
+            display_name: user.display_name,
+            role_id: role.id,
+            role_name: role.name.clone(),
+            joined_at: created.joined_at,
+        }),
+    ))
+}
+
+/// `POST /api/v1/roles/members` — Add an existing active user or provision a new local user
+/// in the caller's organization.
 async fn add_member(
     State(state): State<AppState>,
     auth: AuthExtractor,
@@ -424,6 +546,18 @@ async fn add_member(
         .find_by_id_and_organization(req.role_id, org_id)
         .await?
         .ok_or_else(|| Error::RoleNotFound(req.role_id.to_string()))?;
+
+    if let Some(raw_password) = req.password.as_deref() {
+        return provision_new_member_user_in_tx(
+            &state,
+            org_id,
+            &email,
+            req.display_name.as_deref(),
+            raw_password,
+            &role,
+        )
+        .await;
+    }
 
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
     let user = user_repo
@@ -524,7 +658,7 @@ async fn revoke_role(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flora_core::models::Role;
+    use Role;
 
     fn role_with(perms: &[&str]) -> Role {
         let mut role = Role::new(Uuid::now_v7(), "Test");

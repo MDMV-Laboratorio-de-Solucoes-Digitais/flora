@@ -267,3 +267,8 @@ Recontagem via `find` no worktree `feature/122-org-members-rbac-management`: `sp
 ### Estado verificado — 2026-11-25 (assessment Sanderson; append-only)
 
 Recontagem via `find` na worktree `assessment/avaliacao-selfevolving-tools-flora`: `specs/` 112 diretórios (598 arquivos), `.specify/assessments/` 111 diretórios (473 arquivos), `.specify/validations/` 109 diretórios (132 arquivos), `.specify/releases/` 108 diretórios (108 arquivos), `.specify/bugs/` 8 diretórios (26 arquivos), `docs/adr/` 8 arquivos; `docs/research/` passa a 138 arquivos `.md` na raiz sem `index.md` (150 no total com subpastas), incluindo `2026-11-24-sanderson-selfevolving-tools.md`. Notas anteriores preservadas; nenhuma reescrita. **[NV]** CI/PR remoto, ACR e produção.
+
+
+### Estado verificado — 2026-12-01 (ciclo 135; append-only)
+
+Recontagem via `find` no worktree `feature/135-password-generator` após consolidação do ciclo 135: `docs/research/` passa a incluir [2026-12-01-135-password-generator-multilingual-assessment.md](2026-12-01-135-password-generator-multilingual-assessment.md) (pesquisa multilíngue EN/DE/FR/ES/JA/PT-BR + decisões `ADOPT/ADAPT/DEFER/AVOID/REJECT` para gerador CSPRNG de senhas fortes e provisionamento local em `POST /api/v1/roles/members`). Notas anteriores preservadas; nenhuma reescrita. **[NV]** CI futuro, Forgejo e produção.

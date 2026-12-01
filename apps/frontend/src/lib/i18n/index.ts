@@ -17,7 +17,8 @@ const CODE_TO_KEY: Readonly<Record<string, TranslationKey>> = {
 	rate_limited: 'error.rateLimited',
 	oidc_error: 'error.oidcUnavailable',
 	conflict: 'error.conflict',
-	validation: 'error.validation'
+	validation: 'error.validation',
+	validation_error: 'error.validation'
 };
 
 const STATUS_TO_KEY: Readonly<Record<number, TranslationKey>> = {
@@ -37,7 +38,10 @@ export function backendErrorMessage(
 	fallback: TranslationKey
 ): string {
 	const code = typeof body.error === 'string' ? body.error : '';
-	if (code === 'validation' && body.field === 'admin_password') {
+	if (
+		(code === 'validation' || code === 'validation_error') &&
+		(body.field === 'admin_password' || body.field === 'password')
+	) {
 		return t['error.adminPasswordValidation'];
 	}
 	const key = CODE_TO_KEY[code] ?? STATUS_TO_KEY[status] ?? fallback;

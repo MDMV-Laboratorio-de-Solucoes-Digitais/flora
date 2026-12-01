@@ -358,3 +358,7 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 
 - **`[EV]`** Fase 0g do RLS: os seis handlers de `/api/v1/files` passam a executar membership/workspace guards e operações de banco na `TenantTx`; upload estagia bytes fora da transação e persiste metadata/quota em transação curta. Commit de código `e882ec6b6f`; `files` 8/8; gate PASS 11/92.
 - **`[NV]`** CI remoto, ACR, merge em `dev`, promoção `dev→main` e deploy.
+
+## Estado verificado — 2026-12-01 (ciclo 135; append-only)
+
+- Ciclo 135 (`135-password-generator`, `#462..#465`, `0.20.0 -> 0.21.0`): fecha `BF-PG-01` com gerador CSPRNG de senhas fortes no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico sob `TenantTx` em `POST /api/v1/roles/members` (`rbac: 6`, `93` contratos DB). **[NV]** CI remoto, ACR e produção.

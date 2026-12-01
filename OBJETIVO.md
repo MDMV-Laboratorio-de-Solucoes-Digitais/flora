@@ -419,3 +419,7 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 
 - **`[EV]`** Fase 0g do RLS concluída no código: seis handlers de arquivos na `TenantTx`, upload com staging fora da transação, métodos `*_in_tx` no repositório/serviço e contrato `files` 8/8; gate PASS 11/92.
 - **`[NV]`** CI remoto, ACR, merge em `dev`, promoção `dev→main` e deploy.
+
+## Estado verificado — 2026-12-01 (ciclo 135; append-only)
+
+- Ciclo 135 (`135-password-generator`, `#462..#465`, `0.20.0 -> 0.21.0`): adiciona gerador CSPRNG de senhas fortes (~142,9 bits, zero homóglifos, WCAG 2.2 AA) no First Seed Bootstrap e na criação de usuários locais em `/settings` (`POST /api/v1/roles/members` sob `TenantTx`, anti-takeover `409`). **[NV]** CI remoto, ACR e produção.
