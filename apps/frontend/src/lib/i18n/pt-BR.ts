@@ -52,6 +52,8 @@ export const t = {
 	'members.passwordLabel': 'Senha inicial',
 	'members.passwordInvalid':
 		'A senha deve ter ao menos 15 caracteres com maiúscula, minúscula, número e símbolo.',
+	'members.accountExistsConflict':
+		'Já existe uma conta cadastrada com este e-mail. Desmarque a criação de conta para adicioná-la.',
 
 	// Autenticação — login
 	'auth.login.title': 'Bem-vindo ao Flora',
