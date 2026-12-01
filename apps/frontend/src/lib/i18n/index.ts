@@ -38,11 +38,11 @@ export function backendErrorMessage(
 	fallback: TranslationKey
 ): string {
 	const code = typeof body.error === 'string' ? body.error : '';
-	if (
-		(code === 'validation' || code === 'validation_error') &&
-		(body.field === 'admin_password' || body.field === 'password')
-	) {
-		return t['error.adminPasswordValidation'];
+	if (code === 'validation' || code === 'validation_error') {
+		if (body.field === 'admin_password') return t['error.adminPasswordValidation'];
+		if (body.field === 'password') return t['error.memberPasswordValidation'];
+		if (body.field === 'organization_name') return t['error.organizationNameValidation'];
+		if (body.field === 'admin_email') return t['error.adminEmailValidation'];
 	}
 	const key = CODE_TO_KEY[code] ?? STATUS_TO_KEY[status] ?? fallback;
 	return t[key];

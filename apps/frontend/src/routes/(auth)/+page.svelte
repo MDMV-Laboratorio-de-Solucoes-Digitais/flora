@@ -16,11 +16,18 @@
 	import { Label } from '$lib/components/ui/label';
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { backendErrorMessage, t, type BackendErrorBody } from '$lib/i18n';
+	import {
+		canSubmitGeneratedBootstrapPassword,
+		isValidFloraPassword
+	} from '$lib/utils/passwordGenerator';
 
 	let canBootstrap = $state(false);
 	let workspaceName = $state('Flora');
 	let adminEmail = $state('admin@flora.local');
 	let adminPassword = $state('');
+	let hasGeneratedBootstrapPassword = $state(false);
+	let hasCopiedBootstrapPassword = $state(false);
+	let hasConfirmedBootstrapSave = $state(false);
 	let email = $state('');
 	let password = $state('');
 	let errorMessage = $state<string | null>(null);
@@ -122,6 +129,28 @@
 
 	async function handleBootstrap() {
 		if (isSubmitting) return;
+		if (!workspaceName.trim()) {
+			errorMessage = t['error.organizationNameValidation'];
+			return;
+		}
+		if (!adminEmail.trim() || !adminEmail.includes('@')) {
+			errorMessage = t['error.adminEmailValidation'];
+			return;
+		}
+		if (!isValidFloraPassword(adminPassword)) {
+			errorMessage = t['error.adminPasswordValidation'];
+			return;
+		}
+		if (
+			!canSubmitGeneratedBootstrapPassword({
+				isGenerated: hasGeneratedBootstrapPassword,
+				isCopied: hasCopiedBootstrapPassword,
+				isConfirmedSaved: hasConfirmedBootstrapSave
+			})
+		) {
+			errorMessage = t['bootstrap.confirmSavedRequired'];
+			return;
+		}
 		isSubmitting = true;
 		errorMessage = null;
 		try {
@@ -161,7 +190,7 @@
 	}
 </script>
 
-<div class="flex h-screen items-center justify-center bg-muted/40 p-4">
+<div class="flex min-h-screen items-center justify-center bg-muted/40 p-4">
 	<Card class="w-full max-w-md shadow-lg">
 		{#if canBootstrap}
 			<CardHeader class="space-y-1 text-center">
@@ -200,10 +229,38 @@
 						label={t['auth.setup.adminPassword']}
 						bind:value={adminPassword}
 						minlength={15}
+						required={true}
 						placeholder={t['auth.setup.adminPasswordPlaceholder']}
 						disabled={isSubmitting}
 						mode="self"
+						ongenerate={() => {
+							hasGeneratedBootstrapPassword = true;
+							hasCopiedBootstrapPassword = false;
+							hasConfirmedBootstrapSave = false;
+						}}
+						oncopy={() => {
+							hasCopiedBootstrapPassword = true;
+						}}
+						onmanualinput={() => {
+							hasGeneratedBootstrapPassword = false;
+							hasCopiedBootstrapPassword = false;
+							hasConfirmedBootstrapSave = false;
+						}}
 					/>
+					{#if hasGeneratedBootstrapPassword && !hasCopiedBootstrapPassword}
+						<label
+							for="bootstrap-confirm-saved"
+							class="flex min-h-6 cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+						>
+							<input
+								id="bootstrap-confirm-saved"
+								type="checkbox"
+								bind:checked={hasConfirmedBootstrapSave}
+								class="size-4 rounded border-input accent-primary"
+							/>
+							<span>{t['bootstrap.confirmSavedPassword']}</span>
+						</label>
+					{/if}
 				</CardContent>
 				<CardFooter class="flex flex-col gap-2 pt-4">
 					<Button type="submit" class="w-full" disabled={isSubmitting}
@@ -249,7 +306,11 @@
 				{#if canBootstrap}
 					<div class="mt-4 text-center text-sm text-muted-foreground">
 						{t['auth.login.newInstall']}
-						<button onclick={toggleSetup} class="text-primary underline-offset-4 hover:underline">
+						<button
+							type="button"
+							onclick={toggleSetup}
+							class="text-primary underline-offset-4 hover:underline"
+						>
 							{t['auth.login.firstSetup']}
 						</button>
 					</div>

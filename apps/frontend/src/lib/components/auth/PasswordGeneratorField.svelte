@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Check, Copy, Eye, EyeOff, Sparkles } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -15,6 +16,9 @@
 		required?: boolean;
 		disabled?: boolean;
 		mode?: 'self' | 'admin-provision';
+		ongenerate?: (password: string) => void;
+		oncopy?: () => void;
+		onmanualinput?: () => void;
 	}
 
 	let {
@@ -25,7 +29,10 @@
 		minlength = 15,
 		required = false,
 		disabled = false,
-		mode = 'self'
+		mode = 'self',
+		ongenerate,
+		oncopy,
+		onmanualinput
 	}: Properties = $props();
 
 	let isRevealed = $state(false);
@@ -38,14 +45,22 @@
 	const autocompleteAttribute = $derived(isAdminProvision ? 'off' : 'new-password');
 
 	function handleGenerate(): void {
-		value = generateFloraPassword();
+		const next = generateFloraPassword();
+		value = next;
 		isRevealed = true;
 		isCopied = false;
 		statusMessage = t['password.generatedStatus'];
+		ongenerate?.(next);
 	}
 
 	function handleToggleReveal(): void {
 		isRevealed = !isRevealed;
+		statusMessage = isRevealed ? t['password.statusRevealed'] : t['password.statusHidden'];
+	}
+
+	function handleManualInput(): void {
+		isCopied = false;
+		onmanualinput?.();
 	}
 
 	async function handleCopy(): Promise<void> {
@@ -57,12 +72,14 @@
 				await navigator.clipboard.writeText(value);
 				isCopied = true;
 				statusMessage = t['password.copiedStatus'];
+				oncopy?.();
 				return;
 			} catch {
 				// Fallback below selects the visible/revealed input for manual copy.
 			}
 		}
 		isRevealed = true;
+		await tick();
 		if (inputElement) {
 			inputElement.focus();
 			inputElement.select();
@@ -128,14 +145,19 @@
 		bind:ref={inputElement}
 		type={inputType}
 		bind:value
+		oninput={handleManualInput}
 		{minlength}
 		{required}
 		{disabled}
 		{placeholder}
 		autocomplete={autocompleteAttribute}
+		autocapitalize="off"
+		spellcheck={false}
 		data-1p-ignore={isAdminProvision ? 'true' : undefined}
 		data-bwignore={isAdminProvision ? 'true' : undefined}
 		data-lpignore={isAdminProvision ? 'true' : undefined}
+		data-protonpass-ignore={isAdminProvision ? 'true' : undefined}
+		data-form-type={isAdminProvision ? 'other' : undefined}
 		aria-describedby={`${id}-hint`}
 		class="font-mono text-sm"
 	/>
@@ -144,9 +166,11 @@
 		{t['password.hint']}
 	</p>
 
-	{#if statusMessage}
-		<p role="status" aria-live="polite" class="text-xs font-medium text-primary">
-			{statusMessage}
-		</p>
-	{/if}
+	<p
+		role="status"
+		aria-live="polite"
+		class={statusMessage ? 'text-xs font-medium text-primary' : 'sr-only'}
+	>
+		{statusMessage}
+	</p>
 </div>

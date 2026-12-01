@@ -366,3 +366,7 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 ## Estado verificado — 2026-12-01 (ciclo 136; append-only)
 
 - Ciclo 136 (`136-rls-rbac-hitl`, `#467..#469`, `0.21.0 -> 0.22.0`): conclui Fase 0h do RLS em `rbac.rs` (9 handlers) e `hitl.rs` sob `TenantTx`, com `rbac: 6`, `hitl: 3` (`93 total`) e prova PG18 descartável verde. **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 137; append-only)
+
+- Ciclo 137 (`137-password-generator-qualification`, `#471..#472`, `0.22.0 -> 0.23.0`): qualificação SpecKit `assess` completa e hardening anti-lockout/WCAG/i18n no gerador de senhas fortes (`test:e2e` 4/4, 18/18 WCAG PASS). **[NV]** CI remoto, ACR e produção.

@@ -81,3 +81,21 @@ export function generateFloraPassword(
 		}
 	}
 }
+
+export interface BootstrapPasswordGuardInput {
+	isGenerated: boolean;
+	isCopied: boolean;
+	isConfirmedSaved: boolean;
+}
+
+/**
+ * Prevents irreversible one-shot bootstrap lockout when an operator generates a strong
+ * password via the generator button without copying or confirming they saved it.
+ */
+export function canSubmitGeneratedBootstrapPassword({
+	isGenerated,
+	isCopied,
+	isConfirmedSaved
+}: BootstrapPasswordGuardInput): boolean {
+	return !isGenerated || isCopied || isConfirmedSaved;
+}

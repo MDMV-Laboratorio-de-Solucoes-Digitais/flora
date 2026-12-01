@@ -1837,3 +1837,19 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **[EV]** `T-002` (`#468`): todos os 9 handlers de `rbac.rs` e `require_hitl_operator` em `hitl.rs` migrados para `TenantTx` única (`begin_tenant` + `finish_tenant_tx`), mantendo Argon2id (`prepare_member_password`) e `HitlReceiptAdapter::emit` fora da transação e preservando precedência HTTP.
 - **[EV]** `T-003` (`#469`): `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace`, `check_gate_integrity.py` (`PASS`, 11/93), `contract::rbac::db::db_` (`6/6`), `contract::hitl::db::db_` (`3/3`) e prova PG18 descartável (`roles`/`memberships` (i)–(vi), pós-commit `EMPTY`) PASS. Release documental `0.21.0 -> 0.22.0`.
 - **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
+## Escolha 80/20 e DoD — 2026-12-01T10:35Z (Ciclo 137: Qualificação SpecKit Assess & Hardening UX/WCAG do Gerador de Senhas, append-only)
+
+**session_title:** `flora - qualificacao SpecKit assess e hardening UX/WCAG do gerador de senhas fortes` · **session_id:** `orch-20261201-lightsout-137`.
+
+- **[EV]** Gate de abertura: `dev=github/dev=5f781c3228`, `github/main=f06583ce65` (PR #460 promovido em `main`) reconciliado na branch via merge limpo.
+- **[INF]** Bloco 5: qualificação completa do pipeline `/speckit.assess.{intake,research,define,shape,decide}` em `135` e `137` + hardening cirúrgico de anti-lockout no Bootstrap, `PasswordGeneratorField.svelte`, paridade i18n e WCAG 2.2 AA (`#471`, `#472`).
+- **DoD (0.9):** 5 arquivos canônicos `/speckit.assess` em `135` e `137`, dossiê de 13 jurisdições/13 concorrentes + `ADOPT/ADAPT/DEFER/AVOID/REJECT`, `canSubmitGeneratedBootstrapPassword`, hardening Svelte 5/WCAG, `bun run check`/`lint`/`test:unit`/`build`/`test:e2e` verdes e release documental `0.22.0 -> 0.23.0`.
+
+## Execução e fechamento local — 2026-12-01 (Ciclo 137: Qualificação SpecKit Assess & Hardening UX/WCAG, append-only)
+
+**session_title:** `flora - qualificacao SpecKit assess e hardening UX/WCAG do gerador de senhas fortes` · **session_id:** `orch-20261201-lightsout-137`.
+
+- **[EV]** `T-001` (`#471`): dossiê multilíngue (13 jurisdições), 13 benchmarks/concorrentes, `npx skills find`/`use`, matriz `ADOPT/ADAPT/DEFER/AVOID/REJECT` e pipeline canônico `/speckit.assess.{intake,research,define,shape,decide}` completo em `135` e `137` (`Verdict: go`).
+- **[EV]** `T-002` (`#472`): gate anti-lockout no Bootstrap (`canSubmitGeneratedBootstrapPassword`), hardening em `PasswordGeneratorField.svelte` (`await tick()`, live region persistente, reset `isCopied`, `data-protonpass-ignore`/`data-form-type="other"`), separação i18n `memberPasswordValidation` vs `adminPasswordValidation` e `min-h-screen`.
+- **[EV]** `svelte-check` 0/0, `prettier`/`eslint` 0, `vitest --project server` PASS, `bun run build` ok, `bun run test:e2e` **4 passed (50.1s)** + `18/18` WCAG 2.2 AA `sem achados`. Release documental `0.22.0 -> 0.23.0`.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
