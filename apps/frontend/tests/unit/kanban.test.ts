@@ -5,8 +5,11 @@ import {
 	BOARD_STATUSES
 } from '../../src/lib/components/tasks/kanban.svelte';
 import {
+	assigneePatchBody,
+	resolveAssigneeLabel,
 	statusPatchBody,
-	statusPatchEndpoint
+	statusPatchEndpoint,
+	taskDeleteEndpoint
 } from '../../src/lib/components/tasks/status-patch.svelte';
 import type { BoardTask } from '../../src/lib/components/tasks/types';
 
@@ -70,5 +73,47 @@ describe('status PATCH serialization (real changeStatus path)', () => {
 	it('encodes the task id in the endpoint path', () => {
 		expect(statusPatchEndpoint('01a1e75b-1234')).toBe('/api/v1/tasks/01a1e75b-1234');
 		expect(statusPatchEndpoint('a/b')).toBe('/api/v1/tasks/a%2Fb');
+	});
+});
+
+describe('assignee PATCH, DELETE endpoint, and assignee label resolution', () => {
+	it('serializes tri-state assignee_id for unassign and assign', () => {
+		expect(assigneePatchBody(null).body).toBe('{"assignee_id":null}');
+		expect(assigneePatchBody('').body).toBe('{"assignee_id":null}');
+		expect(assigneePatchBody('  ').body).toBe('{"assignee_id":null}');
+		expect(assigneePatchBody('user-123').body).toBe('{"assignee_id":"user-123"}');
+	});
+
+	it('encodes the task id in the DELETE endpoint', () => {
+		expect(taskDeleteEndpoint('01a1e75b-1234')).toBe('/api/v1/tasks/01a1e75b-1234');
+		expect(taskDeleteEndpoint('a/b')).toBe('/api/v1/tasks/a%2Fb');
+	});
+
+	it('resolves assignee label from assignee_name, options, or unassigned fallback', () => {
+		const options = [{ id: 'u1', label: 'Alice Admin' }];
+		expect(
+			resolveAssigneeLabel(
+				{ id: '1', title: 'T', status: 'Todo', assignee_id: 'u2', assignee_name: 'Bob Builder' },
+				options,
+				'Sem responsável',
+				'Responsável indisponível'
+			)
+		).toBe('Bob Builder');
+		expect(
+			resolveAssigneeLabel(
+				{ id: '2', title: 'T', status: 'Todo', assignee_id: 'u1', assignee_name: null },
+				options,
+				'Sem responsável',
+				'Responsável indisponível'
+			)
+		).toBe('Alice Admin');
+		expect(
+			resolveAssigneeLabel(
+				{ id: '3', title: 'T', status: 'Todo', assignee_id: null, assignee_name: null },
+				options,
+				'Sem responsável',
+				'Responsável indisponível'
+			)
+		).toBe('Sem responsável');
 	});
 });

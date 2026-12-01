@@ -50,6 +50,7 @@ export function toMessage(api: ApiMessage): Message {
 		authorAvatarUrl: api.sender_avatar_url ?? null,
 		content: api.content,
 		threadId: api.thread_id ?? null,
+		isEdited: api.is_edited ?? false,
 		fileAttachments: [],
 		createdAt: api.created_at,
 		updatedAt: api.updated_at ?? null

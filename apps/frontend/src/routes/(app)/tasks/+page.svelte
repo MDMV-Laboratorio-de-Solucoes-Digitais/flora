@@ -2,40 +2,75 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { ApiClient } from '$lib/api/client';
+	import { fetchOrganizationMembers } from '$lib/api/roles';
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import KanbanBoard from '$lib/components/tasks/KanbanBoard.svelte';
-	import { statusPatchBody, statusPatchEndpoint } from '$lib/components/tasks/status-patch.svelte';
+	import {
+		assigneePatchBody,
+		statusPatchBody,
+		statusPatchEndpoint,
+		taskDeleteEndpoint
+	} from '$lib/components/tasks/status-patch.svelte';
 	import { tasksEndpoint } from '$lib/components/tasks/tasks-query';
+	import type { BoardAssigneeOption, BoardTask } from '$lib/components/tasks/types';
 	import { apiErrorMessage, format, t } from '$lib/i18n';
 
 	type Workspace = { id: string; name: string };
-	type ApiTask = {
-		id: string;
+	type ApiTask = BoardTask & {
 		workspace_id: string;
-		title: string;
-		description?: string | null;
-		status: string;
-		assignee_id?: string | null;
 		created_at: string;
 	};
 
 	let workspaces = $state<Workspace[]>([]);
 	let tasks = $state<ApiTask[]>([]);
+	let assigneeOptions = $state<BoardAssigneeOption[]>([]);
 	let selectedWorkspaceId = $state<string>('');
+	let selectedAssigneeFilter = $state<string>('');
 	let title = $state('');
 	let description = $state('');
 	let shouldAssignToMe = $state(true);
 	let isLoading = $state(true);
 	let isSubmitting = $state(false);
+	let isMutating = $state(false);
 	let errorMessage = $state('');
 	let successMessage = $state('');
 
 	function currentUserId(): string | null {
 		const id = authState.user?.id;
 		return typeof id === 'string' ? id : null;
+	}
+
+	async function loadMembersBestEffort() {
+		let members: Awaited<ReturnType<typeof fetchOrganizationMembers>>;
+		try {
+			members = await fetchOrganizationMembers();
+		} catch {
+			members = [];
+		}
+		if (members.length > 0) {
+			assigneeOptions = members.map((member) => ({
+				id: member.userId,
+				label: member.displayName || member.email
+			}));
+			return;
+		}
+		const uid = currentUserId();
+		if (uid) {
+			const rawName = authState.user?.name;
+			const rawEmail = authState.user?.email;
+			let fallbackLabel: string = t['tasks.you'];
+			if (typeof rawName === 'string' && rawName.trim().length > 0) {
+				fallbackLabel = rawName.trim();
+			} else if (typeof rawEmail === 'string' && rawEmail.trim().length > 0) {
+				fallbackLabel = rawEmail.trim();
+			}
+			assigneeOptions = [{ id: uid, label: fallbackLabel }];
+		} else {
+			assigneeOptions = [];
+		}
 	}
 
 	async function loadWorkspaces() {
@@ -51,14 +86,16 @@
 	}
 
 	async function loadTasks() {
-		tasks = await ApiClient.request<ApiTask[]>(tasksEndpoint(selectedWorkspaceId));
+		tasks = await ApiClient.request<ApiTask[]>(
+			tasksEndpoint(selectedWorkspaceId, selectedAssigneeFilter || null)
+		);
 	}
 
 	async function refresh() {
 		isLoading = true;
 		errorMessage = '';
 		try {
-			await loadWorkspaces();
+			await Promise.all([loadWorkspaces(), loadMembersBestEffort()]);
 			await loadTasks();
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
@@ -95,21 +132,72 @@
 		}
 	}
 
-	async function changeStatus(id: string, status: string) {
+	async function changeStatus(id: string, status: string): Promise<void> {
 		const patch = statusPatchBody(status);
 		if (!patch) {
 			errorMessage = format('tasks.unsupportedStatus', { status });
 			return;
 		}
 		errorMessage = '';
+		isMutating = true;
 		try {
 			await ApiClient.request<ApiTask>(statusPatchEndpoint(id), {
 				method: 'PATCH',
 				body: patch.body
 			});
-			await loadTasks();
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.changeTaskStatus');
+			throw error_;
+		} finally {
+			isMutating = false;
+		}
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
+		}
+	}
+
+	async function changeAssignee(id: string, assigneeId: string | null): Promise<void> {
+		errorMessage = '';
+		isMutating = true;
+		try {
+			await ApiClient.request<ApiTask>(statusPatchEndpoint(id), {
+				method: 'PATCH',
+				body: assigneePatchBody(assigneeId).body
+			});
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.assignTask');
+			throw error_;
+		} finally {
+			isMutating = false;
+		}
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
+		}
+	}
+
+	async function deleteTask(task: BoardTask): Promise<void> {
+		errorMessage = '';
+		successMessage = '';
+		isMutating = true;
+		try {
+			await ApiClient.request<void>(taskDeleteEndpoint(task.id), {
+				method: 'DELETE'
+			});
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.deleteTask');
+			throw error_;
+		} finally {
+			isMutating = false;
+		}
+		successMessage = format('tasks.deleted', { title: task.title });
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
 		}
 	}
 
@@ -117,6 +205,19 @@
 		const value = (event.currentTarget as HTMLSelectElement).value;
 		selectedWorkspaceId = value;
 		authState.setWorkspace(value || null);
+		errorMessage = '';
+		isLoading = true;
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
+		} finally {
+			isLoading = false;
+		}
+	}
+
+	async function onAssigneeFilterChange(event: Event) {
+		selectedAssigneeFilter = (event.currentTarget as HTMLSelectElement).value;
 		errorMessage = '';
 		isLoading = true;
 		try {
@@ -154,6 +255,7 @@
 
 	{#if errorMessage}
 		<div
+			role="alert"
 			class="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
 		>
 			{errorMessage}
@@ -161,6 +263,7 @@
 	{/if}
 	{#if successMessage}
 		<div
+			role="status"
 			class="rounded-md border border-green-500/30 bg-green-500/5 p-3 text-sm text-green-700 dark:text-green-400"
 		>
 			{successMessage}
@@ -174,7 +277,7 @@
 				<Label for="workspace">{t['tasks.workspace']}</Label>
 				<select
 					id="workspace"
-					class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+					class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm"
 					value={selectedWorkspaceId}
 					onchange={onWorkspaceChange}
 					disabled={isLoading || workspaces.length === 0}
@@ -206,13 +309,37 @@
 		</div>
 
 		<div class="space-y-3 rounded-lg border p-4">
-			<h2 class="font-semibold">{t['tasks.listTitle']}</h2>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h2 id="task-list-title" tabindex="-1" class="font-semibold">{t['tasks.listTitle']}</h2>
+				<div class="flex items-center gap-2">
+					<Label for="task-assignee-filter" class="text-xs">{t['tasks.filterAssignee']}</Label>
+					<select
+						id="task-assignee-filter"
+						class="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+						value={selectedAssigneeFilter}
+						onchange={onAssigneeFilterChange}
+						disabled={isLoading}
+					>
+						<option value="">{t['tasks.filterAll']}</option>
+						{#each assigneeOptions as option (option.id)}
+							<option value={option.id}>{option.label}</option>
+						{/each}
+					</select>
+				</div>
+			</div>
 			{#if isLoading}
 				<p class="text-sm text-muted-foreground">{t['tasks.loading']}</p>
 			{:else if tasks.length === 0}
 				<p class="text-sm text-muted-foreground">{t['tasks.empty']}</p>
 			{:else}
-				<KanbanBoard {tasks} onStatusChange={changeStatus} />
+				<KanbanBoard
+					{tasks}
+					{assigneeOptions}
+					busy={isMutating}
+					onStatusChange={changeStatus}
+					onAssigneeChange={changeAssignee}
+					onDeleteTask={deleteTask}
+				/>
 			{/if}
 		</div>
 	</div>

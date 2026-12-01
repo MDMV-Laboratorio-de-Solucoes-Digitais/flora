@@ -63,7 +63,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	test.setTimeout(180_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
-		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test';`
+		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test';`
 	);
 
 	// 1. select-org proves the auth state was read on the frontend origin with a
@@ -108,9 +108,35 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(page.getByText('Usuário 22222222')).toHaveCount(0);
 	await capture(page, '03-channels-chat.png');
 
-	// 4. task — "Assign to me" stays checked so the created task is the only one
-	//    in Alice's assignee-scoped list. This is the single select-org consumer.
+	// 3b. own-message actions — inline edit and delete go through the real endpoints.
+	const messageRow = page.locator('[data-message-id]', { hasText: message });
+	await messageRow.getByRole('button', { name: t['chat.edit'] }).click();
+	await messageRow.locator('textarea').fill(`${message} editada`);
+	await messageRow.getByRole('button', { name: t['chat.save'] }).click();
+	await expect(page.getByText(`${message} editada`)).toBeVisible();
+	await expect(messageRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: t['chat.savedMessage'] })).toBeVisible();
+
+	const bobMessageRow = page.locator('[data-message-id]', { hasText: 'Bob Builder' }).first();
+	await expect(bobMessageRow).toBeVisible();
+	await expect(bobMessageRow.getByRole('button', { name: t['chat.edit'] })).toHaveCount(0);
+	await messageRow.getByRole('button', { name: t['chat.delete'] }).click();
+	await messageRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
+	await expect(page.getByText(`${message} editada`)).toHaveCount(0);
+	await expect(
+		page.getByRole('status').filter({ hasText: t['chat.deletedMessage'] })
+	).toBeVisible();
+
+	// 4. task — collaborative workspace board: teammate tasks visible, unassigned persistence,
+	//    accessible non-drag status transition (WCAG 2.2 SC 2.5.7), reassignment, filter & delete.
 	await page.goto('/tasks');
+	const todo = page.getByRole('region', { name: `${t['kanban.column']} ${t['kanban.todo']}` });
+	const inProgress = page.getByRole('region', {
+		name: `${t['kanban.column']} ${t['kanban.inProgress']}`
+	});
+	await expect(inProgress.getByText('Set up CI/CD pipeline', { exact: true })).toBeVisible();
+	await expect(todo.getByText('Design new dashboard UI', { exact: true })).toBeVisible();
+
 	const create = page.getByRole('button', { name: t['tasks.create'] });
 	await expect(create).toBeDisabled();
 	const title = `e2e task ${suffix}`;
@@ -120,10 +146,71 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await page.getByLabel(t['tasks.descriptionLabel']).fill(description);
 	await create.click();
 	await expect(page.getByText(format('tasks.created', { title }))).toBeVisible();
-	const todo = page.getByRole('region', { name: `${t['kanban.column']} ${t['kanban.todo']}` });
 	await expect(todo.getByText(title, { exact: true })).toBeVisible();
 	await expect(todo.getByText(description, { exact: true })).toBeVisible();
 	await capture(page, '02-tasks-board.png');
+
+	// 4b. Unassigned task persists across reload, then reassign, non-drag status move, filter & delete.
+	const collabTitle = `e2e collab ${suffix}`;
+	await page.getByLabel(t['tasks.assignToMe']).uncheck();
+	await page.getByLabel(t['tasks.titleLabel']).fill(collabTitle);
+	await create.click();
+	await expect(todo.getByText(collabTitle, { exact: true })).toBeVisible();
+	await page.reload();
+	await expect(todo.getByText(collabTitle, { exact: true })).toBeVisible();
+	await expect(page.getByLabel(format('tasks.assigneeFor', { title: collabTitle }))).toHaveValue(
+		''
+	);
+
+	const bobId = '33333333-3333-3333-3333-333333333333';
+	const reassignPromise = page.waitForResponse(
+		(response) =>
+			response.url().includes('/api/v1/tasks/') && response.request().method() === 'PATCH'
+	);
+	await page.getByLabel(format('tasks.assigneeFor', { title: collabTitle })).selectOption(bobId);
+	const reassignResponse = await reassignPromise;
+	expect(reassignResponse.status()).toBe(200);
+
+	const statusPromise = page.waitForResponse(
+		(response) =>
+			response.url().includes('/api/v1/tasks/') && response.request().method() === 'PATCH'
+	);
+	await page
+		.getByLabel(format('tasks.statusFor', { title: collabTitle }))
+		.selectOption('InProgress');
+	const statusResponse = await statusPromise;
+	expect(statusResponse.status()).toBe(200);
+	await expect(inProgress.getByText(collabTitle, { exact: true })).toBeVisible();
+
+	const filterPromise = page.waitForResponse(
+		(response) =>
+			response.url().includes('/api/v1/tasks?') &&
+			response.url().includes(`assignee_id=${bobId}`) &&
+			response.request().method() === 'GET'
+	);
+	await page.getByLabel(t['tasks.filterAssignee']).selectOption(bobId);
+	const filterResponse = await filterPromise;
+	expect(filterResponse.status()).toBe(200);
+	await expect(inProgress.getByText(collabTitle, { exact: true })).toBeVisible();
+	await expect(inProgress.getByText('Set up CI/CD pipeline', { exact: true })).toBeVisible();
+	await expect(todo.getByText(title, { exact: true })).toHaveCount(0);
+
+	await page.getByLabel(t['tasks.filterAssignee']).selectOption('');
+	await expect(todo.getByText(title, { exact: true })).toBeVisible();
+	await auditAccessibility(page, '/tasks (collaborative board)');
+	await capture(page, '02b-tasks-collaborative-light.png');
+
+	const taskDeletePromise = page.waitForResponse(
+		(response) =>
+			response.url().includes('/api/v1/tasks/') && response.request().method() === 'DELETE'
+	);
+	await page
+		.getByRole('button', { name: format('tasks.deleteFor', { title: collabTitle }) })
+		.click();
+	await page.getByRole('button', { name: t['tasks.deleteConfirm'], exact: true }).click();
+	const taskDeleteResponse = await taskDeletePromise;
+	expect(taskDeleteResponse.status()).toBe(204);
+	await expect(page.getByText(collabTitle, { exact: true })).toHaveCount(0);
 
 	// 5. files — verify initial GET empty state, real multipart upload, and persistence across page.reload().
 	const filesListResponsePromise = page.waitForResponse(
@@ -402,6 +489,11 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(rolesSection.getByText(t['roles.builtin'], { exact: true }).first()).toBeVisible();
 	await auditAccessibility(page, '/settings (roles dark mode)');
 	await capture(page, '18-settings-roles-dark.png');
+
+	// The API's in-memory general rate limiter allows 100 requests/minute per IP and this smoke
+	// drives the whole app from one IP. Let the sliding window drain once here so the settings and
+	// members steps below cannot hit a 429 (single deterministic wait; limiter itself is unchanged).
+	await page.waitForTimeout(61_000);
 
 	const roleName = `Auditor E2E ${suffix}`;
 	const updatedRoleName = `Auditor E2E ${suffix} Editado`;

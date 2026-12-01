@@ -14,10 +14,10 @@ mod db {
     use flora_core::config::Config;
     use flora_core::error::Error;
     use flora_core::migrations::run_migrations;
-    use flora_core::models::{Membership, Organization, Role, Session, User, Workspace};
+    use flora_core::models::{Membership, Organization, Role, Session, Task, User, Workspace};
     use flora_core::repositories::{
         PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
-        PgUserRepository, PgWorkspaceRepository,
+        PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
     };
     use flora_core::rls::begin_tenant;
     use flora_core::traits::{
@@ -584,6 +584,208 @@ mod db {
         tx.rollback().await.map_err(Error::from_sqlx)?;
 
         delete_tasks_in_workspaces(pool, &[ws]).await?;
+        Ok(())
+    }
+
+    async fn seed_teammate(
+        state: &AppState,
+        org_id: Uuid,
+        display_name: &str,
+    ) -> anyhow::Result<Uuid> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(User::new(
+                &format!("teammate-{uniq}@example.test"),
+                display_name,
+            ))
+            .await?;
+        let role = PgRoleRepository::new((*state.db_pool).clone())
+            .create(Role::new(org_id, &format!("Member-{uniq}")))
+            .await?;
+        let _m = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org_id, role.id))
+            .await?;
+        Ok(user.id)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 139)"]
+    async fn db_task_workspace_list_includes_unassigned_and_teammate_tasks() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let bob_id = seed_teammate(&state, seed_a.org_id, "Bob Teammate").await?;
+
+        let (st_unassigned, _) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &seed_a.token,
+            Some(json!({
+                "title": "Unassigned task", "workspace_id": seed_a.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(st_unassigned == StatusCode::CREATED);
+        let (st_own, _) = call(state.clone(), "POST", "/", &seed_a.token, Some(json!({
+            "title": "Own task", "workspace_id": seed_a.workspace_id, "assignee_id": seed_a.user_id
+        }))).await?;
+        anyhow::ensure!(st_own == StatusCode::CREATED);
+        let (st_bob, _) = call(state.clone(), "POST", "/", &seed_a.token, Some(json!({
+            "title": "Bob task", "workspace_id": seed_a.workspace_id, "assignee_id": bob_id.to_string()
+        }))).await?;
+        anyhow::ensure!(st_bob == StatusCode::CREATED);
+        let _ = create_task(&state, &seed_b, "Org B task").await?;
+
+        let (status, list) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", seed_a.workspace_id),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list {status}: {list}");
+        let items = list
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array: {list}"))?;
+        anyhow::ensure!(
+            items.len() == 3,
+            "expected 3 workspace tasks, got {}: {list}",
+            items.len()
+        );
+        let unassigned = items
+            .iter()
+            .find(|t| t["title"] == "Unassigned task")
+            .ok_or_else(|| anyhow::anyhow!("missing unassigned"))?;
+        anyhow::ensure!(
+            unassigned["assignee_name"].is_null(),
+            "expected null assignee_name: {unassigned}"
+        );
+        let bob_item = items
+            .iter()
+            .find(|t| t["title"] == "Bob task")
+            .ok_or_else(|| anyhow::anyhow!("missing bob task"))?;
+        anyhow::ensure!(
+            bob_item["assignee_name"] == "Bob Teammate",
+            "expected Bob Teammate: {bob_item}"
+        );
+
+        let (f_status, f_list) = call(
+            state.clone(),
+            "GET",
+            &format!(
+                "/?workspace_id={}&assignee_id={bob_id}",
+                seed_a.workspace_id
+            ),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(f_status == StatusCode::OK, "filtered {f_status}: {f_list}");
+        let f_items = f_list
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array: {f_list}"))?;
+        anyhow::ensure!(
+            f_items.len() == 1 && f_items[0]["title"] == "Bob task",
+            "filter mismatch: {f_list}"
+        );
+
+        let (x_status, x_body) = call(
+            state,
+            "GET",
+            &format!(
+                "/?workspace_id={}&assignee_id={}",
+                seed_a.workspace_id, seed_b.user_id
+            ),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            x_status == StatusCode::UNPROCESSABLE_ENTITY && x_body["field"] == "assignee_id",
+            "cross-org assignee filter must fail 422: {x_status} {x_body}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 140)"]
+    async fn db_task_list_hides_cross_org_assignee_name() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let teammate_id = seed_teammate(&state, seed_a.org_id, "Bob Teammate").await?;
+
+        let (st_teammate, teammate_body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &seed_a.token,
+            Some(json!({
+                "title": "Teammate task",
+                "workspace_id": seed_a.workspace_id,
+                "assignee_id": teammate_id.to_string()
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            st_teammate == StatusCode::CREATED,
+            "create teammate task: {st_teammate} {teammate_body}"
+        );
+
+        // Legacy cross-org assignment written below the API, bypassing the guard.
+        let ws_a = Uuid::parse_str(&seed_a.workspace_id)?;
+        let creator_a = Uuid::parse_str(&seed_a.user_id)?;
+        let assignee_b = Uuid::parse_str(&seed_b.user_id)?;
+        let mut legacy = Task::new(ws_a, seed_a.org_id, creator_a, "Legacy cross-org task");
+        legacy.assignee_id = Some(assignee_b);
+
+        let pool: &PgPool = &state.db_pool;
+        let mut tx = pool.begin().await.map_err(Error::from_sqlx)?;
+        let _created = PgTaskRepository::create_in_tx(&mut tx, &legacy).await?;
+        tx.commit().await.map_err(Error::from_sqlx)?;
+
+        let (status, list) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", seed_a.workspace_id),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list {status}: {list}");
+        let items = list
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array: {list}"))?;
+
+        let legacy_item = items
+            .iter()
+            .find(|t| t["title"] == "Legacy cross-org task")
+            .ok_or_else(|| anyhow::anyhow!("missing legacy task: {list}"))?;
+        anyhow::ensure!(
+            legacy_item["assignee_id"] == seed_b.user_id,
+            "legacy assignee_id must stay stored: {legacy_item}"
+        );
+        anyhow::ensure!(
+            legacy_item["assignee_name"].is_null(),
+            "cross-org assignee name leaked: {legacy_item}"
+        );
+
+        let teammate_item = items
+            .iter()
+            .find(|t| t["title"] == "Teammate task")
+            .ok_or_else(|| anyhow::anyhow!("missing teammate task: {list}"))?;
+        anyhow::ensure!(
+            teammate_item["assignee_name"] == "Bob Teammate",
+            "in-org assignee name must resolve: {teammate_item}"
+        );
+
+        delete_tasks_in_workspaces(pool, &[ws_a]).await?;
         Ok(())
     }
 }

@@ -734,3 +734,34 @@ permanecem intactas; apenas acréscimos.
 
 - Ciclo 138 (`138-rls-ws-org`, `#474..#475`, SemVer documental `0.23.0 -> 0.24.0`): migra `org.rs`, `websocket.rs` e `auth.rs::select_organization` para `TenantTx`, encerrando 100% da Fase 0 do `RLS-01`.
 - **[EV]** `contract::websocket::db_` `9/9`, `contract::auth::db_` `25/25`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, `check_deploy_workflows.py --self-test` `PASS`, `cargo fmt`/`clippy`/`deny`/`test --workspace` RC 0 e prova PG18 nas 9 tabelas tenant diretas + `organizations` PASS. **[NV]** CI remoto, ACR, merge e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 139; append-only)
+
+- `[EV]` Ciclo 139 (`139-collaborative-workspace-tasks`) fecha `BF-TASK-01`: `GET /api/v1/tasks?workspace_id=` lista todas as tarefas ativas do workspace (com `assignee_name`, filtro `assignee_id` opcional); `/tasks` ganha seletor de status sem arraste (WCAG 2.2 SC 2.5.7), responsável, filtro e exclusão confirmada.
+- `[EV]` Local: contratos `tasks 8/8`, `notifications 6/6`, `check_gate_integrity.py` 11 legs / 94 total, Vitest server 100 testes, Playwright Chromium 4 passed com 0 achados WCAG 2.2 AA. Evidência: `.specify/validations/139-collaborative-workspace-tasks/evidence.md`.
+- `[EV]` Contagens por `find`: assessments=117, specs=124, validations=134, releases=120.
+- `[NV]` CI remoto no head do PR, ACR independente e promoção `dev -> main`.
+- Release proposta `0.24.0 -> 0.25.0` (documental; bump/tag ficam com o SWE).
+
+## Fechamento do ciclo 140 — 2026-12-01T16:30Z (append-only)
+
+**session_title:** `flora - endurecimento do quadro de tarefas (140)` · **session_id:** `orch-20261201T1448Z-140-task-board-hardening`.
+
+- **[EV]** PR [#488](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/488) (`feature/140-task-board-hardening`, head `fdb94de913`) MERGED em `dev` em `13af3f8495` (2026-12-01T16:02:32Z) com os quatro required contexts SUCCESS no head exato (`frontend-build` 46684610774, `rust-build`/`db-tests` 46684611528, `dependency-review` 46684690716) e advisories `e2e-browser`/`supply-chain-vet` verdes; issues #485–#487 fechadas.
+- **[EV]** Gates locais no branch final: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 95 ignored; contrato `contract::tasks::db::db_` 9 passed; `check_gate_integrity.py` PASS (11 legs / 95); `check_deploy_workflows.py` + `--self-test` PASS; frontend `check` 0/0, `lint` limpo, Vitest server 24 arquivos / 106 testes, `build` ok; E2E 4 passed (2.9m) com 20 pontos WCAG 2.2 AA sem achados.
+- **[EV]** ACR independente em duas rodadas (`ACR140TaskBoard`, `ACR140Round2`): `Verdict: correct` sem blockers; três achados da rodada 1 corrigidos e confirmados na rodada 2.
+- **[EV]** Reconciliação de topologia PR [#489](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/489) (merge-only, árvore idêntica a `dev`) MERGED em `e9d0e6c67b`; `main` (`176cf4a313`) passou a ser ancestral de `dev`.
+- **[EV]** Promoção PR [#490](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/490) (`dev -> main`) aberta e escalada ao SWE com pacote completo; nenhum agente mesclou `main`, deployou, force-pushou ou alterou proteções.
+- **[NV]** Merge de #490 em `main`, deploy automático de produção, efeitos pós-deploy e tag `0.25.1`.
+- Release documental `0.25.0 -> 0.25.1`; itens fechados: `BF-TASK-02` (achados ACR 139). Backlog remanescente: 403-vs-404 cross-org (produto), rate limiting por IP/proxy (topologia), advisories do ACR 140.
+
+## Fechamento do ciclo 141 — 2026-12-01T23:26Z (append-only)
+
+**session_title:** `flora - gestão de mensagens do próprio autor e autoria escopada à organização (141)` · **session_id:** `orch-20261201T1725Z-141-chat-ownership`.
+
+- **[EV]** PR [#495](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/495) (`feature/141-chat-ownership`, head `25f70c22`) MERGED em `dev` em `fb1e7e469f` com os quatro required contexts SUCCESS no head exato (`frontend-build` 46768526921, `rust-build`/`db-tests` 46768526656, `dependency-review` 46768526656) e advisories `e2e-browser`/`supply-chain-vet` verdes; issues #492–#494 fechadas.
+- **[EV]** Gates locais no branch final: `fmt`/`clippy -D warnings`/`deny` RC 0; `cargo test -p flora-core -p flora-api -p flora-tests` 93 passed / 96 ignored; contrato `contract::messaging::db_` 6 passed; `check_gate_integrity.py` PASS (11 legs / 96); `check_deploy_workflows.py` + `--self-test` PASS; frontend `check` 0/0, `lint` limpo, Vitest server 25 arquivos / 111 testes, `build` ok; sonda focada em navegador real 8/8 com capturas (`03b-chat-edited.png`, `03c-chat-deleted.png`) e `WCAG 2.2 AA em /channels: sem achados`.
+- **[EV]** ACR independente em duas rodadas (`ACR141ChatOwnership`, `ACR141Round2`): `Verdict: correct` sem blockers; as duas lacunas de requisito (região viva de sucesso, selo em respostas de thread) e cinco advisories foram corrigidos e reconfirmados.
+- **[EV]** PR [#490](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/490) (`dev -> main`, ciclo 140) foi mesclado pelo SWE em `d104310b44` durante este ciclo; a reconciliação de topologia foi aberta como PR [#496](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/496) (dev era ancestral de main; o merge devolve `main` como ancestral de `dev` e leva esta nota).
+- **[NV]** Promoção `dev -> main` do ciclo 141, deploy automático de produção, efeitos pós-deploy e tag `0.25.2`.
+- Release documental `0.25.1 -> 0.25.2`; itens fechados: `BF-CHAT-01` (paridade de edição/exclusão no chat) e `BF-CHAT-02` (autoria escopada à organização). Backlog remanescente: rate limiting por IP/proxy (topologia), 403-vs-404 cross-org (produto), advisories do ACR 141.

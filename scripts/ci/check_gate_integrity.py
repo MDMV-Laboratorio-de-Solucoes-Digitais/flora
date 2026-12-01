@@ -41,12 +41,12 @@ ALLOWED_JOB_IF = {
 
 FLOORS = {
     "auth": 25,
-    "messaging": 5,
+    "messaging": 6,
     "websocket": 9,
     "search": 8,
     "notifications": 6,
     "files": 8,
-    "tasks": 7,
+    "tasks": 9,
     "workspace": 3,
     "rbac": 6,
     "bootstrap": 13,
