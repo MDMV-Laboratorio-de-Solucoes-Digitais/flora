@@ -4,7 +4,7 @@
 
 ## SemVer
 
-`0.19.0 → 0.20.0` — MINOR. Adiciona gerador CSPRNG client-side (`passwordGenerator.ts` + `PasswordGeneratorField.svelte`), integração no First Seed Bootstrap e em Configurações/Membros (`MemberManager.svelte`), e provisionamento local atômico opcional (`display_name` + `password`) em `POST /api/v1/roles/members` com bloqueio anti-takeover `409 Conflict`. Sem migrations; manifests permanecem em `0.1.0`.
+`0.20.0 → 0.21.0` — MINOR. Adiciona gerador CSPRNG client-side (`passwordGenerator.ts` + `PasswordGeneratorField.svelte`), integração no First Seed Bootstrap e em Configurações/Membros (`MemberManager.svelte`), e provisionamento local atômico opcional (`display_name` + `password`) em `POST /api/v1/roles/members` com bloqueio anti-takeover `409 Conflict`. Sem migrations; manifests permanecem em `0.1.0`.
 
 ## Changelog
 
