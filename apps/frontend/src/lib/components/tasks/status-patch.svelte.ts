@@ -28,14 +28,31 @@ export function taskDeleteEndpoint(id: string): string {
 	return `/api/v1/tasks/${encodeURIComponent(id)}`;
 }
 
-/** Resolves a human-readable assignee label from backend enrichment or local member options. */
+/**
+ * Resolves a human-readable assignee label from backend enrichment or local member options.
+ * When the backend provides an assignee id that neither enrichment nor a matching option can
+ * name, returns `unknownLabel` — never the raw UUID — so the UI cannot leak an opaque identifier.
+ */
 export function resolveAssigneeLabel(
 	task: Pick<BoardTask, 'assignee_id' | 'assignee_name'>,
 	options: readonly BoardAssigneeOption[],
-	unassignedLabel: string
+	unassignedLabel: string,
+	unknownLabel: string
 ): string {
 	const enriched = task.assignee_name?.trim();
 	if (enriched) return enriched;
 	if (!task.assignee_id) return unassignedLabel;
-	return options.find((opt) => opt.id === task.assignee_id)?.label ?? task.assignee_id;
+	return options.find((opt) => opt.id === task.assignee_id)?.label ?? unknownLabel;
+}
+
+/**
+ * Pure helper for the value a `<select>` must show after a PATCH attempt: the attempted
+ * value when the request succeeded, the last persisted value when it failed.
+ */
+export function resolveSelectOutcome(
+	isApplied: boolean,
+	persisted: string,
+	attempted: string
+): string {
+	return isApplied ? attempted : persisted;
 }

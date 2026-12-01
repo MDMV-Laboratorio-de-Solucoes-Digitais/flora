@@ -742,3 +742,15 @@ permanecem intactas; apenas acréscimos.
 - `[EV]` Contagens por `find`: assessments=117, specs=124, validations=134, releases=120.
 - `[NV]` CI remoto no head do PR, ACR independente e promoção `dev -> main`.
 - Release proposta `0.24.0 -> 0.25.0` (documental; bump/tag ficam com o SWE).
+
+## Fechamento do ciclo 140 — 2026-12-01T16:30Z (append-only)
+
+**session_title:** `flora - endurecimento do quadro de tarefas (140)` · **session_id:** `orch-20261201T1448Z-140-task-board-hardening`.
+
+- **[EV]** PR [#488](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/488) (`feature/140-task-board-hardening`, head `fdb94de913`) MERGED em `dev` em `13af3f8495` (2026-12-01T16:02:32Z) com os quatro required contexts SUCCESS no head exato (`frontend-build` 46684610774, `rust-build`/`db-tests` 46684611528, `dependency-review` 46684690716) e advisories `e2e-browser`/`supply-chain-vet` verdes; issues #485–#487 fechadas.
+- **[EV]** Gates locais no branch final: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 95 ignored; contrato `contract::tasks::db::db_` 9 passed; `check_gate_integrity.py` PASS (11 legs / 95); `check_deploy_workflows.py` + `--self-test` PASS; frontend `check` 0/0, `lint` limpo, Vitest server 24 arquivos / 106 testes, `build` ok; E2E 4 passed (2.9m) com 20 pontos WCAG 2.2 AA sem achados.
+- **[EV]** ACR independente em duas rodadas (`ACR140TaskBoard`, `ACR140Round2`): `Verdict: correct` sem blockers; três achados da rodada 1 corrigidos e confirmados na rodada 2.
+- **[EV]** Reconciliação de topologia PR [#489](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/489) (merge-only, árvore idêntica a `dev`) MERGED em `e9d0e6c67b`; `main` (`176cf4a313`) passou a ser ancestral de `dev`.
+- **[EV]** Promoção PR [#490](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/490) (`dev -> main`) aberta e escalada ao SWE com pacote completo; nenhum agente mesclou `main`, deployou, force-pushou ou alterou proteções.
+- **[NV]** Merge de #490 em `main`, deploy automático de produção, efeitos pós-deploy e tag `0.25.1`.
+- Release documental `0.25.0 -> 0.25.1`; itens fechados: `BF-TASK-02` (achados ACR 139). Backlog remanescente: 403-vs-404 cross-org (produto), rate limiting por IP/proxy (topologia), advisories do ACR 140.

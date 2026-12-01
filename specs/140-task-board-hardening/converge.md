@@ -1,0 +1,9 @@
+# Converge — 140: Endurecimento do quadro de tarefas (append-only)
+
+## 2026-12-01 — convergência inicial
+
+- `T001` (`#485`): `PgUserRepository::find_member_names_in_tx(conn, organization_id, ids)` resolve nomes apenas para usuários com membership na organização; `enrich_tasks_in_tx`/`enrich_task_in_tx` recebem `org_id` e usam o novo método. Contrato `db_task_list_hides_cross_org_assignee_name` (linha legada criada via `PgTaskRepository::create_in_tx` fora da API) prova `assignee_name: null` com `assignee_id` preservado e nome de membro da org resolvido. Piso `tasks 8 -> 9` (`95` total) em `rust.yml`, `check_gate_integrity.py` e `AGENTS.md`.
+- `T002` (`#486`): `resolveAssigneeLabel` exige `unknownLabel` e nunca devolve UUID; `resolveSelectOutcome(isApplied, persisted, attempted)`; `KanbanBoard.svelte` restaura status/responsável quando a mutação lança, devolve foco ao botão "Excluir" no cancelamento e para `#task-board`/`#task-list-title` na confirmação, expõe `aria-busy={busy}`; `/tasks` usa `Promise<void>` com `catch` estreitado, flag `isMutating`, banners `role="alert"`/`role="status"` e fallback de usuário atual sem UUID. Chaves `tasks.unknownAssignee`/`tasks.you`.
+- `T003` (`#487`): Vitest `server` `24 arquivos / 106 testes`; E2E `4 passed` com 20 pontos WCAG 2.2 AA sem achados; capturas versionadas em `.specify/validations/140-task-board-hardening/captures/`; artefatos R4/R7.
+- Divergências de escopo: nenhuma. O contrato técnico de `FR-005` foi ajustado de `Promise<boolean>` para `Promise<void>` + exceção capturada (ver `spec.md`/`plan.md`), preservando o comportamento de reversão.
+- Correções de ACR (rodada 1): `aria-busy` deixou de ser inerte (`isMutating`), foco pós-exclusão ganhou fallback estável e o `catch` não reverte mais uma mutação que o servidor aceitou por falha de recarga.
