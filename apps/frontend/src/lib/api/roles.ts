@@ -12,6 +12,8 @@ export interface RoleInput {
 export interface AddOrganizationMemberInput {
 	email: string;
 	roleId: string;
+	displayName?: string;
+	password?: string;
 }
 
 export async function fetchRoles(): Promise<RoleItem[]> {
@@ -55,12 +57,24 @@ export async function fetchOrganizationMembers(): Promise<OrganizationMemberItem
 export async function addOrganizationMember(
 	input: AddOrganizationMemberInput
 ): Promise<OrganizationMemberItem> {
+	const payload: {
+		email: string;
+		role_id: string;
+		display_name?: string;
+		password?: string;
+	} = {
+		email: input.email.trim().toLowerCase(),
+		role_id: input.roleId
+	};
+	if (input.displayName !== undefined && input.displayName.trim().length > 0) {
+		payload.display_name = input.displayName.trim();
+	}
+	if (input.password !== undefined && input.password.length > 0) {
+		payload.password = input.password;
+	}
 	const response = await ApiClient.request<ApiOrganizationMember>('/api/v1/roles/members', {
 		method: 'POST',
-		body: JSON.stringify({
-			email: input.email.trim().toLowerCase(),
-			role_id: input.roleId
-		})
+		body: JSON.stringify(payload)
 	});
 	return toOrganizationMemberItem(response);
 }
