@@ -415,6 +415,10 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 - Gate local (`[EV]`): `fmt`/`clippy`/`deny`/`test --workspace` (`flora-api 55`, `flora-core 36+21`), `contract::rbac::db::db_` **`5/5`**, `check_gate_integrity.py` (`PASS`, `87` pisos), `check_deploy_workflows.py` (`PASS`), `bun run check`/`lint`/`test:unit` (`21/21` / `89/89`)/`build`/`test:e2e`.
 - **[NV]** CI remoto do PR 122 em `dev`, ACR independente, promoção `dev -> main` e deploy/produção no Coolify; histórico preservado.
 
+## Estado verificado — 2026-12-01 (ciclo 134; append-only)
+
+- **`[EV]`** Fase 0g do RLS concluída no código: seis handlers de arquivos na `TenantTx`, upload com staging fora da transação, métodos `*_in_tx` no repositório/serviço e contrato `files` 8/8; gate PASS 11/92.
+- **`[NV]`** CI remoto, ACR, merge em `dev`, promoção `dev→main` e deploy.
 
 ## Estado verificado — 2026-12-01 (ciclo 135; append-only)
 

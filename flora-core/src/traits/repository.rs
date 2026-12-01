@@ -4,6 +4,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::models::{
@@ -284,9 +285,25 @@ pub trait FileRepository: Send + Sync + std::fmt::Debug {
     /// Find a file by ID.
     async fn find_by_id(&self, id: Uuid) -> crate::Result<Option<File>>;
 
+    /// Find a file by ID on an existing tenant-bound connection.
+    async fn find_by_id_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        id: Uuid,
+    ) -> crate::Result<Option<File>>;
+
     /// Find files for a workspace with pagination.
     async fn find_by_workspace_id(
         &self,
+        organization_id: Uuid,
+        workspace_id: Uuid,
+        pagination: Pagination,
+    ) -> crate::Result<Page<File>>;
+
+    /// Find files for a workspace on an existing tenant-bound connection.
+    async fn find_by_workspace_id_in_tx(
+        &self,
+        conn: &mut PgConnection,
         organization_id: Uuid,
         workspace_id: Uuid,
         pagination: Pagination,
@@ -322,11 +339,26 @@ pub trait FileRepository: Send + Sync + std::fmt::Debug {
         workspace_limit_bytes: u64,
     ) -> crate::Result<File>;
 
+    /// Create a file with quota enforcement on an existing tenant-bound connection.
+    ///
+    /// The caller owns the transaction, including commit/rollback and the
+    /// `reassert()` before commit. The advisory locks are transaction-scoped.
+    async fn create_with_quota_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        file: File,
+        org_limit_bytes: u64,
+        workspace_limit_bytes: u64,
+    ) -> crate::Result<File>;
+
     /// Update a file.
     async fn update(&self, id: Uuid, file: File) -> crate::Result<File>;
 
     /// Soft-delete a file.
     async fn soft_delete(&self, id: Uuid) -> crate::Result<()>;
+
+    /// Soft-delete a file on an existing tenant-bound connection.
+    async fn soft_delete_in_tx(&self, conn: &mut PgConnection, id: Uuid) -> crate::Result<()>;
 
     /// Restore a soft-deleted file.
     async fn restore(&self, id: Uuid) -> crate::Result<()>;

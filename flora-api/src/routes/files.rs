@@ -10,17 +10,18 @@ use axum::{
 };
 use futures::TryStreamExt;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::Pagination;
-use flora_core::repositories::PgMembershipRepository;
-use flora_core::traits::MembershipRepository;
+use flora_core::rls::{TenantTx, begin_tenant};
+use flora_core::services::StagedUpload;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::tenant::ensure_workspace_in_org;
+use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
 
 /// Request body for legacy metadata-only upload.
 #[derive(Debug, Deserialize)]
@@ -98,17 +99,72 @@ pub fn create_files_router() -> Router<AppState> {
         .route("/{id}", delete(delete_file))
 }
 
-async fn ensure_member(auth: &AuthExtractor, state: &AppState) -> Result<Uuid> {
-    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+fn require_org_uuid(auth: &AuthExtractor) -> Result<Uuid> {
+    auth.require_org().map_err(|(_s, m)| Error::Validation {
         field: "organization_id".to_string(),
         message: m,
-    })?;
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-    Ok(org_id)
+    })
+}
+
+async fn ensure_member_in_tx(
+    state: &AppState,
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    user_id: Uuid,
+) -> Result<()> {
+    match ensure_user_in_org_in_tx(state, conn, org_id, user_id).await {
+        Ok(()) => Ok(()),
+        // The shared guard reports a missing member as a validation error; the
+        // files routes keep their 403 semantics for non-members.
+        Err(Error::Validation { field, .. }) if field == "assignee_id" => {
+            Err(Error::Forbidden("Not a member".to_string()))
+        }
+        Err(err) => Err(err),
+    }
+}
+
+/// Reasserts the tenant GUC and commits, or rolls back on any handler error.
+///
+/// The handler's original error is preserved; a rollback failure is secondary.
+async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                return Err(err);
+            }
+            tenant.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            Err(err)
+        }
+    }
+}
+
+async fn validate_membership(state: &AppState, org_id: Uuid, user_id: Uuid) -> Result<()> {
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome =
+        async { ensure_member_in_tx(state, tenant.executor(), org_id, user_id).await }.await;
+    finish_tenant_tx(tenant, outcome).await
+}
+
+/// Short preflight for upload: rejects non-members / foreign workspaces before
+/// any bytes are written to storage. The write path repeats the guards.
+async fn validate_tenant_scope(
+    state: &AppState,
+    org_id: Uuid,
+    user_id: Uuid,
+    workspace_id: Uuid,
+) -> Result<()> {
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        ensure_member_in_tx(state, tenant.executor(), org_id, user_id).await?;
+        ensure_workspace_in_org_in_tx(state, tenant.executor(), org_id, workspace_id).await
+    }
+    .await;
+    finish_tenant_tx(tenant, outcome).await
 }
 
 fn to_attachment(file: &flora_core::models::File) -> FileAttachmentResponse {
@@ -135,82 +191,156 @@ fn to_file_response(file: &flora_core::models::File) -> FileResponse {
 }
 
 /// `POST /api/v1/files/upload` — Stream-upload a binary file (multipart/form-data).
+#[expect(
+    clippy::too_many_lines,
+    reason = "multipart parsing, staged-byte cleanup and the short tenant write share one error path"
+)]
 async fn upload_file_multipart(
     State(state): State<AppState>,
     auth: AuthExtractor,
     Query(query): Query<UploadQuery>,
     mut multipart: Multipart,
 ) -> Result<(StatusCode, Json<FileAttachmentResponse>)> {
-    let org_id = ensure_member(&auth, &state).await?;
+    let org_id = require_org_uuid(&auth)?;
     let user_id = auth.user_id;
+    validate_membership(&state, org_id, user_id).await?;
 
-    let mut workspace_id = query.workspace_id;
-    let mut uploaded: Option<flora_core::models::File> = None;
+    let mut cleanup_path: Option<String> = None;
+    let parsed = async {
+        let mut workspace_id = query.workspace_id;
+        let mut staged: Option<StagedUpload> = None;
 
-    while let Some(field) = multipart
-        .next_field()
-        .await
-        .map_err(|e| Error::Validation {
-            field: "multipart".to_string(),
-            message: format!("invalid multipart payload: {e}"),
-        })?
-    {
-        let field_name = field.name().unwrap_or_default().to_string();
-        match field_name.as_str() {
-            "workspace_id" | "workspaceId" => {
-                let text = field.text().await.map_err(|e| Error::Validation {
-                    field: "workspace_id".to_string(),
-                    message: format!("invalid workspace_id: {e}"),
-                })?;
-                let parsed = Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
-                    field: "workspace_id".to_string(),
-                    message: "workspace_id must be a valid UUID".to_string(),
-                })?;
-                workspace_id = Some(parsed);
-            }
-            "file" => {
-                if uploaded.is_some() {
-                    return Err(Error::Validation {
-                        field: "file".to_string(),
-                        message: "only one file upload is supported per request".to_string(),
-                    });
+        while let Some(field) = multipart
+            .next_field()
+            .await
+            .map_err(|e| Error::Validation {
+                field: "multipart".to_string(),
+                message: format!("invalid multipart payload: {e}"),
+            })?
+        {
+            let field_name = field.name().unwrap_or_default().to_string();
+            match field_name.as_str() {
+                "workspace_id" | "workspaceId" => {
+                    let text = field.text().await.map_err(|e| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message: format!("invalid workspace_id: {e}"),
+                    })?;
+                    let parsed = Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message: "workspace_id must be a valid UUID".to_string(),
+                    })?;
+                    workspace_id = Some(parsed);
                 }
-                let name = field
-                    .file_name()
-                    .map_or_else(|| "file".to_string(), ToString::to_string);
-                let mime = field.content_type().map_or_else(
-                    || "application/octet-stream".to_string(),
-                    ToString::to_string,
-                );
-                let ws = workspace_id.ok_or_else(|| Error::Validation {
-                    field: "workspace_id".to_string(),
-                    message:
-                        "workspace_id is required as query parameter or as a form field before file"
-                            .to_string(),
-                })?;
-                ensure_workspace_in_org(&state, org_id, ws).await?;
+                "file" => {
+                    if staged.is_some() {
+                        return Err(Error::Validation {
+                            field: "file".to_string(),
+                            message: "only one file upload is supported per request".to_string(),
+                        });
+                    }
+                    let name = field
+                        .file_name()
+                        .map_or_else(|| "file".to_string(), ToString::to_string);
+                    let mime = field.content_type().map_or_else(
+                        || "application/octet-stream".to_string(),
+                        ToString::to_string,
+                    );
+                    let ws = workspace_id.ok_or_else(|| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message:
+                            "workspace_id is required as query parameter or as a form field before file"
+                                .to_string(),
+                    })?;
+                    validate_tenant_scope(&state, org_id, user_id, ws).await?;
 
-                let reader = tokio_util::io::StreamReader::new(TryStreamExt::map_err(field, |e| {
-                    std::io::Error::other(e.to_string())
-                }));
-                let result = state
-                    .file_service
-                    .upload_file(org_id, ws, user_id, &name, &mime, reader)
-                    .await?;
-                uploaded = Some(result.file);
-            }
-            _ => {
-                // ignore unknown fields
+                    let reader =
+                        tokio_util::io::StreamReader::new(TryStreamExt::map_err(field, |e| {
+                            std::io::Error::other(e.to_string())
+                        }));
+                    let result = state
+                        .file_service
+                        .stage_upload(org_id, ws, user_id, &name, &mime, reader)
+                        .await?;
+                    cleanup_path = Some(result.storage_path.clone());
+                    staged = Some(result);
+                }
+                _ => {
+                    // ignore unknown fields
+                }
             }
         }
+
+        let staged = staged.ok_or_else(|| Error::Validation {
+            field: "file".to_string(),
+            message: "file field is required".to_string(),
+        })?;
+        let ws = workspace_id.ok_or_else(|| Error::Validation {
+            field: "workspace_id".to_string(),
+            message: "workspace_id is required as query parameter or as a form field before file"
+                .to_string(),
+        })?;
+        Ok((staged, ws))
     }
+    .await;
 
-    let file = uploaded.ok_or_else(|| Error::Validation {
-        field: "file".to_string(),
-        message: "file field is required".to_string(),
-    })?;
+    let (staged, ws) = match parsed {
+        Ok(value) => value,
+        Err(err) => {
+            if let Some(path) = cleanup_path.as_deref() {
+                state.file_service.discard_staged_path(path).await;
+            }
+            return Err(err);
+        }
+    };
+    let storage_path = staged.storage_path.clone();
 
-    Ok((StatusCode::CREATED, Json(to_attachment(&file))))
+    let mut tenant = match begin_tenant(&state.db_pool, org_id).await {
+        Ok(tenant) => tenant,
+        Err(err) => {
+            state.file_service.discard_staged_path(&storage_path).await;
+            return Err(err);
+        }
+    };
+
+    let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, ws).await?;
+        state
+            .file_service
+            .persist_staged_upload_in_tx(tenant.executor(), staged)
+            .await
+    }
+    .await;
+
+    let persisted = match outcome {
+        Ok(persisted) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                state.file_service.discard_staged_path(&storage_path).await;
+                return Err(err);
+            }
+            match tenant.commit().await {
+                Ok(()) => persisted,
+                Err(err) => {
+                    // A commit error is ambiguous: the row may exist. Keep the
+                    // staged bytes for reconciliation instead of orphaning a row.
+                    tracing::warn!(
+                        error = %err,
+                        storage_path = %storage_path,
+                        "upload commit outcome is ambiguous; staged bytes retained"
+                    );
+                    return Err(err);
+                }
+            }
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            state.file_service.discard_staged_path(&storage_path).await;
+            return Err(err);
+        }
+    };
+
+    Ok((StatusCode::CREATED, Json(to_attachment(&persisted.file))))
 }
 
 /// `POST /api/v1/files` — Legacy metadata-only file record creation.
@@ -219,21 +349,28 @@ async fn upload_file_metadata(
     auth: AuthExtractor,
     Json(req): Json<UploadFileRequest>,
 ) -> Result<(StatusCode, Json<FileResponse>)> {
-    let org_id = ensure_member(&auth, &state).await?;
+    let org_id = require_org_uuid(&auth)?;
     let user_id = auth.user_id;
-    ensure_workspace_in_org(&state, org_id, req.workspace_id).await?;
+    let workspace_id = req.workspace_id;
 
     let input = flora_core::models::CreateFileInput {
         name: req.name,
         file_type: req.file_type,
-        workspace_id: req.workspace_id,
+        workspace_id,
         metadata: None,
     };
 
-    let created = state
-        .file_service
-        .create_file(org_id, input, user_id, req.size_bytes)
-        .await?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        state
+            .file_service
+            .create_file_in_tx(tenant.executor(), org_id, input, user_id, req.size_bytes)
+            .await
+    }
+    .await;
+    let created = finish_tenant_tx(tenant, outcome).await?;
 
     Ok((StatusCode::CREATED, Json(to_file_response(&created))))
 }
@@ -244,12 +381,21 @@ async fn get_file(
     auth: AuthExtractor,
     Path(file_id): Path<Uuid>,
 ) -> Result<Json<FileResponse>> {
-    let org_id = ensure_member(&auth, &state).await?;
-    let file = state.file_service.get_file(file_id).await?;
-
-    if file.organization_id != org_id || file.is_deleted {
-        return Err(Error::FileNotFound(file_id.to_string()));
+    let org_id = require_org_uuid(&auth)?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, auth.user_id).await?;
+        let file = state
+            .file_service
+            .get_file_in_tx(tenant.executor(), file_id)
+            .await?;
+        if file.organization_id != org_id || file.is_deleted {
+            return Err(Error::FileNotFound(file_id.to_string()));
+        }
+        Ok(file)
     }
+    .await;
+    let file = finish_tenant_tx(tenant, outcome).await?;
 
     Ok(Json(to_file_response(&file)))
 }
@@ -260,12 +406,21 @@ async fn download_file(
     auth: AuthExtractor,
     Path(file_id): Path<Uuid>,
 ) -> Result<Response> {
-    let org_id = ensure_member(&auth, &state).await?;
-    let file = state.file_service.get_file(file_id).await?;
-
-    if file.organization_id != org_id || file.is_deleted {
-        return Err(Error::FileNotFound(file_id.to_string()));
+    let org_id = require_org_uuid(&auth)?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, auth.user_id).await?;
+        let file = state
+            .file_service
+            .get_file_in_tx(tenant.executor(), file_id)
+            .await?;
+        if file.organization_id != org_id || file.is_deleted {
+            return Err(Error::FileNotFound(file_id.to_string()));
+        }
+        Ok(file)
     }
+    .await;
+    let file = finish_tenant_tx(tenant, outcome).await?;
 
     let f = state.file_service.open_file_for_download(&file).await?;
     let stream = ReaderStream::new(f);
@@ -311,20 +466,32 @@ async fn delete_file(
     auth: AuthExtractor,
     Path(file_id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    let org_id = ensure_member(&auth, &state).await?;
+    let org_id = require_org_uuid(&auth)?;
     let user_id = auth.user_id;
 
-    let file = state.file_service.get_file(file_id).await?;
-    if file.organization_id != org_id {
-        return Err(Error::FileNotFound(file_id.to_string()));
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
+        let file = state
+            .file_service
+            .get_file_in_tx(tenant.executor(), file_id)
+            .await?;
+        if file.organization_id != org_id {
+            return Err(Error::FileNotFound(file_id.to_string()));
+        }
+        if file.owner_id != user_id {
+            return Err(Error::Forbidden(
+                "only the file owner can delete it".to_string(),
+            ));
+        }
+        state
+            .file_service
+            .soft_delete_file_in_tx(tenant.executor(), file_id)
+            .await
     }
-    if file.owner_id != user_id {
-        return Err(Error::Forbidden(
-            "only the file owner can delete it".to_string(),
-        ));
-    }
-
-    state.file_service.delete_file(file_id).await?;
+    .await;
+    let file = finish_tenant_tx(tenant, outcome).await?;
+    state.file_service.delete_stored_file(&file).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -343,24 +510,31 @@ async fn list_files(
     auth: AuthExtractor,
     Query(query): Query<ListFilesQuery>,
 ) -> Result<Json<Vec<FileAttachmentResponse>>> {
-    let org_id = ensure_member(&auth, &state).await?;
-    let workspace_id = query.workspace_id.ok_or_else(|| Error::Validation {
-        field: "workspace_id".to_string(),
-        message: "workspace_id query parameter is required".to_string(),
-    })?;
-    ensure_workspace_in_org(&state, org_id, workspace_id).await?;
+    let org_id = require_org_uuid(&auth)?;
+    let workspace_id = query.workspace_id;
+    let limit = resolve_list_limit(query.limit);
 
-    let page = state
-        .file_service
-        .list_files(
-            org_id,
-            workspace_id,
-            Pagination {
-                limit: resolve_list_limit(query.limit),
-                offset: 0,
-            },
-        )
-        .await?;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        ensure_member_in_tx(&state, tenant.executor(), org_id, auth.user_id).await?;
+        let workspace_id = workspace_id.ok_or_else(|| Error::Validation {
+            field: "workspace_id".to_string(),
+            message: "workspace_id query parameter is required".to_string(),
+        })?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        state
+            .file_service
+            .list_files_in_tx(
+                tenant.executor(),
+                org_id,
+                workspace_id,
+                Pagination { limit, offset: 0 },
+            )
+            .await
+    }
+    .await;
+    let page = finish_tenant_tx(tenant, outcome).await?;
+
     Ok(Json(page.items.iter().map(to_attachment).collect()))
 }
 

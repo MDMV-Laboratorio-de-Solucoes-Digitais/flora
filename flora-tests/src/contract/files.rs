@@ -20,6 +20,7 @@ mod db_files {
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
             PgSessionRepository, PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
         },
+        rls::begin_tenant,
         services::{
             ChannelService, FileService, MessageService, NotificationService, OrganizationService,
             RbacService, SessionService, TaskService, WorkspaceService,
@@ -250,6 +251,45 @@ mod db_files {
             .with_state(state)
     }
 
+    async fn assert_tenant_guc_bound_and_not_leaked(
+        state: &AppState,
+        org_id: Uuid,
+    ) -> anyhow::Result<()> {
+        let expected = org_id.to_string();
+        let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+        let bound: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            bound.as_deref() == Some(expected.as_str()),
+            "tenant GUC bound={bound:?}, expected={expected}"
+        );
+        tenant.reassert().await?;
+        let reasserted: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(tenant.executor())
+        .await?;
+        anyhow::ensure!(
+            reasserted.as_deref() == Some(expected.as_str()),
+            "tenant GUC after reassert={reasserted:?}, expected={expected}"
+        );
+        tenant.commit().await?;
+
+        let leaked: Option<String> = sqlx::query_scalar(
+            "SELECT NULLIF(current_setting('app.current_organization_id', true), '')",
+        )
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            leaked.as_deref().is_none_or(str::is_empty),
+            "tenant GUC leaked after commit: {leaked:?}"
+        );
+        Ok(())
+    }
+
     async fn json_body(resp: axum::response::Response) -> anyhow::Result<Value> {
         let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await?;
         Ok(serde_json::from_slice(&bytes)?)
@@ -453,7 +493,7 @@ mod db_files {
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 018)"]
     async fn db_upload_requires_workspace_and_rejects_empty_file() -> anyhow::Result<()> {
-        let Some((state, _config)) = db_state().await? else {
+        let Some((state, config)) = db_state().await? else {
             return Ok(());
         };
         let seed = seed_user_org_workspace(&state, state.config.as_ref()).await?;
@@ -494,8 +534,55 @@ mod db_files {
                 format!("multipart/form-data; boundary={boundary}"),
             )
             .body(Body::from(body))?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // file staged before an invalid workspace_id field: the staged blob
+        // must be removed when the post-file validation fails.
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"orphan.txt\"\r\nContent-Type: text/plain\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(b"orphan");
+        body.extend_from_slice(b"\r\n");
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"workspace_id\"\r\n\r\nnot-a-uuid\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!(
+                "/api/v1/files/upload?workspace_id={}",
+                seed.workspace.id
+            ))
+            .header("authorization", format!("Bearer {}", seed.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
         let resp = app.oneshot(req).await?;
         assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let root = std::path::Path::new(config.storage.local_path.as_str());
+        let files_dir = root
+            .join("orgs")
+            .join(seed.org.id.to_string())
+            .join("workspaces")
+            .join(seed.workspace.id.to_string())
+            .join("files");
+        assert_eq!(
+            count_files_in_dir(&files_dir).await?,
+            0,
+            "post-staging validation error must not leave an orphan blob"
+        );
         Ok(())
     }
 
@@ -713,6 +800,7 @@ mod db_files {
         let seed = seed_user_org_workspace(&state, state.config.as_ref()).await?;
         let (ws_same_org_2_id, ws_other_org_id) =
             setup_extra_list_workspaces(&state.db_pool, seed.org.id).await?;
+        assert_tenant_guc_bound_and_not_leaked(&state, seed.org.id).await?;
         let app = files_app(state);
 
         // Missing workspace_id -> 422 validation_error
