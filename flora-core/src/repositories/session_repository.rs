@@ -1,7 +1,7 @@
 //! Session repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -19,6 +19,58 @@ impl PgSessionRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Creates a session through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert fails.
+    pub async fn create_in_tx(&self, conn: &mut PgConnection, session: Session) -> Result<Session> {
+        let created = sqlx::query_as::<_, Session>(
+            "INSERT INTO sessions (id, user_id, organization_id, jti, refresh_token_id,
+                                   client_ip, user_agent, expires_at, last_activity_at, is_active)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, user_id, organization_id, jti, refresh_token_id, client_ip,
+                       user_agent, expires_at, last_activity_at, is_active, created_at, updated_at",
+        )
+        .bind(session.id)
+        .bind(session.user_id)
+        .bind(session.organization_id)
+        .bind(&session.jti)
+        .bind(session.refresh_token_id)
+        .bind(&session.client_ip)
+        .bind(&session.user_agent)
+        .bind(session.expires_at)
+        .bind(session.last_activity_at)
+        .bind(session.is_active)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(created)
+    }
+
+    /// Revokes all active sessions for a user within an organization through
+    /// an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the update fails.
+    pub async fn revoke_for_user_and_organization_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Result<()> {
+        let _ = sqlx::query(
+            "UPDATE sessions SET is_active = false WHERE user_id = $1 AND organization_id = $2",
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .execute(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(())
     }
 }
 
