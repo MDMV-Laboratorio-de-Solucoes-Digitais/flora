@@ -1,7 +1,7 @@
 //! Role repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -19,6 +19,31 @@ impl PgRoleRepository {
     #[must_use]
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Finds a role by id and organization through an already tenant-bound
+    /// transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_by_id_and_organization_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        id: Uuid,
+        organization_id: Uuid,
+    ) -> Result<Option<Role>> {
+        let role = sqlx::query_as::<_, Role>(
+            "SELECT id, organization_id, name, permissions, description, is_builtin, created_at, updated_at
+             FROM roles
+             WHERE id = $1 AND organization_id = $2",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(role)
     }
 }
 

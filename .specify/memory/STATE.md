@@ -1655,3 +1655,76 @@ Porta 0.6 atingida com o PR `dev→main` como único pendente deliberado, regist
 - **[EV]** Branch `chore/130-inherit-and-consolidate` aberta sobre `github/dev@2d5c33b5fd`: reconciliou `github/main@45c2ce0de8` (`git merge --no-edit`), aplicou `chore/speckit-1.4.3-upgrade` (`aa7be315b8`), unificou `TenantTx` única em `flora-api/src/routes/notifications.rs` (ACR A2 do PR `#452`), preencheu `specs/128-rls-tenant-guards/spec.md` (ACR P3 do PR `#451`), atualizou `AGENTS.md` para 11 legs / 92 contratos (`tasks 7`), preservou as adições append-only locais de `STATE.md` e `PROGRESSO.md`, moveu `FLORA_AGENTS_MD_SYNTHESIS_PLAN.md` para `.specify/queue/consolidation-archive-20261127/` e removeu `libws_lint_probe3.rmeta`.
 - **[EV]** Evidência executada: `contract::notifications::db_` (`6/6`), `contract::tasks::db::db_` (`7/7`) em PostgreSQL 18 descartável (`127.0.0.1:15441`, removido ao fim), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny check bans licenses sources`, `cargo test --workspace` (`55 + 36 + 21 + 36 = 148 passed`), `python3 scripts/ci/check_gate_integrity.py --remote` (`PASS`, 11 legs / 92 pisos), `python3 scripts/ci/check_deploy_workflows.py` + `--self-test` (`PASS`), `bun run check && bun run lint && bun run test:unit -- --run --project server && bun run build` (`PASS`).
 - **[NV]** CI remoto do PR 130, merge `--merge` em `dev`, poda de branches locais/remotas pós-merge, promoção `dev → main` e publicação de tag `vX.Y.Z`.
+
+## Escolha 80/20 e DoD — 2026-12-01T02:25Z (RLS Fase 0d: canais e mensagens, append-only)
+
+**session_title:** `flora - RLS Fase 0d: canais e mensagens na transação tenant` · **session_id:** `orch-20261130T0222Z-rls-channels`.
+
+- **[EV]** Gate de abertura: zero PRs abertos; 1 worktree (checkout principal), 0 stashes, 0 branches locais pendentes; `dev=origin/dev=6f8f6ddc66`, `main=github/main=3a0c5312f6` (PR #454 MERGED às 00:36:08Z por decisão humana); `main` não era ancestral de `dev` — reconciliado na própria branch do ciclo (`feature/131-rls-channels` fast-forward para `3a0c5312f6`); proteção `dev`: 4 contexts, `strict=true`, `enforce_admins=true`; gate PASS 11 legs / 92 pisos; FONTE_FACTORY `6b11082f`. Herança: unidade 129 estava `active` órfã (heartbeat 12:20Z) mas já mergeada via PR #452 e consolidada em #453/#454 — registrada como `inherited_from` no ledger; nada material a herdar.
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×4×3×3×4 = 720/3125`. Candidato: `IMPLEMENTAÇÃO` — migrar o slice `channels`/`messages` (6 handlers, 18 usos de `db_pool`) para `TenantTx`, com `*_in_tx` em `PgChannelRepository`/`PgMessageRepository`/`PgNotificationRepository`. Consumidor nomeado = membro autenticado que lista/cria canais e publica/edita/apaga mensagens. Avança RLS-01 (Fase 0d). Reprovados: Fase 4 (autorização Tier-4), P3 documentais (REFINAMENTO, fechamento=0), demais rotas (próximos incrementos).
+- **DoD (0.9):** artefato final = os 6 handlers de `flora-api/src/routes/channels.rs` executando membros/workspaces/canais/mensagens/notificações dentro de uma `TenantTx` derivada de `require_org()` (uma por handler; `reassert()` antes do commit; notificação de resposta best-effort em tx própria após o commit da mensagem); métodos `*_in_tx` nos três repositórios; contrato `contract::messaging` estendido com prova do GUC, sem novas funções `db_` (piso `messaging=5`); `validate.md`/`release.md` do ciclo 131. Comando que prova = `cargo test -p flora-tests 'contract::messaging::db_' -- --ignored --test-threads=1` (5 passed) e `python3 scripts/ci/check_gate_integrity.py` (11 legs / 92 pisos, RC 0). Item do backlog = RLS-01 avança; nenhuma policy/`FORCE` em runtime, nenhum DTO/rota/status alterado.
+
+## Execução e fechamento local — 2026-12-01T02:44:54Z (ciclo 131: canais e mensagens, append-only)
+
+**session_title:** `flora - RLS Fase 0d: canais e mensagens na transação tenant` · **session_id:** `orch-20261130T0222Z-rls-channels`.
+
+### Contexto
+
+Ciclo aberto sobre `github/dev@6f8f6ddc66` e reconciliado com `github/main@3a0c5312f6` (fast-forward; main não era ancestral de dev). Entrega: Fase 0d do RLS — o slice de canais/mensagens passa a executar sob a transação tenant, pré-condição para a promoção de policies (ADR-0005/0006). Commit de código `584ea9251d`; branch `feature/131-rls-channels`; worktree `.specify/queue/worktrees/rls-channels-20261130`.
+
+### Inventário implementado
+
+- Seis handlers de `flora-api/src/routes/channels.rs` usam `begin_tenant()` com `org_id` de `require_org()`, `reassert()` antes do commit e `finish_tenant_tx` com rollback preservando o erro; associação/workspace/canal/mensagem/notificação rodam no mesmo executor.
+- `PgChannelRepository` (3), `PgMessageRepository` (6) e `PgNotificationRepository` (1) ganharam métodos inerentes `*_in_tx` com SQL/bindings/erros idênticos; traits intocadas.
+- Notificação de resposta `best-effort` em transação tenant própria após o commit da mensagem; enriquecimento de autores (`users`) fora do escopo RLS.
+- Contrato `db_cross_org_channel_access_forbidden` estendido com GUC, `reassert` e ausência de vazamento pós-commit; piso `messaging=5` e 11 legs/92 pisos inalterados.
+- `specs/131-rls-channels/spec.md`, `test-roadmap.md`, `evidence.md`, `validate.md` e `release.md` do ciclo.
+
+### Evidência confirmada `[EV]`
+
+`cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo test --workspace` 93 passed/92 ignored RC 0; `contract::messaging::db_` 5 passed em PG18.7 descartável (`127.0.0.1:15433/flora_131`); prova RLS: GUC ativo 1/1, sem GUC 0/0, cross-org 0/0, mutação permissiva 1 (não vacuidade), restaurada 0, GUC vazio pós-commit; `check_gate_integrity.py` PASS 11 legs/92; `cargo deny` RC 0; `git diff --check` RC 0; frontend inalterado (check/lint/91 testes/build) RC 0. Baseline do DB descartável restaurado (0 policies, role removida, RLS off).
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada. Rollback = `git revert 584ea9251d` (NO FORCE); filtros da aplicação permanecem como fronteira primária.
+
+### `[NV]` e o que resta
+
+CI remoto no head do PR, ACR independente, merge em `dev`, promoção `dev→main` e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+## Escolha 80/20 e DoD — 2026-12-01T03:30:14Z (RLS Fase 0e: workspaces, append-only)
+
+**session_title:** `flora - RLS Fase 0e: workspaces na transação tenant` · **session_id:** `orch-20261201T0330Z-rls-workspaces`.
+
+- **[EV]** Gate de abertura: checkout compartilhado limpo; 1 worktree, 0 stashes, 0 branches pendentes; `dev=origin/dev=1cbcf065f8`, `main=3a0c5312f6` e `main` ancestral de `dev`; zero PRs para `dev`; PR #456 (`dev→main`, ciclo 131) OPEN/CLEAN, único pendente deliberado já escalado. Gate PASS 11 legs/92 em 1cbcf065f8. FONTE_FACTORY `525ae27a`; nada transplantado.
+- **[EV]** Bloco 3/4: contagens SDD por `ls` — 116 specs, 111 assessments, 126 validations, 112 releases, 9 bugs, 140 research; scripts SDD baratos ausentes no ALVO (N/A); codegraph `Index is up to date`; `docs/architecture/` inexistente, portanto nenhum HTML Archify versionado a re-finalizar.
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×4×3×3×4 = 720/3125`. Candidato: `IMPLEMENTAÇÃO` — migrar o slice `workspace` (6 handlers, 9 usos de `db_pool`) para `TenantTx`, com `*_in_tx` em `PgWorkspaceRepository` e `PgRoleRepository`. Consumidor nomeado = membro autenticado que lista/abre/troca workspace e admin que cria/edita/apaga. Avança RLS-01 (Fase 0e). Reprovados: bugs reportados (todos já corrigidos/mergeados; nenhum com reprodução aberta), Fase 4 (autorização Tier-4), demais rotas (próximos incrementos), P3 documentais (REFINAMENTO, fechamento=0).
+- **DoD (0.9):** artefato final = os 6 handlers de `flora-api/src/routes/workspace.rs` executando associação, papel, workspace (list/get/create/update/delete) dentro de uma `TenantTx` derivada de `require_org()` (uma por handler; `reassert()` antes do commit; rollback preservando o erro); métodos `find_by_organization_id_in_tx`, `create_in_tx`, `update_in_tx`, `delete_in_tx` em `PgWorkspaceRepository` e `find_by_id_and_organization_in_tx` em `PgRoleRepository`; validação de entrada preservada (validator); contrato `contract::workspace` estendido com GUC e cross-org, sem novas funções `db_` (piso `workspace=3`); `validate.md`/`release.md` do ciclo 132. Comando que prova = `cargo test -p flora-tests 'contract::workspace::db::db_' -- --ignored --test-threads=1` (3 passed) e `python3 scripts/ci/check_gate_integrity.py` (11 legs / 92 pisos, RC 0). Item do backlog = RLS-01 avança; nenhuma policy/`FORCE` em runtime, nenhum DTO/rota/status alterado.
+
+## Execução e fechamento local — 2026-12-01T03:43:58Z (ciclo 132: workspaces, append-only)
+
+**session_title:** `flora - RLS Fase 0e: workspaces na transação tenant` · **session_id:** `orch-20261201T0330Z-rls-workspaces`.
+
+### Contexto
+
+Ciclo aberto sobre `dev@1cbcf065f8` (main já ancestral; sem reconciliação). Entrega: Fase 0e do RLS — o slice de workspaces passa a executar sob a transação tenant, avançando a cobertura antes da promoção de policies (ADR-0005/0006). Commit de código `31cf7ce0a7`; branch `feature/132-rls-workspaces`; worktree `.specify/queue/worktrees/rls-workspaces-20261201`.
+
+### Inventário implementado
+
+- Seis handlers de `flora-api/src/routes/workspace.rs` usam `begin_tenant()` com `org_id` de `require_org()`, `reassert()` antes do commit e `finish_tenant_tx` com rollback preservando o erro; associação, papel e workspace rodam no mesmo executor. `WorkspaceService` não é mais chamado por estes handlers.
+- `PgWorkspaceRepository` ganhou `find_by_organization_id_in_tx`, `create_in_tx`, `update_in_tx`, `delete_in_tx`; `PgRoleRepository` ganhou `find_by_id_and_organization_in_tx`; SQL/erros idênticos às traits.
+- Validação de entrada preservada com `validator` direto em `flora-api` (aresta nova no lock, crate já existente); DTOs, rotas, status e ordem de checagens inalterados.
+- Contrato `contract::workspace` estendido com GUC/reassert/drenagem de conexões e cross-org GET/PATCH/DELETE; sem novas funções `db_`, piso `workspace=3`.
+- `specs/132-rls-workspaces/spec.md`, `test-roadmap.md`, `evidence.md`, `validate.md` e `release.md` do ciclo.
+
+### Evidência confirmada `[EV]`
+
+`cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0 após refatorar o contrato (1ª execução: `too_many_lines` 113/100); `cargo test --workspace` 148 passed/93 ignored RC 0; `contract::workspace::db::db_` 3 passed em PG18.7 descartável (`127.0.0.1:15433/flora_132`); prova RLS: GUC ativo 1/1 (workspaces/roles), sem GUC 0/0, cross-org 0/0, mutação permissiva 1, restaurada 0, GUC vazio pós-commit; `check_gate_integrity.py` PASS 11 legs/92; `cargo deny` RC 0; `git diff --check` RC 0; baseline do DB restaurado.
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada. Rollback = `git revert 31cf7ce0a7` (NO FORCE); filtros e `WorkspaceService` permanecem como fronteira primária e para os demais consumidores.
+
+### `[NV]` e o que resta
+
+CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.

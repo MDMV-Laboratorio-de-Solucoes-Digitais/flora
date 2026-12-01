@@ -141,6 +141,38 @@ impl PgNotificationRepository {
         .map_err(Error::from_sqlx)?;
         Ok(())
     }
+
+    /// Creates a notification through an already tenant-bound transaction executor.
+    ///
+    /// Conflict-safe: an existing unread notification for the same
+    /// `(user_id, event_type, target_id)` suppresses the insert and yields `None`
+    /// instead of an error, mirroring the `NotificationRepository` trait's
+    /// `create` method.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert fails.
+    pub async fn create_in_tx(
+        executor: &mut PgConnection,
+        notification: &Notification,
+    ) -> Result<Option<Notification>> {
+        let created = sqlx::query_as::<_, Notification>(
+            "INSERT INTO notifications (id, organization_id, user_id, event_type, target_id, target_url)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (user_id, event_type, target_id) WHERE is_read = false DO NOTHING
+             RETURNING id, organization_id, user_id, event_type, target_id, target_url, is_read, created_at, updated_at",
+        )
+        .bind(notification.id)
+        .bind(notification.organization_id)
+        .bind(notification.user_id)
+        .bind(notification.event_type)
+        .bind(notification.target_id)
+        .bind(&notification.target_url)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(created)
+    }
 }
 
 #[async_trait]
