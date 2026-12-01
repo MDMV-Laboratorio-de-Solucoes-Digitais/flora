@@ -353,3 +353,8 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 - Contrato determinístico: quatro workflows com `on.push.branches` único por ambiente, guard de `github.ref`, fail-closed de webhook e etapa de webhook condicionada a `github.event_name == 'push' || inputs.deploy`; validador `scripts/ci/check_deploy_workflows.py` atualizado com fixtures/mutações para push correto, cross-env, webhook reutilizado, `:latest`, `cancel-in-progress`, `continue-on-error` e fail-closed ausente.
 - Nenhum required check, piso, ratchet ou tripwire enfraquecido; nenhum merge, deploy, ativação de auto-deploy no Coolify, mudança de proteção ou force-push executado nesta mudança.
 - **[NV]** CI remoto do PR, execução real dos workflows, segredos/webhooks do Coolify e deploy em staging/produção; histórico preservado.
+
+## Estado verificado — 2026-12-01 (ciclo 134; append-only)
+
+- **`[EV]`** Fase 0g do RLS: os seis handlers de `/api/v1/files` passam a executar membership/workspace guards e operações de banco na `TenantTx`; upload estagia bytes fora da transação e persiste metadata/quota em transação curta. Commit de código `e882ec6b6f`; `files` 8/8; gate PASS 11/92.
+- **`[NV]`** CI remoto, ACR, merge em `dev`, promoção `dev→main` e deploy.

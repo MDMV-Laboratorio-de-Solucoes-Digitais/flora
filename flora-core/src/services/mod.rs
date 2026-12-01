@@ -19,7 +19,7 @@ pub use bootstrap_recovery::{
 
 pub use channel_service::ChannelService;
 pub use draft_service::DraftService;
-pub use file_service::FileService;
+pub use file_service::{FileService, StagedUpload};
 pub use message_service::MessageService;
 pub use notification_service::NotificationService;
 pub use organization_service::OrganizationService;

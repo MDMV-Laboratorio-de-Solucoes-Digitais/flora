@@ -708,3 +708,9 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Fechamento de pendências herdadas: unificada `TenantTx` única por requisição em `flora-api/src/routes/notifications.rs` (ACR A2 do ciclo 129), preenchido `specs/128-rls-tenant-guards/spec.md` (ACR P3 do ciclo 128), atualizado `AGENTS.md` para 11 legs / 92 contratos (`tasks 7`), arquivado plano defasado `FLORA_AGENTS_MD_SYNTHESIS_PLAN.md` em `.specify/queue/consolidation-archive-20261127/` e descartado replay obsoleto `update/agents-md`.
 - **`[EV]`** Gates locais em PostgreSQL 18 descartável (`:15441`) e workspace: `contract::notifications::db_` (`6/6`), `contract::tasks::db::db_` (`7/7`), `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace` (`148/148`), `check_gate_integrity.py --remote` (`PASS`, 11 legs / 92 pisos), `check_deploy_workflows.py` + `--self-test` (`PASS`), e frontend (`check`/`lint`/`test:unit server`/`build`) todos exit 0.
 - **`[NV]`** CI remoto do PR 130, limpeza final de branches órfãs pós-merge, promoção `dev → main`, tag `vX.Y.Z` e deploy em produção permanecem sob responsabilidade do fluxo de PR/SWE.
+
+## Estado verificado — 2026-12-01 (ciclo 134; append-only)
+
+- **`[EV]`** Ciclo 134 (`feature/134-rls-files`, base `feffadb9c3`, commit de código `e882ec6b6f`): seis handlers de arquivos na `TenantTx`; `FileRepository`/`FileService` com métodos `*_in_tx`; upload com staging fora da transação; contrato `files` 8/8; gate PASS 11 legs/92; prova RLS descartável com mutação e pós-commit EMPTY.
+- **`[EV]`** `cargo test --workspace` 148 passed / 0 failed / 92 ignored; `cargo fmt`/`clippy`/`deny` RC 0; `git diff --check` RC 0.
+- **`[NV]`** CI remoto do PR 134, ACR independente, merge em `dev`, atualização do PR #460 (`dev→main`), promoção e deploy.
