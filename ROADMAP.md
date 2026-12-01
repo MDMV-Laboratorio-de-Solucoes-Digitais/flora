@@ -353,3 +353,8 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 - Contrato determinístico: quatro workflows com `on.push.branches` único por ambiente, guard de `github.ref`, fail-closed de webhook e etapa de webhook condicionada a `github.event_name == 'push' || inputs.deploy`; validador `scripts/ci/check_deploy_workflows.py` atualizado com fixtures/mutações para push correto, cross-env, webhook reutilizado, `:latest`, `cancel-in-progress`, `continue-on-error` e fail-closed ausente.
 - Nenhum required check, piso, ratchet ou tripwire enfraquecido; nenhum merge, deploy, ativação de auto-deploy no Coolify, mudança de proteção ou force-push executado nesta mudança.
 - **[NV]** CI remoto do PR, execução real dos workflows, segredos/webhooks do Coolify e deploy em staging/produção; histórico preservado.
+
+
+## Estado verificado — 2026-12-01 (ciclo 135; append-only)
+
+- Ciclo 135 (`135-password-generator`, `#462..#465`, `0.19.0 -> 0.20.0`): fecha `BF-PG-01` com gerador CSPRNG de senhas fortes no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico sob `TenantTx` em `POST /api/v1/roles/members` (`rbac: 6`, `93` contratos DB). **[NV]** CI remoto, ACR e produção.
