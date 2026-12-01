@@ -692,4 +692,151 @@ mod db {
         anyhow::ensure!(membership.role_id == admin.role.id);
         Ok(())
     }
+
+    async fn assert_anti_takeover_and_legacy_add_member(
+        state: &AppState,
+        admin: &Seed,
+        viewer_role_id: uuid::Uuid,
+        valid_password: &str,
+        uniq: &str,
+    ) -> anyhow::Result<()> {
+        let pool = (*state.db_pool).clone();
+        let user_repo = PgUserRepository::new(pool.clone());
+        let existing_email = format!("existing-takeover-{uniq}@example.test");
+        let existing_user = user_repo
+            .create(User::new(&existing_email, "Existing Target"))
+            .await?;
+
+        let (status, body) = request(
+            state,
+            "POST",
+            "/members",
+            Some(&admin.token),
+            Some(serde_json::json!({
+                "email": existing_email,
+                "role_id": viewer_role_id,
+                "display_name": "Hijacked Name",
+                "password": valid_password
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CONFLICT,
+            "provisioning with existing email + password must return 409, got {status}: {body}"
+        );
+        let untouched = user_repo
+            .find_by_id(existing_user.id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("existing user disappeared"))?;
+        anyhow::ensure!(untouched.password_hash.is_none());
+        anyhow::ensure!(
+            PgMembershipRepository::new(pool)
+                .find_by_user_and_organization(existing_user.id, admin.org.id)
+                .await?
+                .is_none()
+        );
+
+        let (status, _) = request(
+            state,
+            "POST",
+            "/members",
+            Some(&admin.token),
+            Some(serde_json::json!({
+                "email": format!("missing-{uniq}@example.test"),
+                "role_id": viewer_role_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::NOT_FOUND);
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 135)"]
+    async fn db_add_member_provisions_new_local_user_and_rejects_password_on_existing_user()
+    -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        let admin = seed_member(
+            &state,
+            &config,
+            &[Permission::OrgRead, Permission::RoleWrite],
+        )
+        .await?;
+        let role_repo = PgRoleRepository::new(pool.clone());
+        let viewer_role = create_org_role(
+            &role_repo,
+            admin.org.id,
+            "ViewerProvisionRole",
+            &[Permission::OrgRead],
+        )
+        .await?;
+
+        let uniq = uuid::Uuid::now_v7().simple().to_string();
+        let new_email = format!("local-provision-{uniq}@example.test");
+        let valid_password = format!("A2!bcdef-Ghijk2-Mnopq3-{uniq}");
+
+        let (status, body) = request(
+            &state,
+            "POST",
+            "/members",
+            Some(&admin.token),
+            Some(serde_json::json!({
+                "email": new_email,
+                "role_id": viewer_role.id,
+                "display_name": "Weak Pass User",
+                "password": "short"
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY && body["field"] == "password",
+            "weak password must return 422 field=password, got {status}: {body}"
+        );
+        let user_repo = PgUserRepository::new(pool);
+        anyhow::ensure!(user_repo.find_by_email(&new_email).await?.is_none());
+
+        let (status, body) = request(
+            &state,
+            "POST",
+            "/members",
+            Some(&admin.token),
+            Some(serde_json::json!({
+                "email": format!("  {}  ", new_email.to_uppercase()),
+                "role_id": viewer_role.id,
+                "display_name": "Provisioned User",
+                "password": valid_password
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "valid provisioning must return 201, got {status}: {body}"
+        );
+        anyhow::ensure!(body["email"] == new_email && body["display_name"] == "Provisioned User");
+
+        let auth_app = flora_api::routes::create_router(state.clone());
+        let login_req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/auth/password/login")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::json!({ "email": new_email, "password": valid_password }).to_string(),
+            ))?;
+        let login_resp = ServiceExt::oneshot(auth_app, login_req).await?;
+        anyhow::ensure!(
+            login_resp.status() == StatusCode::OK,
+            "provisioned user must log in with password, got {}",
+            login_resp.status()
+        );
+
+        assert_anti_takeover_and_legacy_add_member(
+            &state,
+            &admin,
+            viewer_role.id,
+            &valid_password,
+            &uniq,
+        )
+        .await
+    }
 }
