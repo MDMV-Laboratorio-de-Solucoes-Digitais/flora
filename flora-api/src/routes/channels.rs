@@ -339,13 +339,13 @@ async fn create_channel(
         };
 
         let created = PgChannelRepository::create_in_tx(tenant.executor(), &channel).await?;
-
-        tracing::info!(channel_id = %created.id, workspace_id = %workspace_id, user_id = %user_id, "Channel created");
-        Ok((StatusCode::CREATED, Json(ChannelResponse::from(created))))
+        Ok(created)
     }
     .await;
 
-    finish_tenant_tx(tenant, outcome).await
+    let created = finish_tenant_tx(tenant, outcome).await?;
+    tracing::info!(channel_id = %created.id, workspace_id = %workspace_id, user_id = %user_id, "Channel created");
+    Ok((StatusCode::CREATED, Json(ChannelResponse::from(created))))
 }
 
 /// `GET /api/v1/channels/{channel_id}/messages` — List messages in a channel.
