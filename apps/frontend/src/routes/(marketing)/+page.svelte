@@ -1,0 +1,48 @@
+<script lang="ts">
+	import Architecture from '$lib/components/landing/Architecture.svelte';
+	import Features from '$lib/components/landing/Features.svelte';
+	import FinalCta from '$lib/components/landing/FinalCta.svelte';
+	import Hero from '$lib/components/landing/Hero.svelte';
+	import OpenSource from '$lib/components/landing/OpenSource.svelte';
+	import ProductPreview from '$lib/components/landing/ProductPreview.svelte';
+	import SiteFooter from '$lib/components/landing/SiteFooter.svelte';
+	import SiteNav from '$lib/components/landing/SiteNav.svelte';
+	import Tiers from '$lib/components/landing/Tiers.svelte';
+</script>
+
+<svelte:head>
+	<title>Flora — A suíte corporativa que cresce com você</title>
+	<meta
+		name="description"
+		content="Flora é a suíte corporativa auto-hospedada em Rust: mensagens, tarefas, arquivos e busca na sua infraestrutura. AGPL-3.0, PostgreSQL e zero lock-in."
+	/>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+	<link
+		href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&display=swap"
+		rel="stylesheet"
+	/>
+</svelte:head>
+
+<div class="min-h-screen bg-paper text-ink selection:bg-sprout-soft selection:text-ink">
+	<a
+		href="#conteudo"
+		class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-[4px] focus:bg-flora focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-paper focus:outline-none"
+	>
+		Pular para o conteúdo
+	</a>
+
+	<SiteNav />
+
+	<main id="conteudo">
+		<Hero />
+		<ProductPreview />
+		<Features />
+		<Architecture />
+		<Tiers />
+		<OpenSource />
+		<FinalCta />
+	</main>
+
+	<SiteFooter />
+</div>

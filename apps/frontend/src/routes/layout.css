@@ -31,6 +31,21 @@
 
 	--font-sans: 'Inter', 'Geist', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+	--font-display: 'Fraunces', ui-serif, Georgia, 'Times New Roman', serif;
+
+	/* Landing-page art direction: botanical systems. Explicit values so the
+	   marketing surface keeps its identity in both app themes. */
+	--color-paper: #fbfcf8;
+	--color-paper-deep: #f3f6ee;
+	--color-ink: #0b1f17;
+	--color-ink-soft: #33473c;
+	--color-forest: #04231b;
+	--color-forest-deep: #062e23;
+	--color-flora: #047857;
+	--color-flora-bright: #10b981;
+	--color-sprout: #a3e635;
+	--color-sprout-soft: #e7f8c8;
+	--color-hairline: rgba(11, 31, 23, 0.14);
 
 	--radius-lg: var(--radius);
 	--radius-md: calc(var(--radius) - 2px);
