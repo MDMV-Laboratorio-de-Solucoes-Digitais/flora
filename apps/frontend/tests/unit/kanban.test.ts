@@ -95,21 +95,24 @@ describe('assignee PATCH, DELETE endpoint, and assignee label resolution', () =>
 			resolveAssigneeLabel(
 				{ id: '1', title: 'T', status: 'Todo', assignee_id: 'u2', assignee_name: 'Bob Builder' },
 				options,
-				'Sem responsável'
+				'Sem responsável',
+				'Responsável indisponível'
 			)
 		).toBe('Bob Builder');
 		expect(
 			resolveAssigneeLabel(
 				{ id: '2', title: 'T', status: 'Todo', assignee_id: 'u1', assignee_name: null },
 				options,
-				'Sem responsável'
+				'Sem responsável',
+				'Responsável indisponível'
 			)
 		).toBe('Alice Admin');
 		expect(
 			resolveAssigneeLabel(
 				{ id: '3', title: 'T', status: 'Todo', assignee_id: null, assignee_name: null },
 				options,
-				'Sem responsável'
+				'Sem responsável',
+				'Responsável indisponível'
 			)
 		).toBe('Sem responsável');
 	});

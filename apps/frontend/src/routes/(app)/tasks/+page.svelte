@@ -34,6 +34,7 @@
 	let shouldAssignToMe = $state(true);
 	let isLoading = $state(true);
 	let isSubmitting = $state(false);
+	let isMutating = $state(false);
 	let errorMessage = $state('');
 	let successMessage = $state('');
 
@@ -60,11 +61,11 @@
 		if (uid) {
 			const rawName = authState.user?.name;
 			const rawEmail = authState.user?.email;
-			let fallbackLabel = uid;
+			let fallbackLabel: string = t['tasks.you'];
 			if (typeof rawName === 'string' && rawName.trim().length > 0) {
-				fallbackLabel = rawName;
+				fallbackLabel = rawName.trim();
 			} else if (typeof rawEmail === 'string' && rawEmail.trim().length > 0) {
-				fallbackLabel = rawEmail;
+				fallbackLabel = rawEmail.trim();
 			}
 			assigneeOptions = [{ id: uid, label: fallbackLabel }];
 		} else {
@@ -131,48 +132,72 @@
 		}
 	}
 
-	async function changeStatus(id: string, status: string) {
+	async function changeStatus(id: string, status: string): Promise<void> {
 		const patch = statusPatchBody(status);
 		if (!patch) {
 			errorMessage = format('tasks.unsupportedStatus', { status });
 			return;
 		}
 		errorMessage = '';
+		isMutating = true;
 		try {
 			await ApiClient.request<ApiTask>(statusPatchEndpoint(id), {
 				method: 'PATCH',
 				body: patch.body
 			});
-			await loadTasks();
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.changeTaskStatus');
+			throw error_;
+		} finally {
+			isMutating = false;
+		}
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
 		}
 	}
 
-	async function changeAssignee(id: string, assigneeId: string | null) {
+	async function changeAssignee(id: string, assigneeId: string | null): Promise<void> {
 		errorMessage = '';
+		isMutating = true;
 		try {
 			await ApiClient.request<ApiTask>(statusPatchEndpoint(id), {
 				method: 'PATCH',
 				body: assigneePatchBody(assigneeId).body
 			});
-			await loadTasks();
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.assignTask');
+			throw error_;
+		} finally {
+			isMutating = false;
+		}
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
 		}
 	}
 
-	async function deleteTask(task: BoardTask) {
+	async function deleteTask(task: BoardTask): Promise<void> {
 		errorMessage = '';
 		successMessage = '';
+		isMutating = true;
 		try {
 			await ApiClient.request<void>(taskDeleteEndpoint(task.id), {
 				method: 'DELETE'
 			});
-			successMessage = format('tasks.deleted', { title: task.title });
-			await loadTasks();
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.deleteTask');
+			throw error_;
+		} finally {
+			isMutating = false;
+		}
+		successMessage = format('tasks.deleted', { title: task.title });
+		try {
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.loadTasks');
 		}
 	}
 
@@ -230,6 +255,7 @@
 
 	{#if errorMessage}
 		<div
+			role="alert"
 			class="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
 		>
 			{errorMessage}
@@ -237,6 +263,7 @@
 	{/if}
 	{#if successMessage}
 		<div
+			role="status"
 			class="rounded-md border border-green-500/30 bg-green-500/5 p-3 text-sm text-green-700 dark:text-green-400"
 		>
 			{successMessage}
@@ -283,7 +310,7 @@
 
 		<div class="space-y-3 rounded-lg border p-4">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h2 class="font-semibold">{t['tasks.listTitle']}</h2>
+				<h2 id="task-list-title" tabindex="-1" class="font-semibold">{t['tasks.listTitle']}</h2>
 				<div class="flex items-center gap-2">
 					<Label for="task-assignee-filter" class="text-xs">{t['tasks.filterAssignee']}</Label>
 					<select
@@ -308,6 +335,7 @@
 				<KanbanBoard
 					{tasks}
 					{assigneeOptions}
+					busy={isMutating}
 					onStatusChange={changeStatus}
 					onAssigneeChange={changeAssignee}
 					onDeleteTask={deleteTask}

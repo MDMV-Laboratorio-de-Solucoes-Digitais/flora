@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { tick } from 'svelte';
 	import { BOARD_COLUMNS, groupByStatus, isValidMove } from './kanban.svelte';
-	import { resolveAssigneeLabel } from './status-patch.svelte';
+	import { resolveAssigneeLabel, resolveSelectOutcome } from './status-patch.svelte';
 	import type { BoardAssigneeOption, BoardTask } from './types';
 	import { format, t } from '$lib/i18n';
 
@@ -16,13 +17,15 @@
 		assigneeOptions = [],
 		onStatusChange,
 		onAssigneeChange,
-		onDeleteTask
+		onDeleteTask,
+		busy = false
 	}: {
 		tasks: BoardTask[];
 		assigneeOptions?: readonly BoardAssigneeOption[];
-		onStatusChange: (id: string, status: string) => void;
-		onAssigneeChange?: ((id: string, assigneeId: string | null) => void) | undefined;
-		onDeleteTask?: ((task: BoardTask) => void) | undefined;
+		onStatusChange: (id: string, status: string) => Promise<void>;
+		onAssigneeChange?: ((id: string, assigneeId: string | null) => Promise<void>) | undefined;
+		onDeleteTask?: ((task: BoardTask) => Promise<void>) | undefined;
+		busy?: boolean;
 	} = $props();
 
 	const grouped = $derived(groupByStatus(tasks));
@@ -52,20 +55,49 @@
 		draggedId = null;
 		draggedFromStatus = null;
 		if (!id || !isValidMove(from, targetStatus)) return;
-		onStatusChange(id, targetStatus);
+		void applyStatusDrag(id, targetStatus);
 	}
 
-	function handleStatusSelect(task: BoardTask, event: Event) {
-		const nextStatus = (event.currentTarget as HTMLSelectElement).value;
-		if (nextStatus && nextStatus !== task.status) {
-			onStatusChange(task.id, nextStatus);
+	async function applyStatusDrag(id: string, targetStatus: string) {
+		try {
+			await onStatusChange(id, targetStatus);
+		} catch {
+			// The parent already surfaced the failure in its error banner.
 		}
 	}
 
-	function handleAssigneeSelect(task: BoardTask, event: Event) {
+	async function handleStatusSelect(task: BoardTask, event: Event) {
+		const select = event.currentTarget as HTMLSelectElement;
+		const attempted = select.value;
+		if (!attempted || attempted === task.status) {
+			select.value = task.status;
+			return;
+		}
+		let isApplied = true;
+		try {
+			await onStatusChange(task.id, attempted);
+		} catch {
+			isApplied = false;
+		}
+		select.value = resolveSelectOutcome(isApplied, task.status, attempted);
+	}
+
+	async function handleAssigneeSelect(task: BoardTask, event: Event) {
 		if (!onAssigneeChange) return;
-		const value = (event.currentTarget as HTMLSelectElement).value;
-		onAssigneeChange(task.id, value || null);
+		const select = event.currentTarget as HTMLSelectElement;
+		const attempted = select.value;
+		const persisted = task.assignee_id ?? '';
+		if (attempted === persisted) {
+			select.value = persisted;
+			return;
+		}
+		let isApplied = true;
+		try {
+			await onAssigneeChange(task.id, attempted || null);
+		} catch {
+			isApplied = false;
+		}
+		select.value = resolveSelectOutcome(isApplied, persisted, attempted);
 	}
 
 	function hasOption(id: string | null | undefined): boolean {
@@ -73,7 +105,14 @@
 	}
 </script>
 
-<div class="flex h-full w-full scrollbar-thin gap-4 overflow-x-auto p-2">
+<div
+	id="task-board"
+	tabindex="-1"
+	aria-busy={busy}
+	role="group"
+	aria-label={t['tasks.listTitle']}
+	class="flex h-full w-full scrollbar-thin gap-4 overflow-x-auto p-2"
+>
 	{#each grouped as col (col.id)}
 		<div
 			class="flex h-full min-h-[200px] w-80 shrink-0 flex-col rounded-xl bg-muted/40 p-3"
@@ -105,7 +144,12 @@
 									<span
 										class="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground"
 									>
-										{resolveAssigneeLabel(task, assigneeOptions, t['tasks.unassigned'])}
+										{resolveAssigneeLabel(
+											task,
+											assigneeOptions,
+											t['tasks.unassigned'],
+											t['tasks.unknownAssignee']
+										)}
 									</span>
 								</div>
 							</CardHeader>
@@ -136,7 +180,12 @@
 											<option value="">{t['tasks.unassigned']}</option>
 											{#if task.assignee_id && !hasOption(task.assignee_id)}
 												<option value={task.assignee_id}>
-													{resolveAssigneeLabel(task, assigneeOptions, t['tasks.unassigned'])}
+													{resolveAssigneeLabel(
+														task,
+														assigneeOptions,
+														t['tasks.unassigned'],
+														t['tasks.unknownAssignee']
+													)}
 												</option>
 											{/if}
 											{#each assigneeOptions as option (option.id)}
@@ -152,9 +201,27 @@
 													size="sm"
 													variant="destructive"
 													class="h-7 px-2 text-xs"
-													onclick={() => {
+													onclick={async () => {
 														confirmingDeleteId = null;
-														onDeleteTask?.(task);
+														let isDeleted = true;
+														if (onDeleteTask) {
+															try {
+																await onDeleteTask(task);
+															} catch {
+																isDeleted = false;
+															}
+														}
+														await tick();
+														if (isDeleted) {
+															const target =
+																document.querySelector<HTMLElement>('#task-board') ??
+																document.querySelector<HTMLElement>('#task-list-title');
+															target?.focus();
+														} else {
+															document
+																.querySelector<HTMLElement>(`#task-delete-${task.id}`)
+																?.focus();
+														}
 													}}
 												>
 													{t['tasks.deleteConfirm']}
@@ -163,13 +230,18 @@
 													size="sm"
 													variant="outline"
 													class="h-7 px-2 text-xs"
-													onclick={() => (confirmingDeleteId = null)}
+													onclick={async () => {
+														confirmingDeleteId = null;
+														await tick();
+														document.querySelector<HTMLElement>(`#task-delete-${task.id}`)?.focus();
+													}}
 												>
 													{t['tasks.deleteCancel']}
 												</Button>
 											</div>
 										{:else}
 											<Button
+												id={`task-delete-${task.id}`}
 												size="sm"
 												variant="outline"
 												class="h-7 self-start px-2 text-xs"
