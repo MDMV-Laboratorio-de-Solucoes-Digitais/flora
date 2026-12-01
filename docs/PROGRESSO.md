@@ -717,5 +717,5 @@ permanecem intactas; apenas acréscimos.
 
 ### Estado verificado — 2026-12-01 (ciclo 135; append-only)
 
-- Ciclo 135 (`135-password-generator`, `#462..#465`, SemVer `0.19.0 -> 0.20.0`, fecha `BF-PG-01`): gerador CSPRNG `xxxxxx-xxxxxx-xxxxxx-xxxxxx` (`passwordGenerator.ts`, `PasswordGeneratorField.svelte`) no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio `409` anti-takeover e `Debug` redacted.
+- Ciclo 135 (`135-password-generator`, `#462..#465`, SemVer `0.20.0 -> 0.21.0`, fecha `BF-PG-01`): gerador CSPRNG `xxxxxx-xxxxxx-xxxxxx-xxxxxx` (`passwordGenerator.ts`, `PasswordGeneratorField.svelte`) no Bootstrap e em `/settings` (`MemberManager.svelte`) + provisionamento local atômico em `POST /api/v1/roles/members` sob `TenantTx` com bloqueio `409` anti-takeover e `Debug` redacted.
 - **[EV]** `contract::rbac::db::db_` `6/6`, `check_gate_integrity.py` `PASS (11 legs / 93 total)`, Vitest `server` `94/94`, `bun run test:e2e` `4 passed` + `18/18` WCAG 2.2 AA `sem achados`, 8 capturas Before/After `HTTP 200` em Gist público (`ea4a25bcf33d0f407cfa60143f7b7706`). **[NV]** CI remoto, ACR, merge e produção.
