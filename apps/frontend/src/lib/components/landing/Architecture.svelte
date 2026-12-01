@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Braces, GitBranch, Lock } from '@lucide/svelte';
+	import { Lock, ShieldCheck, Users } from '@lucide/svelte';
 	import type { Component } from 'svelte';
 	import ContourField from './ContourField.svelte';
 	import Reveal from './Reveal.svelte';
@@ -16,46 +16,44 @@
 	const layers: Layer[] = [
 		{
 			index: '01',
-			label: 'Experiência',
-			role: 'superfície',
-			caption: 'Uma interface, duas superfícies: o navegador e o desktop, com o mesmo núcleo.',
-			chips: ['Web', 'Tauri', 'Svelte 5'],
-			flow: 'http · websocket'
+			label: 'Sua equipe',
+			role: 'quem usa',
+			caption: 'Acesso pelo navegador ou pelo computador, com a mesma experiência para todo mundo.',
+			chips: ['navegador', 'computador', 'mesma conta'],
+			flow: 'acesso seguro'
 		},
 		{
 			index: '02',
-			label: 'Aplicação',
-			role: 'núcleo',
-			caption:
-				'O domínio em Rust expõe contratos por trait; a borda HTTP fala Axum e autentica cada sessão.',
-			chips: ['Flora API', 'Rust + Axum', 'OIDC', 'RBAC', 'WebSocket'],
-			flow: 'sqlx · postgres'
+			label: 'MDMV',
+			role: 'quem cuida',
+			caption: 'A MDMV instala, configura, atualiza e treina a sua equipe.',
+			chips: ['instalação', 'atualizações', 'treinamento'],
+			flow: 'acompanhamento'
 		},
 		{
 			index: '03',
-			label: 'Dados',
-			role: 'persistência',
-			caption:
-				'Postgres é a fonte da verdade. Os serviços auxiliares entram só quando a escala pede.',
-			chips: ['PostgreSQL 18', 'SQLx', 'Valkey', 'RustFS', 'Meilisearch', 'ZITADEL']
+			label: 'Sua empresa',
+			role: 'onde fica',
+			caption: 'Os servidores, o banco de dados e os arquivos ficam no ambiente que você controla.',
+			chips: ['seus servidores', 'seus arquivos', 'seu histórico']
 		}
 	];
 
 	const principles: { icon: Component; title: string; body: string }[] = [
 		{
 			icon: Lock,
-			title: 'Sem SaaS no caminho',
-			body: 'Nenhuma requisição da sua equipe passa por um servidor que você não opera.'
+			title: 'No seu ambiente',
+			body: 'As conversas, tarefas e arquivos ficam no ambiente que você controla.'
 		},
 		{
-			icon: Braces,
-			title: 'Contratos por trait',
-			body: 'Cada módulo depende de interfaces, não de implementações — trocar um serviço não reescreve o núcleo.'
+			icon: Users,
+			title: 'Acesso por pessoa',
+			body: 'Cada pessoa vê o que precisa. Você define as permissões.'
 		},
 		{
-			icon: GitBranch,
-			title: 'Migrações auditáveis',
-			body: 'O schema evolui em migrações versionadas no repositório, revisáveis como qualquer outro código.'
+			icon: ShieldCheck,
+			title: 'A informação é sua',
+			body: 'A informação fica no seu banco de dados. Se precisar mudar, ela continua acessível.'
 		}
 	];
 </script>
@@ -71,15 +69,15 @@
 
 	<div class="relative mx-auto w-full max-w-[1200px] px-5 sm:px-8">
 		<Reveal>
-			<p class="font-mono text-[10px] tracking-[0.24em] text-flora-bright uppercase">Arquitetura</p>
+			<p class="font-mono text-[10px] tracking-[0.24em] text-flora-bright uppercase">Controle</p>
 			<h2
 				class="mt-4 font-display text-[clamp(2.1rem,4.4vw,3.8rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance text-paper"
 			>
-				Soberania não é um recurso. É a fundação.
+				Os dados da sua empresa ficam na sua empresa.
 			</h2>
 			<p class="mt-5 max-w-[62ch] text-[15px]/[1.75] text-paper/70">
-				A stack inteira roda no seu servidor. O caminho entre a sua equipe e os seus dados não passa
-				por SaaS.
+				O Flora Workspace roda no ambiente que você escolher. A MDMV instala e cuida da operação. A
+				informação continua sob a sua guarda.
 			</p>
 		</Reveal>
 

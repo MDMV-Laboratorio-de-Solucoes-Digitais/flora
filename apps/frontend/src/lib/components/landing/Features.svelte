@@ -23,45 +23,49 @@
 	const features: Feature[] = [
 		{
 			icon: MessagesSquare,
-			title: 'Mensagens em tempo real',
-			description: 'Canais, threads e notificações por WebSocket. Sem polling, sem atraso.',
-			footer: 'ws · sem polling',
+			title: 'Conversas que não se perdem',
+			description:
+				'Canais, conversas diretas e histórico pesquisável. As decisões ficam registradas, não espalhadas em grupos.',
+			footer: 'histórico único',
 			wide: true,
-			chips: ['canais', 'threads', 'presença']
+			chips: ['conversas', 'decisões', 'histórico']
 		},
 		{
 			icon: SquareKanban,
-			title: 'Tarefas que enxergam o todo',
-			description: 'Kanban com atribuição, prazos e busca integrada ao contexto.',
-			footer: 'kanban · prazos',
+			title: 'Tarefas com dono e prazo',
+			description:
+				'Cada demanda tem responsável, status e prazo. O gestor vê o andamento sem cobrar relatório.',
+			footer: 'visão do gestor',
 			tall: true
 		},
 		{
 			icon: FolderLock,
-			title: 'Arquivos sob seu controle',
-			description:
-				'Upload em streaming, SHA-256 e armazenamento local. RustFS quando você crescer.',
-			footer: 'sha-256 · rustfs'
+			title: 'Arquivos organizados e protegidos',
+			description: 'Contratos, propostas e documentos no lugar certo, com acesso por equipe.',
+			footer: 'acesso por equipe'
 		},
 		{
 			icon: Search,
-			title: 'Busca nativa',
-			description: 'Full-text em PostgreSQL. Nada sai da sua infraestrutura.',
-			footer: 'postgres · full-text'
+			title: 'Busca que encontra tudo',
+			description:
+				'Procure em conversas, tarefas e arquivos. A informação deixa de depender da memória de alguém.',
+			footer: 'busca interna'
 		},
 		{
 			icon: ShieldCheck,
-			title: 'Identidade e permissões',
-			description: 'OIDC com PKCE, sessões verificadas e RBAC por organização.',
-			footer: 'oidc · pkce',
+			title: 'Permissões claras',
+			description:
+				'Cada pessoa acessa o que precisa. Dados sensíveis ficam restritos a quem tem autorização.',
+			footer: 'controle de acesso',
 			wide: true,
-			chips: ['sessões', 'organizações', 'rbac']
+			chips: ['permissões', 'equipes', 'acessos']
 		},
 		{
 			icon: Bell,
-			title: 'Notificações que não se perdem',
-			description: 'Deduplicação no banco, leitura consistente e tempo real.',
-			footer: 'dedupe · leitura consistente'
+			title: 'Avisos no momento certo',
+			description:
+				'Notificações de menções, prazos e aprovações. Os problemas aparecem antes de virarem incêndio.',
+			footer: 'em tempo real'
 		}
 	];
 
@@ -71,15 +75,15 @@
 <section id="recursos" class="relative scroll-mt-24 bg-paper py-20 sm:py-28 lg:py-32">
 	<div class="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
 		<Reveal>
-			<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Recursos</p>
+			<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Benefícios</p>
 			<h2
 				class="mt-4 font-display text-[clamp(2.1rem,4.4vw,3.8rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance text-ink"
 			>
-				Fundação pronta. Módulos que conversam.
+				Menos ferramentas. Mais controle.
 			</h2>
 			<p class="mt-5 max-w-[62ch] text-[15px]/[1.75] text-ink-soft">
-				Cada peça é um serviço com contrato claro. Você liga o que precisa e cresce sem reescrever o
-				núcleo.
+				O Flora Workspace organiza a informação que hoje vive em grupos, planilhas e e-mails. A
+				equipe ganha tempo e o gestor enxerga o que está acontecendo.
 			</p>
 		</Reveal>
 

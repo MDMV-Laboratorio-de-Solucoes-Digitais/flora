@@ -3,11 +3,11 @@
 	import FloraMark from './FloraMark.svelte';
 
 	const links = [
-		{ label: 'Produto', href: '#produto' },
-		{ label: 'Recursos', href: '#recursos' },
-		{ label: 'Arquitetura', href: '#arquitetura' },
-		{ label: 'Escala', href: '#escala' },
-		{ label: 'Licença', href: '#licenca' }
+		{ label: 'Na prática', href: '#produto' },
+		{ label: 'Benefícios', href: '#recursos' },
+		{ label: 'Controle', href: '#arquitetura' },
+		{ label: 'Crescer', href: '#escala' },
+		{ label: 'Implantação', href: '#licenca' }
 	] as const;
 
 	const focusRing =
@@ -39,7 +39,11 @@
 	<div
 		class="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8"
 	>
-		<a href="/" aria-label="Flora — página inicial" class="inline-flex rounded-[4px] {focusRing}">
+		<a
+			href="/"
+			aria-label="Flora Workspace — página inicial"
+			class="inline-flex rounded-[4px] {focusRing}"
+		>
 			<FloraMark size={26} />
 		</a>
 
@@ -51,7 +55,15 @@
 
 		<div class="hidden items-center gap-2 lg:flex">
 			<a href="/login" class="{ghostClass} h-9">Entrar</a>
-			<a href="/login" class="{primaryClass} h-9">Começar</a>
+			<a
+				href="https://mdmv.com.br/#contato"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="{primaryClass} h-9"
+			>
+				Falar com a MDMV
+				<span class="sr-only">(abre em nova aba)</span>
+			</a>
 		</div>
 
 		<button
@@ -96,7 +108,16 @@
 
 				<div class="mt-5 grid grid-cols-2 gap-2.5">
 					<a href="/login" onclick={close} class="{ghostClass} h-10">Entrar</a>
-					<a href="/login" onclick={close} class="{primaryClass} h-10">Começar</a>
+					<a
+						href="https://mdmv.com.br/#contato"
+						target="_blank"
+						rel="noopener noreferrer"
+						onclick={close}
+						class="{primaryClass} h-10"
+					>
+						Falar com a MDMV
+						<span class="sr-only">(abre em nova aba)</span>
+					</a>
 				</div>
 			</nav>
 		</div>

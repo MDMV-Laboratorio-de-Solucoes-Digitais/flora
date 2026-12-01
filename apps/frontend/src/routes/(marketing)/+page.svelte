@@ -11,10 +11,10 @@
 </script>
 
 <svelte:head>
-	<title>Flora — A suíte corporativa que cresce com você</title>
+	<title>Flora Workspace — a plataforma de trabalho da sua empresa</title>
 	<meta
 		name="description"
-		content="Flora é a suíte corporativa auto-hospedada em Rust: mensagens, tarefas, arquivos e busca na sua infraestrutura. AGPL-3.0, PostgreSQL e zero lock-in."
+		content="Conversas, tarefas, arquivos e busca em um só lugar, instalados no seu ambiente. A MDMV implanta e acompanha. Fale com a MDMV."
 	/>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />

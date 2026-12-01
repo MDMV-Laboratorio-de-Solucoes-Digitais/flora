@@ -25,66 +25,66 @@
 
 	const messages = [
 		{
-			name: 'Alice',
-			initials: 'AL',
+			name: 'Ana',
+			initials: 'AN',
 			time: '09:14',
-			text: 'Bem-vindo à Acme. O schema da Fase 0 está no ar.',
+			text: 'O contrato da Acme foi assinado. Vou colocar a versão final aqui.',
 			self: false
 		},
 		{
-			name: 'Bob',
-			initials: 'BO',
+			name: 'Bruno',
+			initials: 'BR',
 			time: '09:16',
-			text: 'Consegui subir o WebSocket em staging.',
+			text: 'A proposta da Nova Era está pronta para revisão.',
 			self: false
 		},
 		{
 			name: 'Você',
 			initials: 'VC',
 			time: '09:18',
-			text: 'Ótimo — vou revisar as migrações hoje.',
+			text: 'Ótimo. Vou revisar e responder até o fim do dia.',
 			self: true
 		}
 	];
 
-	const kanban = [
+	const taskColumns = [
 		{
 			title: 'A fazer',
 			dot: 'bg-ink/25',
 			cards: [
-				{ title: 'Migrar auth para RBAC', owner: 'Alice' },
-				{ title: 'Revisar ADR-011', owner: 'Bob' }
+				{ title: 'Revisar contrato da Acme', owner: 'Ana' },
+				{ title: 'Enviar proposta comercial', owner: 'Bruno' }
 			]
 		},
 		{
 			title: 'Em andamento',
 			dot: 'bg-flora',
 			cards: [
-				{ title: 'Fechar a Fase 0', owner: 'Você' },
-				{ title: 'Índices de busca', owner: 'Alice' }
+				{ title: 'Aprovar orçamento do mês', owner: 'Você' },
+				{ title: 'Organizar documentos fiscais', owner: 'Ana' }
 			]
 		},
 		{
-			title: 'Feito',
+			title: 'Concluído',
 			dot: 'bg-flora-bright',
 			cards: [
-				{ title: 'Schema de arquivos', owner: 'Bob' },
-				{ title: 'Heartbeat do WebSocket', owner: 'Alice' }
+				{ title: 'Preparar reunião de diretoria', owner: 'Bruno' },
+				{ title: 'Fechar relatório trimestral', owner: 'Você' }
 			]
 		}
 	] as const;
 
 	const files = [
-		{ name: 'contrato-fase-0.pdf', size: '2,4 MB', date: '12 nov' },
-		{ name: 'schema-fase-0.sql', size: '18 KB', date: '10 nov' },
-		{ name: 'ata-31-out.md', size: '6 KB', date: '09 nov' },
-		{ name: 'topologia.svg', size: '42 KB', date: '08 nov' }
+		{ name: 'Contrato - Acme.pdf', size: '2,4 MB', date: '12 nov' },
+		{ name: 'Proposta comercial.docx', size: '18 KB', date: '10 nov' },
+		{ name: 'Ata da diretoria.pdf', size: '6 KB', date: '09 nov' },
+		{ name: 'Organograma.pdf', size: '42 KB', date: '08 nov' }
 	] as const;
 
 	const results = [
-		{ title: 'Fechar a Fase 0', crumbs: ['Tarefas', 'Projeto Acme'], accent: 'Fase 0' },
-		{ title: 'Plano da Fase 0', crumbs: ['Conversas', '# geral'], accent: 'Fase 0' },
-		{ title: 'ADR-004: Postgres como fonte única', crumbs: ['Arquivos', 'docs/adr'], accent: null }
+		{ title: 'Contrato da Acme', crumbs: ['Tarefas', 'Projeto Acme'], accent: 'Contrato' },
+		{ title: 'Proposta comercial', crumbs: ['Arquivos', 'Comercial'], accent: null },
+		{ title: 'Ata da diretoria', crumbs: ['Arquivos', 'Diretoria'], accent: null }
 	] as const;
 
 	let active = $state<TabId>('conversas');
@@ -124,15 +124,15 @@
 	<div class="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
 		<Reveal>
 			<div class="max-w-[760px]">
-				<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">O dia a dia</p>
+				<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Na prática</p>
 				<h2
 					class="mt-4 font-display text-[clamp(2.1rem,4.4vw,3.8rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance text-ink"
 				>
-					Tudo o que a sua equipe faz, no mesmo solo.
+					A rotina da empresa em um só lugar.
 				</h2>
 				<p class="mt-5 max-w-[62ch] text-[15px]/[1.75] text-ink-soft">
-					Conversas, tarefas, arquivos e busca compartilham o mesmo contexto — e a mesma base de
-					dados que você hospeda.
+					Sua equipe conversa, distribui tarefas, guarda documentos e encontra o que precisa sem
+					pular de ferramenta em ferramenta.
 				</p>
 			</div>
 		</Reveal>
@@ -142,7 +142,7 @@
 				<div class="-mx-5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:mx-0 sm:px-0">
 					<div
 						role="tablist"
-						aria-label="Prévia do produto"
+						aria-label="Veja o Flora Workspace em uso"
 						tabindex="-1"
 						class="flex w-max gap-1 rounded-[6px] border border-hairline bg-paper p-1"
 						onkeydown={onKeydown}
@@ -183,12 +183,12 @@
 						<div class="flex items-center justify-between gap-3 border-b border-hairline px-2 pb-3">
 							<div class="flex items-center gap-2 text-sm font-semibold text-ink">
 								<Hash class="size-4 text-flora" aria-hidden="true" />
-								geral
+								diretoria
 							</div>
 							<span
 								class="rounded-full border border-hairline bg-paper-deep px-2.5 py-1 font-mono text-[9px] tracking-[0.14em] text-ink/65 uppercase"
 							>
-								ws · tempo real
+								histórico único
 							</span>
 						</div>
 						<ul class="mt-2 space-y-0.5">
@@ -213,7 +213,7 @@
 						<div
 							class="mt-3 flex items-center gap-2 rounded-[4px] border border-hairline bg-paper-deep/50 px-3 py-2.5"
 						>
-							<span class="flex-1 truncate text-xs text-ink/60">Escrever para #geral…</span>
+							<span class="flex-1 truncate text-xs text-ink/60">Escreva para a diretoria...</span>
 							<Paperclip class="size-3.5 text-ink/35" aria-hidden="true" />
 							<Send class="size-3.5 text-flora" aria-hidden="true" />
 						</div>
@@ -228,14 +228,13 @@
 						tabindex={0}
 						class="min-h-[320px] p-2 focus-visible:ring-2 focus-visible:ring-flora focus-visible:outline-none focus-visible:ring-inset sm:p-3"
 					>
-						<div class="mb-3 flex items-center justify-between gap-3 px-1">
+						<div class="mb-3 flex items-center px-1">
 							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase"
-								>kanban · rbac</span
+								>visão do gestor</span
 							>
-							<span class="font-mono text-[9px] text-ink/60">Fase 0</span>
 						</div>
 						<div class="grid gap-2 sm:grid-cols-3">
-							{#each kanban as column (column.title)}
+							{#each taskColumns as column (column.title)}
 								<div class="rounded-[4px] border border-hairline bg-paper-deep/50 p-2">
 									<div class="flex items-center justify-between gap-2 px-0.5">
 										<span class="flex items-center gap-1.5 text-[10px] font-semibold text-ink">
@@ -274,13 +273,8 @@
 					>
 						<div class="mb-2 flex items-center justify-between gap-3 px-1">
 							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase"
-								>arquivos · /acme</span
+								>acesso por equipe</span
 							>
-							<span
-								class="rounded-full border border-hairline bg-paper-deep px-2.5 py-1 font-mono text-[9px] tracking-[0.14em] text-ink/65 uppercase"
-							>
-								streaming local
-							</span>
 						</div>
 						<ul class="border-t border-hairline">
 							{#each files as file (file.name)}
@@ -298,7 +292,7 @@
 										class="inline-flex shrink-0 items-center gap-1 rounded-full border border-flora/25 bg-sprout-soft px-2 py-0.5 font-mono text-[9px] tracking-[0.06em] text-forest"
 									>
 										<CircleCheck class="size-3" aria-hidden="true" />
-										sha-256
+										acesso restrito
 									</span>
 								</li>
 							{/each}
@@ -316,7 +310,7 @@
 					>
 						<div class="mb-2 flex items-center justify-between gap-3 px-1">
 							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase"
-								>busca · full-text</span
+								>busca interna</span
 							>
 							<span class="font-mono text-[9px] text-ink/60">⌘K</span>
 						</div>
@@ -324,7 +318,7 @@
 							class="flex items-center gap-2 rounded-[4px] border border-hairline bg-paper-deep/50 px-3 py-2.5 focus-within:border-flora/50"
 						>
 							<Search class="size-4 shrink-0 text-ink/60" aria-hidden="true" />
-							<span class="flex-1 text-xs text-ink">fase 0</span>
+							<span class="flex-1 text-xs text-ink">contrato</span>
 							<span
 								class="rounded-[3px] border border-hairline bg-paper px-1.5 py-0.5 font-mono text-[9px] text-ink/60"
 								>⏎</span
@@ -361,7 +355,7 @@
 										<span
 											class="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-paper-deep px-2 py-0.5 font-mono text-[9px] tracking-[0.04em] text-ink/65"
 										>
-											source: postgres
+											resultado interno
 										</span>
 									</div>
 								</li>

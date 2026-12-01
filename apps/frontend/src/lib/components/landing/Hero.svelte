@@ -1,7 +1,7 @@
 <script lang="ts">
 	import {
+		ArrowDown,
 		ArrowRight,
-		ArrowUpRight,
 		Check,
 		CheckSquare,
 		FileText,
@@ -11,33 +11,33 @@
 	import FloraMark from './FloraMark.svelte';
 
 	const trust = [
-		{ label: 'Licença', value: 'AGPL-3.0' },
-		{ label: 'Núcleo', value: 'Rust + Axum' },
-		{ label: 'Dados', value: 'PostgreSQL 18' },
-		{ label: 'Saída', value: 'Zero lock-in' }
+		{ label: 'Custo', value: 'Sem mensalidade por usuário' },
+		{ label: 'Dados', value: 'Ficam na sua empresa' },
+		{ label: 'Implantação', value: 'Acompanhada pela MDMV' },
+		{ label: 'Crescimento', value: 'Sem trocar de sistema' }
 	];
 
 	const cards = [
 		{
 			icon: MessagesSquare,
-			label: 'Mensagens',
-			title: '# geral',
-			detail: '“Bem-vindo à Acme.”',
-			meta: 'ws · tempo real'
+			label: 'Conversas',
+			title: '# diretoria',
+			detail: '“O contrato foi assinado.”',
+			meta: 'histórico único'
 		},
 		{
 			icon: CheckSquare,
 			label: 'Tarefas',
-			title: 'Fechar a Fase 0',
-			detail: 'Prioridade alta · Alice',
-			meta: 'kanban · rbac'
+			title: 'Revisar contrato',
+			detail: 'Ana · hoje',
+			meta: 'visão do gestor'
 		},
 		{
 			icon: FileText,
 			label: 'Arquivos',
-			title: 'contrato.pdf',
-			detail: 'Streaming local · 2,4 MB',
-			meta: 'sha-256 verificado'
+			title: 'Contrato - Acme.pdf',
+			detail: 'Acesso restrito à diretoria',
+			meta: 'acesso por equipe'
 		}
 	] as const;
 
@@ -59,7 +59,7 @@
 	>
 		<div>
 			<p class="font-mono text-[10px] tracking-[0.26em] text-flora uppercase sm:text-[11px]">
-				Suíte corporativa auto-hospedada · AGPL-3.0
+				Flora Workspace · uma solução MDMV
 			</p>
 
 			<h1
@@ -70,29 +70,35 @@
 			</h1>
 
 			<p class="mt-7 max-w-[54ch] text-[15px]/[1.75] text-ink-soft sm:text-base/relaxed">
-				Flora é a suíte corporativa que reúne mensagens, tarefas, arquivos e busca em uma base Rust
-				que você controla. Do primeiro servidor à floresta inteira — sem trocar de stack, sem
-				entregar os dados.
+				Conversas, tarefas, arquivos e busca em um só lugar, instalados no seu ambiente. A sua
+				equipe trabalha junta, os dados ficam com você e a MDMV acompanha a implantação.
 			</p>
 
 			<div class="mt-9 flex flex-wrap items-center gap-3">
 				<a
-					href="/login"
+					href="https://mdmv.com.br/#contato"
+					target="_blank"
+					rel="noopener noreferrer"
 					class="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-[4px] bg-flora px-6 text-sm font-semibold text-paper transition-colors duration-200 hover:bg-forest focus-visible:ring-2 focus-visible:ring-flora focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus-visible:outline-none sm:w-auto"
 				>
-					Começar agora
+					Falar com a MDMV
 					<ArrowRight
 						class="size-4 transition-transform duration-200 group-hover:translate-x-0.5"
 					/>
+					<span class="sr-only">(abre em nova aba)</span>
 				</a>
 				<a
-					href="#arquitetura"
+					href="#produto"
 					class="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[4px] border border-hairline px-6 text-sm font-semibold text-ink transition-colors duration-200 hover:border-ink/30 hover:bg-paper-deep focus-visible:ring-2 focus-visible:ring-flora focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus-visible:outline-none sm:w-auto"
 				>
-					Ver a arquitetura
-					<ArrowUpRight class="size-4" />
+					Ver como funciona
+					<ArrowDown class="size-4" />
 				</a>
 			</div>
+
+			<p class="mt-4 text-xs text-ink/70">
+				Uma conversa para entender a sua operação, sem compromisso.
+			</p>
 
 			<dl
 				class="mt-12 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-hairline pt-6 sm:grid-cols-4"
@@ -118,15 +124,15 @@
 					<div class="flex items-center justify-between">
 						<FloraMark withWordmark={false} size={30} class="text-flora" />
 						<span class="font-mono text-[9px] tracking-[0.18em] text-ink/70 uppercase"
-							>flora/core</span
+							>Flora Workspace</span
 						>
 					</div>
 					<p class="mt-5 font-display text-[1.6rem] leading-[1.05] tracking-[-0.02em]">
-						Uma raiz.<br />Todos os módulos.
+						Uma plataforma.<br />Toda a empresa.
 					</p>
 					<div class="mt-5 flex items-center gap-2 font-mono text-[10px] text-ink/70">
 						<span class="size-1.5 rounded-full bg-flora-bright"></span>
-						operacional
+						pronto para usar
 					</div>
 				</div>
 

@@ -13,32 +13,32 @@
 	const tiers: Tier[] = [
 		{
 			number: '01',
-			name: 'Seed',
-			stack: 'Flora + PostgreSQL',
-			tagline: 'Um VPS. A suíte inteira.',
-			detail: 'Mensagens, tarefas, arquivos e busca em um único servidor PostgreSQL.',
-			badge: 'Ponto de partida'
+			name: 'Semente',
+			stack: 'Conversas, tarefas, arquivos e busca',
+			tagline: 'Para organizar a operação.',
+			detail: 'Um ambiente único para a equipe sair das ferramentas soltas.',
+			badge: 'Comece aqui'
 		},
 		{
 			number: '02',
-			name: 'Sprout',
-			stack: 'Seed + Valkey',
-			tagline: 'Tempo real para o time.',
-			detail: 'Presença e notificações instantâneas para a equipe inteira.'
+			name: 'Broto',
+			stack: 'Tudo da Semente + notificações',
+			tagline: 'Para ganhar velocidade.',
+			detail: 'A equipe decide mais rápido com avisos e colaboração em tempo real.'
 		},
 		{
 			number: '03',
-			name: 'Grove',
-			stack: 'Sprout + PGMQ + RustFS + Meilisearch + ZITADEL',
-			tagline: 'Workspace completo.',
-			detail: 'Fila de jobs, arquivos, busca e identidade em serviços dedicados.'
+			name: 'Bosque',
+			stack: 'Tudo do Broto + acessos e busca avançada',
+			tagline: 'Para acompanhar de perto.',
+			detail: 'Permissões por equipe, arquivos dedicados e busca em todo o histórico.'
 		},
 		{
 			number: '04',
-			name: 'Forest',
-			stack: 'Grove + réplicas, workers e observabilidade',
-			tagline: 'Para a organização inteira.',
-			detail: 'Réplicas de leitura, workers dedicados e métricas para crescer sem parar.'
+			name: 'Floresta',
+			stack: 'Tudo do Bosque + várias unidades',
+			tagline: 'Para crescer com segurança.',
+			detail: 'Múltiplas unidades, alta disponibilidade e acompanhamento da MDMV.'
 		}
 	];
 
@@ -50,14 +50,15 @@
 <section id="escala" class="relative scroll-mt-24 bg-paper-deep py-20 text-ink sm:py-28 lg:py-32">
 	<div class="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
 		<Reveal>
-			<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Escala</p>
+			<p class="font-mono text-[10px] tracking-[0.24em] text-flora uppercase">Crescer</p>
 			<h2
 				class="mt-4 font-display text-[clamp(2.1rem,4.4vw,3.8rem)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance text-ink"
 			>
 				Comece como semente. Cresça como floresta.
 			</h2>
 			<p class="mt-5 max-w-[62ch] text-[15px]/[1.75] text-ink-soft">
-				O mesmo código, a mesma stack. Você decide quando cada camada entra.
+				O Flora Workspace cresce junto com a empresa. Você começa pelo essencial e adiciona
+				capacidade quando a operação pedir.
 			</p>
 		</Reveal>
 
@@ -132,13 +133,11 @@
 				<p
 					class="font-display text-[clamp(1.25rem,2.4vw,1.7rem)] leading-snug tracking-[-0.02em] text-balance text-ink"
 				>
-					O mesmo código. A mesma stack. <em class="text-flora italic"
-						>Você decide quando crescer.</em
-					>
+					O mesmo Flora Workspace. A mesma equipe.
+					<em class="text-flora italic">Você decide quando cada camada entra.</em>
 				</p>
 				<p class="mt-3 max-w-[66ch] text-[13px]/[1.7] text-ink-soft">
-					Seed é o marco atual: tudo o que você vê acima já roda em um único VPS. Os níveis
-					seguintes são o mesmo código-base, apenas com mais serviços ligados.
+					A MDMV ajuda a escolher o ponto de partida certo para a sua empresa.
 				</p>
 			</div>
 		</Reveal>
