@@ -435,3 +435,11 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 ## Estado verificado — 2026-12-01 (ciclo 138 — fechamento Fase 0 RLS; append-only)
 
 - Ciclo 138 (`138-rls-ws-org`, `#474..#475`, `0.23.0 -> 0.24.0`): **Fase 0 do `RLS-01` 100% concluída** em todo o perímetro tenant (`org.rs`, `websocket.rs`, `select_organization`, `rbac.rs`, `hitl.rs`, `files.rs`, `search.rs`, `notifications.rs`, `channels.rs`, `tasks.rs`, `workspace.rs`). **[NV]** CI remoto, ACR e produção.
+
+## Estado verificado — 2026-12-01 (ciclo 139; append-only)
+
+- `[EV]` Ciclo 139 (`139-collaborative-workspace-tasks`) fecha `BF-TASK-01`: `GET /api/v1/tasks?workspace_id=` lista todas as tarefas ativas do workspace (com `assignee_name`, filtro `assignee_id` opcional); `/tasks` ganha seletor de status sem arraste (WCAG 2.2 SC 2.5.7), responsável, filtro e exclusão confirmada.
+- `[EV]` Local: contratos `tasks 8/8`, `notifications 6/6`, `check_gate_integrity.py` 11 legs / 94 total, Vitest server 100 testes, Playwright Chromium 4 passed com 0 achados WCAG 2.2 AA. Evidência: `.specify/validations/139-collaborative-workspace-tasks/evidence.md`.
+- `[EV]` Contagens por `find`: assessments=117, specs=124, validations=134, releases=120.
+- `[NV]` CI remoto no head do PR, ACR independente e promoção `dev -> main`.
+- Release proposta `0.24.0 -> 0.25.0` (documental; bump/tag ficam com o SWE).
