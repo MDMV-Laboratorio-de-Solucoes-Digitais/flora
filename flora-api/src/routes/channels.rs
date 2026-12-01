@@ -21,7 +21,7 @@ use flora_core::repositories::{
     PgUserRepository, PgWorkspaceRepository,
 };
 use flora_core::rls::{TenantTx, begin_tenant};
-use flora_core::traits::UserRepository;
+use sqlx::PgConnection;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
@@ -143,7 +143,12 @@ impl MessageResponse {
     }
 }
 
-async fn enrich_messages(state: &AppState, msgs: Vec<Message>) -> Result<Vec<MessageResponse>> {
+async fn enrich_messages(
+    state: &AppState,
+    executor: &mut PgConnection,
+    org_id: Uuid,
+    msgs: Vec<Message>,
+) -> Result<Vec<MessageResponse>> {
     let active: Vec<Message> = msgs.into_iter().filter(|m| !m.is_deleted).collect();
     if active.is_empty() {
         return Ok(Vec::new());
@@ -155,7 +160,9 @@ async fn enrich_messages(state: &AppState, msgs: Vec<Message>) -> Result<Vec<Mes
         .into_iter()
         .collect();
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let users = user_repo.find_by_ids(&sender_ids).await?;
+    let users = user_repo
+        .find_member_users_in_tx(executor, org_id, &sender_ids)
+        .await?;
     let by_id: HashMap<Uuid, User> = users.into_iter().map(|u| (u.id, u)).collect();
     Ok(active
         .into_iter()
@@ -166,9 +173,17 @@ async fn enrich_messages(state: &AppState, msgs: Vec<Message>) -> Result<Vec<Mes
         .collect())
 }
 
-async fn enrich_single_message(state: &AppState, msg: Message) -> Result<MessageResponse> {
+async fn enrich_single_message(
+    state: &AppState,
+    executor: &mut PgConnection,
+    org_id: Uuid,
+    msg: Message,
+) -> Result<MessageResponse> {
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let author = user_repo.find_by_id(msg.sender_id).await?;
+    let users = user_repo
+        .find_member_users_in_tx(executor, org_id, &[msg.sender_id])
+        .await?;
+    let author = users.into_iter().next();
     Ok(MessageResponse::with_author(msg, author.as_ref()))
 }
 
@@ -382,7 +397,7 @@ async fn list_messages(
                 limit,
             )
             .await?;
-            return Ok(msgs);
+            return enrich_messages(&state, tenant.executor(), org_id, msgs).await;
         }
 
         let page = PgMessageRepository::find_by_channel_id_in_tx(
@@ -392,12 +407,11 @@ async fn list_messages(
         )
         .await?;
 
-        Ok(page.items)
+        enrich_messages(&state, tenant.executor(), org_id, page.items).await
     }
     .await;
 
-    let msgs = finish_tenant_tx(tenant, outcome).await?;
-    let resp = enrich_messages(&state, msgs).await?;
+    let resp = finish_tenant_tx(tenant, outcome).await?;
     Ok(Json(resp))
 }
 
@@ -433,11 +447,14 @@ async fn post_message(
 
         let mut message = Message::new(channel_id, org_id, user_id, &req.content);
         message.thread_id = req.thread_id;
-        PgMessageRepository::create_in_tx(tenant.executor(), &message).await
+        let created = PgMessageRepository::create_in_tx(tenant.executor(), &message).await?;
+        let resp =
+            enrich_single_message(&state, tenant.executor(), org_id, created.clone()).await?;
+        Ok((created, resp))
     }
     .await;
 
-    let created = finish_tenant_tx(tenant, outcome).await?;
+    let (created, resp) = finish_tenant_tx(tenant, outcome).await?;
 
     // 019: best-effort reply notification (must not fail the message path).
     // It runs in its own tenant transaction after the message commit.
@@ -459,8 +476,6 @@ async fn post_message(
             "Failed to create reply notification"
         );
     }
-
-    let resp = enrich_single_message(&state, created).await?;
 
     emit_event(
         &state,
@@ -557,12 +572,12 @@ async fn edit_message(
 
         let mut updated = existing.clone();
         updated.content = req.content;
-        PgMessageRepository::update_in_tx(tenant.executor(), msg_id, &updated).await
+        let saved = PgMessageRepository::update_in_tx(tenant.executor(), msg_id, &updated).await?;
+        enrich_single_message(&state, tenant.executor(), org_id, saved).await
     }
     .await;
 
-    let saved = finish_tenant_tx(tenant, outcome).await?;
-    let resp = enrich_single_message(&state, saved).await?;
+    let resp = finish_tenant_tx(tenant, outcome).await?;
 
     emit_event(
         &state,
@@ -613,12 +628,11 @@ async fn delete_message(
         let deleted = PgMessageRepository::find_by_id_in_tx(tenant.executor(), msg_id)
             .await?
             .unwrap_or(existing);
-        Ok(deleted)
+        enrich_single_message(&state, tenant.executor(), org_id, deleted).await
     }
     .await;
 
-    let deleted = finish_tenant_tx(tenant, outcome).await?;
-    let resp = enrich_single_message(&state, deleted).await?;
+    let resp = finish_tenant_tx(tenant, outcome).await?;
 
     emit_event(
         &state,
