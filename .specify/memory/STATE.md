@@ -1497,3 +1497,161 @@ Efeitos de deploy em produção, estado ao vivo de proteção de branch/aprovado
 ### Correção append-only — 2026-11-26T19:50Z (referência de escalonamento)
 
 - A linha 1144 cita `.specify/memory/INBOX-flora-tudo-que-preciso-do-swe-2026-11-26.md` como local do pacote. **`[EV]` o arquivo não existe neste checkout**: `ls` retornou `No such file or directory` e `find .specify/memory -maxdepth 1 -name 'INBOX*'` listou apenas `INBOX-correcoes-revisao-interagentes-2026-11-21.md`. O pacote de escalonamento é o texto desta nota (`STATE.md:1133-1145`), não aquele caminho. A referência anterior fica marcada como histórica/`[NV]` e não deve ser usada como link de ação.
+
+## Fechamento verificativo — 2026-11-29T12:14Z (drenagem de PRs e escalonamento, append-only)
+
+**session_title:** `flora - drenagem de PRs e fechamento 80/20 v4.9` · **session_id:** `orch-20261129-121000Z-ciclo80v49`.
+
+- **[EV]** FONTE_FACTORY ao vivo `18be3fb3` (o prompt registrou `b1deab1`); nada transplantado. Gate autoritativo do ALVO `python3 scripts/ci/check_gate_integrity.py` (11 legs / 89 pisos); CI GitHub Actions; CLI `gh`; superfície CLI/HTTP, com Chromium/WCAG advisory. Venue 0.8: remoto, por baseline conhecido de timeout do gate agregado local; nenhum gate agregado local executado nesta janela.
+- **[EV]** Âncora: `github/dev=e47eadefac`, `github/main=a075a6ea8b`; checkout local em `fix/consolidate-checkout-20261127@87fa2dab8e`, 1 worktree, 0 stashes; `git diff github/dev -- AGENTS.md` vazio — o `M AGENTS.md` do status é defasagem do HEAD local, não reintrodução de afirmações obsoletas.
+- **[EV]** Fila drenada: PR [#443](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/443) (`dev→main`, head `e47eadefac`) aberto, 4 required contexts verdes e `mirror` advisory FAIL; revalidação publicada em https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/443#issuecomment-7255668110 . PR [#444](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/444) (base `dev`, head `0969c26684`) GREEN, ACR `correct` em https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/444#issuecomment-7255655806 . PR [#445](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/445) (base `fix/reconcile-forgejo-dev-into-github-dev`, head `1bf9995841`) GREEN, ACR sem bloqueio de código em https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/445#issuecomment-7255657410 . #444/#445 permanecem **`evidence_status: blocked`**: sem roteiro versionado em `.specify/validations/` e reconciliação Forgejo é decisão Tier-4 (FORGE-01).
+- **[EV]** ACRs independentes por agentes `reviewer` em contexto limpo, vereditos advisory; nenhum `APPROVE` de LLM, nenhum merge em `dev`/`main`, deploy, force-push, auto-merge ou alteração de proteção por agente.
+- **[INF]** Bloco 5: nenhum candidato `IMPLEMENTAÇÃO`/`CORREÇÃO` com consumidor externo nomeado e comportamento observável; os remanescentes são autorização/capacidade/refinamento. Sem DoD, sem Bloco 6 e sem novo PR de código.
+- **[NV]** validade das credenciais Coolify, decisão de reconciliação Forgejo, efeitos de produção e qualquer estado remoto após 12:14Z.
+
+## Fechamento verificativo — 2026-11-29T16:40Z (promoção humana observada, append-only)
+
+**session_title:** `flora - observação de promoção humana e fechamento 80/20 v4.9` · **session_id:** `orch-20261129-164000Z-ciclo80v49-observacao`.
+
+- **[EV]** `git fetch github dev main` atualizou `dev=e47eadefac..dbf4d34b9b` e `main=a075a6ea8b..e03820cefd`. `gh pr view` confirma [#444](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/444) MERGED às 13:55:15Z (base `dev`, merge `dbf4d34b9b`), [#445](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/445) MERGED às 13:55:17Z (merge `4c2bd5ef1d`) e [#443](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/443) MERGED às 14:13:55Z (base `main`, merge `e03820cefd`). Decisão humana observada via API; nenhum agente mesclou.
+- **[EV]** `gh pr list --state open` → `0`. Check-runs nos heads atuais: `frontend-build`, `rust-build`, `db-tests` success; `dependency-review` success/skipped (PR-only). Proteção de `dev`/`main`: 4 contexts required, `strict=true`, `enforce_admins=true`, `allow_deletions=false`, sem reviews obrigatórios. FONTE_FACTORY avançou para `89059bda`; nada transplantado.
+- **[EV]** Deploy automático em `main` confirmado por `gh api .../actions/runs`: `Build & Deploy Flora API — Production` success às 14:13:58Z e `Build & Deploy Flora Web — Production` success às 14:13:57Z no head `e03820cefd`; `workflow_dispatch` segue apenas como backup. Efeito real em produção: **[NV]**.
+- **[EV]** ACRs prévias permanecem advisory: #444 `correct` (comentário 7255655806), #445 sem bloqueio de código (comentário 7255657410), #443 `needs_change` corrigida e revalidada. Nenhum `APPROVE` de LLM substituiu gate.
+- **[INF]** Bloco 5: ainda sem candidato `IMPLEMENTAÇÃO`/`CORREÇÃO` com consumidor externo e comportamento observável; remanescentes são autorização/capacidade/refinamento. Anti-loop 0.9 respeitado: o delta registrado é real (três merges e deploy), não apenas recontagem; sem Bloco 6/7 de código por agente.
+- **[NV]** validade das credenciais Coolify, efeitos de produção, estado remoto após 16:40Z e confirmação humana final da política de CD — implementada, promovida e executada com sucesso nos workflows.
+
+## Fechamento verificativo — 2026-11-29T19:30Z (revalidação de gate e PARE, append-only)
+
+**session_title:** `flora - revalidação de gate e PARE 80/20 v4.9` · **session_id:** `orch-20261129-193051Z-ciclo80v49-gate-recheck`.
+
+- **[EV]** FONTE_FACTORY ao vivo `89059bda` (o prompt registra `b1deab1`, defasado); nada transplantado. Gate autoritativo do ALVO `python3 scripts/ci/check_gate_integrity.py`; CI GitHub Actions; CLI `gh`; superfície CLI/HTTP com Chromium/WCAG advisory. Venue 0.8: gate local com teto de tempo (295,54 s), remoto como autoridade de merge.
+- **[EV]** Âncora ao vivo: `github/dev=dbf4d34b9b`, `github/main=e03820cefd`; checkout em `fix/consolidate-checkout-20261127@87fa2dab8e`, 1 worktree, 0 stashes, `gh pr list --state open` → `[]`; proteção de `dev` com contexts `frontend-build`, `rust-build`, `db-tests`, `dependency-review`, `strict=true`, `enforce_admins=true`. Trabalho pré-existente em `STATE.md`/`docs/PROGRESSO.md` preservado; nenhum stage, commit, merge, deploy ou force-push.
+- **[EV]** Gate revalidado no estado atual, após os merges e o deploy de 29/11: `gate-integrity: PASS` (11 legs / 89 pisos, `GATE_RC=0`) e `deploy-workflows: PASS` (4 workflows automáticos por push, branch-guarded e fail-closed, `DEPLOY_RC=0`). Check-runs remotos nos heads atuais: required `success` em `dev` e `main` (`dependency-review` skipped em `main`, permitido); `mirror`, `e2e-browser`, `supply-chain-vet` e `build-and-push` também `success` — o `mirror` advisory FAIL de 26/11 não se repetiu.
+- **[EV]** Correção documental: `AGENTS.md` fora reescrito mais cedo nesta janela com afirmações falsas (10 módulos/10 legs/77 pisos, deploy manual-only, `oidc_mock.rs` inexistente, axe apenas informativo). Verificação direta na fonte (`flora-tests/src/contract/*.rs` = 11 módulos, `check_gate_integrity.py:42-54` = 89 pisos, `docker-production-api.yml:7-11` = push em `main`, `flora-tests/src/oidc_mock.rs` presente, `seed-flow.e2e.ts:59` = `expect(findings).toEqual([])`) restaurou o arquivo byte-a-byte ao de `github/dev` (`git diff github/dev -- AGENTS.md` vazio). A versão no HEAD local é que está defasada em 5 linhas.
+- **[EV]** Blocos 2–3: `backlog_de_fechamento` enumerado (BF-05/06, N1–N7) sem candidato com consumidor externo novo; matriz SDD fresca — 112 specs, 111 assessments, 9 bugs, 108 `validate.md`/`release.md`, gaps 001–009/025–042/043–046/085–122/123–126 e `feature.json` em 110. `check_gate_integrity.py` não lê nenhum desses artefatos: gaps são rastreabilidade, não bloqueio de gate. `codegraph status` RC 0 (305 arquivos / 3.596 nós / 9.275 arestas); Archify sem consumidor nomeado, nada finalizado.
+- **[INF]** Bloco 5: PARE mantido. Critério `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador 3125; filtro eliminatório reprova 100% dos itens (autorização Tier-4/SE, capacidade de runner, consumidor interno ou `fechamento=0`). O delta de 29/11 é humano e externo, não entrega de agente, e 128/129 já produziram apenas notas (0.9.3). Nenhuma DoD nova escrita; a que fechou a janela permanece a do ciclo 126 (`create_with_quota`, #438/#439).
+- **[NV]** efeitos reais em produção, validade das credenciais Coolify, confirmação humana final da política de CD e qualquer estado remoto após 19:30Z.
+
+## Escolha 80/20 e DoD — 2026-11-30T01:21Z (RLS Fase 0, append-only)
+
+**session_title:** `flora - RLS Fase 0: wrapper de transação tenant (incremento tasks)` · **session_id:** `orch-20261130T012127Z-rls-fase0`.
+
+- **[EV]** Delta externo que destrava o ciclo: o SWE autorizou os cinco atos operacionais da Fase 4 do RLS, condicionados a Fases 0–3 verdes (`concurrency.jsonl` não registrava essa autorização até 29/11 16:40Z). Fila de PRs vazia; `github/dev=origin/dev=dbf4d34b9b`; gate verde nos quatro required contexts; proteção `strict=true`/`enforce_admins=true`. FONTE_FACTORY `89059bda` — nada transplantado.
+- **[INF]** Bloco 5: critério `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador 3125. Único candidato que passa no filtro eliminatório: `IMPLEMENTAÇÃO` — wrapper de transação tenant com GUC derivado de `require_org()`; consumidor = membros de workspace multi-tenant (defesa em profundidade, ADR-0005); comportamento observável = `set_config('app.current_organization_id',$org,true)` como primeira instrução da transação e falha fechada sem GUC. Pontuação estimada `5×4×3×1×2 = 120/3125` (esforço alto: 9 arquivos de rotas, 91 usos de `db_pool`). Demais candidatos reprovados: advisory do checklist (`fechamento=0`), capacidade (ato do SWE, não código), prosa de docs (REFINIMENTO).
+- **DoD (0.9):** artefato final = wrapper `TenantTx` em `flora-core` + migração do slice `/api/v1/tasks` + contratos DB de fail-closed e cross-org + `validate.md`/`release.md` do incremento. Consumidor nomeado = membro autenticado que cria/lista tarefas no workspace. Comando que prova = `cargo test -p flora-tests contract::tasks::db_` com GUC ativo/ausente e `python3 scripts/ci/check_gate_integrity.py` (89 pisos, `RC=0`). Item do backlog que passa a fechado = BF-05/RLS-01 sai de "autorização pendente" para "Fases 0–3 provadas em DB descartável", **sem** promoção de policies/`FORCE` em runtime — os atos operacionais da Fase 4 continuam com o SWE. As demais rotas (`channels`, `files`, `notifications`, `rbac`, `workspace`, `hitl`, `messages`, `search`) ficam explicitamente para PRs incrementais seguintes; não são reclassificadas como concluídas.
+
+## Escalonamento 80/20 — 2026-11-30T02:29Z (RLS Fase 0, append-only)
+
+**session_title:** `flora - RLS Fase 0: wrapper de transação tenant (incremento tasks)` · **session_id:** `orch-20261130T012127Z-rls-fase0`.
+
+### Contexto
+
+Ciclo aberto após o SWE autorizar os cinco atos operacionais da Fase 4 do RLS, condicionados a Fases 0–3 verdes. DoD escrita antes do Bloco 6 em `STATE.md:1535-1541`. Âncora: `github/dev@dbf4d34b9b` → `905adbe5d0` (PR #446) → `cfb3f76c2a` (reconciliação #449). `FONTE_FACTORY=89059bda`; nada transplantado.
+
+### Inventário implementado
+
+`flora-core/src/rls.rs` com `begin_tenant`/`TenantTx` (GUC `app.current_organization_id` via `set_config(...,true)` como primeira instrução, `reassert` antes do commit); cinco handlers de `/api/v1/tasks` migrados para a mesma transação; variantes `*_in_tx` em repositório/serviço; três contratos DB `db_` novos; piso `tasks` 4→7 em lockstep em `check_gate_integrity.py:49` e `rust.yml:117`. Fora do PR: policies/`FORCE` em runtime, papéis/credenciais, connection string, tag e as demais rotas.
+
+### Evidência confirmada
+
+`[EV]` `cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo test -p flora-tests 'contract::tasks::db::db_' -- --ignored --test-threads=1` → 7 passed; `check_gate_integrity.py` PASS, 11 legs / 92 pisos, RC 0. Prova em PG18 descartável: GUC válido → 1, sem GUC → 0, cross-org → 0, mutation → 1, restaurado → 0, rollback → baseline 2. Correções de desenho documentadas em `.specify/validations/127-rls-tenant-tx/db-proof-plan.md` §9. Roteiro e evidência: `.specify/validations/127-rls-tenant-tx/{test-roadmap,evidence}.md`. Check-runs required no head exato `cfb3f76c2a`: quatro verdes (dependency-review success/skipped conforme o evento).
+
+### Agentic Code Review — idas e vindas
+
+PR [#446](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446): `needs_change` advisory, sem blockers P0/P1 ([comentário](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446#issuecomment-7266714854)); P2 (guards fora da transação) e dois P3 registrados. PR [#449](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/449): `correct` ([comentário](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/449#issuecomment-7266968218)). PR [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450): `correct` ([comentário](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450#issuecomment-7267052081)). Nenhum `APPROVE` de LLM substituiu gate. PR #447 foi fechado sem merge por topologia (`main` não ancestral de `dev`); PR #448 fechado porque o head `main` ficava BEHIND sob proteção `strict`.
+
+### Evidência operacional
+
+PR de entrega [#446](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446) MERGED em `dev` às 02:07:39Z (`905adbe5d0`); reconciliação [#449](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/449) MERGED em `dev` às 02:24:11Z (`cfb3f76c2a`); `git merge-base --is-ancestor github/main github/dev` → RC 0. Promoção [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450) aberta e escalada — **nenhum merge de `main`, deploy, tag, force-push ou mudança de proteção por agente**.
+
+### O que resta ao SWE
+
+1. Decidir a promoção em [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450); estado remoto após 02:29Z é `[NV]`.
+2. Executar os cinco atos da Fase 4 na ordem obrigatória (papéis PG, connection string, policies/FORCE staging→produção, suítes required, tag) conforme [ADR-0006](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/blob/main/docs/adr/0006-rollout-rls-sem-required-check-condicional.md) e [canário 067](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/blob/main/docs/research/2026-11-18-067-c6-canary-rls-design.md).
+3. Fechar P2/P3 da ACR [#446](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446#issuecomment-7266714854) no próximo incremento; migrar as demais rotas tenant-scoped.
+4. Revalidar ao vivo os contexts do PR #450 antes de qualquer decisão.
+
+### Riscos, limitações e rollback
+
+RLS permanece inerte em runtime; nada foi aplicado em ambiente real. Rollback do código: revert dos merges `905adbe5d0`/`cfb3f76c2a` com sincronização em `dev`. Rollback do canário: `NO FORCE` + `DISABLE` + `DROP POLICY`, filtros da app mantidos, sem dado destrutivo.
+
+### `[NV]`
+
+Efeitos de promoção/deploy, estado de RLS em produção, credenciais e qualquer estado remoto posterior a 02:29Z.
+
+### Issues relacionadas
+
+Refs ADR-0005, ADR-0006, canário 067, PRs [#446](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446), [#449](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/449), [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450). Nenhuma issue do GitHub fechada.
+
+### Fechamento
+
+Porta 0.6 atingida: incremento implementado, mesclado em `dev` e escalado ao SWE. Próximo 80/20 depende de decisão/capacidade externa; abrir ciclo novo por hábito seria loop improdutivo (0.9.3).
+
+## Escolha 80/20 e DoD — 2026-11-30T02:34Z (RLS Fase 0b: guards na transação, append-only)
+
+**session_title:** `flora - RLS Fase 0b: guards BOLA na transação tenant` · **session_id:** `orch-20261130T023420Z-rls-guards`.
+
+- **[EV]** Gate de abertura v4.11: checkout compartilhado `fix/consolidate-checkout-20261127@87fa2da` com 3 tracked + 2 untracked do usuário (preservar); 1 worktree, 0 stashes; `github/dev=origin/dev=cfb3f76c2a`, `github/main=e03820cefd`, `main` ancestral de `dev` (RC 0); proteção `dev` com 4 contexts, `strict=true`, `enforce_admins=true`; `FONTE_FACTORY=89059bda`. Único PR aberto: [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450) (`dev→main`, head `cfb3f76c2a`, required contexts verdes, `UNSTABLE` por checks advisory) — **não mesclar**: registrado na fila do SWE com babysitter `active`.
+- **[INF]** Bloco 5: critério `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador 3125. Candidato elegível: `IMPLEMENTAÇÃO` — variantes `*_in_tx` dos guards `ensure_workspace_in_org`/`ensure_user_in_org`, com o mesmo executor da transação tenant. Consumidor = membro autenticado que cria/atualiza tarefa informando `workspace_id`/`assignee_id`; comportamento observável = guards passam a consultar `memberships`/`workspaces` dentro do GUC da transação, eliminando o P2 da ACR [#446](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446#issuecomment-7266714854). Pontuação `5×4×3×3×4 = 720/3125`. Candidatos reprovados: capacidade (ato do SWE), docs obsoletas (REFINIMENTO, entram como subproduto), promoção (já escalada).
+- **DoD (0.9):** artefato final = `ensure_workspace_in_org_in_tx` e `ensure_user_in_org_in_tx` em `flora-api/src/tenant.rs` recebendo `&mut PgConnection`, chamados por `tasks.rs` com `tenant.executor()`; contrato DB provando workspace/assignee cross-org rejeitados sob GUC ativo; correções documentais P3 do ciclo 127 como subproduto; `validate.md`/`release.md` do incremento. Comando que prova = `cargo test -p flora-tests 'contract::tasks::db::db_' -- --ignored --test-threads=1` e `python3 scripts/ci/check_gate_integrity.py` (11 legs / 92 pisos, RC 0). Item do backlog = RLS-01 avança e o P2 da ACR #446 é fechado. Nenhuma policy/`FORCE` em runtime.
+
+
+
+## Fechamento 80/20 — 2026-11-30T03:28Z (RLS Fase 0b, append-only)
+
+**session_title:** `flora - RLS Fase 0b: guards BOLA na transação tenant` · **session_id:** `orch-20261130T023420Z-rls-guards`.
+
+### Contexto
+
+Ciclo aberto para fechar o P2 da ACR do PR 446 (guards fora da transação) antes da promoção de `dev`. DoD escrita antes do Bloco 6 em `STATE.md:1590-1596`. Âncora `github/dev@cfb3f76c2a` → merge `6ee5e824f1`. `FONTE_FACTORY=89059bda`; nada transplantado. PR 450 permanece como único artefato pendente, agora com os dois incrementos.
+
+### Inventário implementado
+
+`PgWorkspaceRepository::find_by_id_in_tx` e `PgMembershipRepository::find_by_user_and_organization_in_tx` (mesmo SQL das versões da trait); `ensure_workspace_in_org_in_tx`/`ensure_user_in_org_in_tx` em `flora-api/src/tenant.rs` com `Validation { field }` idêntico; quatro call sites em `flora-api/src/routes/tasks.rs` passando `tenant.executor()`; dois contratos DB existentes estendidos com IDs concretos de duas orgs (sem novos `db_`, piso `tasks=7`); helpers alinhados a `NULLIF(current_setting(...),'')::uuid`; P3 documentais do ciclo 127 corrigidos como subproduto; `validate.md`/`release.md` do ciclo 128. Nenhuma policy, role, credencial, migration, workflow ou proteção alterada.
+
+### Evidência confirmada
+
+`[EV]` `cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo test -p flora-tests 'contract::tasks::db::db_' -- --ignored --test-threads=1` → 7 passed, 0 failed; `check_gate_integrity.py` PASS, 11 legs / 92 pisos; `git diff --check` RC 0. PG18 descartável na porta 15438: `set_config(...,true)` + `ROLLBACK` deixa placeholder `''` — corrigido nos helpers sem enfraquecer fail-closed. Check-runs required no head `6ee5e824f1`: quatro verdes.
+
+### Agentic Code Review — idas e vindas
+
+PR [#451](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/451): `correct`, sem blockers ([comentário](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/451#issuecomment-7267812388)); P3 remanescente (spec 128 template). PR [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450) reavaliado no head `6ee5e824f1`: `correct`, sem blockers ([comentário](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450#issuecomment-7267899860)); quatro P3 advisory (spec 128, §4/§7 do plano de prova, contratos com SQL local, helpers ociosos). Nenhum `APPROVE` de LLM substituiu gate.
+
+### Evidência operacional
+
+PR [#451](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/451) MERGED em `dev` às 2026-11-30T03:23:07Z (`6ee5e824f1`); 11 commits com paths explícitos; worktree limpa antes do merge. `git merge-base --is-ancestor github/main github/dev` → RC 0. PR de promoção [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450) aberto, comentado com este incremento, escalado ao SWE; babysitter `active`. Nenhum merge de `main`, deploy, tag, force-push ou mudança de proteção por agente.
+
+### O que resta ao SWE
+
+1. Decidir a promoção em [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450); estado remoto após 03:28Z é `[NV]`.
+2. Fase 4 do RLS: papéis PG, connection string, policies/FORCE staging→produção, suítes required e tag, nesta ordem ([ADR-0006](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/blob/main/docs/adr/0006-rollout-rls-sem-required-check-condicional.md), [canário 067](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/blob/main/docs/research/2026-11-18-067-c6-canary-rls-design.md)).
+3. P3 da ACR: preencher spec 128, alinhar §4/§7 do plano de prova ao §9, fortalecer contratos via `TenantTx`/`*_in_tx`, consolidar helpers ociosos.
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime. Rollback do código = commit reverso dos 11 commits; nenhum DDL de política precisa ser desfeito. Rollback do canário futuro: `NO FORCE` + `DISABLE` + `DROP POLICY`, filtros da app mantidos.
+
+### `[NV]` / Issues
+
+Promoção, deploy, credenciais e efeitos em produção. Refs ADR-0005, ADR-0006, PRs [#446](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/446), [#451](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/451), [#450](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/450). Nenhuma issue do GitHub fechada.
+
+### Fechamento
+
+Porta 0.6 atingida com o PR `dev→main` como único pendente deliberado, registrado com babysitter `active` e escalado ao SWE. Novo ciclo por hábito seria loop improdutivo (0.9.3).
+
+
+## Escolha 80/20 e DoD — 2026-11-30T12:17Z (RLS Fase 0c: notificações na transação, append-only)
+
+**session_title:** `flora - RLS Fase 0c: notificações na transação tenant` · **session_id:** `orch-20261130T121728Z-rls-notifications`.
+
+- **[EV]** Gate de abertura v4.11: checkout compartilhado `fix/consolidate-checkout-20261127@87fa2da` com 3 tracked + 2 untracked do usuário (preservar); 1 worktree, 0 stashes; `github/dev=origin/dev=6ee5e824f1`, `github/main=45c2ce0de8` (promoção do PR 450 feita pelo SWE, zero PRs abertos); **`main` não é ancestral de `dev`** — reconciliação `main→dev` obrigatória antes da próxima promoção. Proteção `dev`: 4 contexts, `strict=true`, `enforce_admins=true`; gate local PASS 11 legs/89 pisos no checkout antigo; `FONTE_FACTORY=89059bda`.
+- **[INF]** Bloco 5: critério `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador 3125. Candidato elegível: `IMPLEMENTAÇÃO` — migrar os 4 handlers de `flora-api/src/routes/notifications.rs` para `TenantTx`, com `*_in_tx` em `PgNotificationRepository` e guard via `ensure_user_in_org_in_tx`. Consumidor = membro autenticado que lista/marca notificações da própria organização; comportamento observável = todas as consultas de notificação passam a executar sob o GUC da transação. Pontuação `4×5×3×4×4 = 960/3125`. Reprovados: P3 documentais (REFINIMENTO, `fechamento=0`), Fase 4 (autorização Tier 4), capacidade (ato do SWE).
+- **DoD (0.9):** artefato final = `*_in_tx` para os cinco métodos usados pela rota (`find_unread_by_user_and_organization`, `find_by_user_and_organization`, `find_by_id`, `mark_as_read`, `mark_all_as_read_in_organization`), `notifications.rs` sem `db_pool` fora de `begin_tenant`, contrato DB existente estendido com cenário GUC ativo/cross-org (sem novas funções `db_`), `validate.md`/`release.md` do ciclo 129. Comando que prova = `cargo test -p flora-tests 'contract::notifications::db_' -- --ignored --test-threads=1` e `python3 scripts/ci/check_gate_integrity.py` (11 legs / 92 pisos, RC 0). Item do backlog = RLS-01 avança; nenhuma policy/`FORCE` em runtime.
+
+
+## Fechamento verificativo — 2026-11-30 (ciclo 130: herança e consolidação, append-only)
+
+- **[EV]** PR [#452](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/452) (`feature/129-rls-notifications`) mesclado em `dev` (`2d5c33b5fd`) com 4 required checks + advisory verdes; worktree `.specify/queue/worktrees/rls-notifications-20261130` desmontada.
+- **[EV]** Branch `chore/130-inherit-and-consolidate` aberta sobre `github/dev@2d5c33b5fd`: reconciliou `github/main@45c2ce0de8` (`git merge --no-edit`), aplicou `chore/speckit-1.4.3-upgrade` (`aa7be315b8`), unificou `TenantTx` única em `flora-api/src/routes/notifications.rs` (ACR A2 do PR `#452`), preencheu `specs/128-rls-tenant-guards/spec.md` (ACR P3 do PR `#451`), atualizou `AGENTS.md` para 11 legs / 92 contratos (`tasks 7`), preservou as adições append-only locais de `STATE.md` e `PROGRESSO.md`, moveu `FLORA_AGENTS_MD_SYNTHESIS_PLAN.md` para `.specify/queue/consolidation-archive-20261127/` e removeu `libws_lint_probe3.rmeta`.
+- **[EV]** Evidência executada: `contract::notifications::db_` (`6/6`), `contract::tasks::db::db_` (`7/7`) em PostgreSQL 18 descartável (`127.0.0.1:15441`, removido ao fim), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny check bans licenses sources`, `cargo test --workspace` (`55 + 36 + 21 + 36 = 148 passed`), `python3 scripts/ci/check_gate_integrity.py --remote` (`PASS`, 11 legs / 92 pisos), `python3 scripts/ci/check_deploy_workflows.py` + `--self-test` (`PASS`), `bun run check && bun run lint && bun run test:unit -- --run --project server && bun run build` (`PASS`).
+- **[NV]** CI remoto do PR 130, merge `--merge` em `dev`, poda de branches locais/remotas pós-merge, promoção `dev → main` e publicação de tag `vX.Y.Z`.
