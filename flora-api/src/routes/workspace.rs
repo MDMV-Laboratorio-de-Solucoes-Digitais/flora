@@ -11,11 +11,12 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use validator::Validate;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::{CreateWorkspaceInput, Permission, Role, UpdateWorkspaceInput, Workspace};
-use flora_core::repositories::{PgMembershipRepository, PgRoleRepository};
-use flora_core::traits::{MembershipRepository, RoleRepository};
+use flora_core::repositories::{PgMembershipRepository, PgRoleRepository, PgWorkspaceRepository};
+use flora_core::rls::{TenantTx, begin_tenant};
 
 use crate::extractors::AuthExtractor;
 
@@ -86,6 +87,26 @@ pub struct WorkspaceSwitchResponse {
     pub message: String,
 }
 
+/// Reasserts the tenant GUC and commits, or rolls back on any handler error.
+///
+/// The handler's original error is preserved; a rollback failure is secondary.
+async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Result<T> {
+    match outcome {
+        Ok(value) => {
+            if let Err(err) = tenant.reassert().await {
+                let _ = tenant.rollback().await;
+                return Err(err);
+            }
+            tenant.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tenant.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// Creates the workspace router.
 pub fn create_workspace_router() -> Router<AppState> {
     Router::new()
@@ -106,21 +127,30 @@ async fn list_workspaces(
         field: "organization_id".to_string(),
         message: m,
     })?;
-
     let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(auth.user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let user_id = auth.user_id;
 
-    let workspaces = state.workspace_service.list_workspaces(org_id).await?;
+    let outcome = async {
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    let response: Vec<WorkspaceResponse> = workspaces
-        .into_iter()
-        .map(WorkspaceResponse::from)
-        .collect();
+        let workspaces = workspace_repo
+            .find_by_organization_id_in_tx(tenant.executor(), org_id)
+            .await?;
+        Ok(Json(
+            workspaces
+                .into_iter()
+                .map(WorkspaceResponse::from)
+                .collect(),
+        ))
+    }
+    .await;
 
-    Ok(Json(response))
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `POST /api/v1/workspaces` — Create a new workspace.
@@ -133,38 +163,42 @@ async fn create_workspace(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let outcome = async {
+        let membership = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
-    if !can_create_workspace(&role) {
-        return Err(Error::Forbidden("Insufficient permissions".to_string()));
+        let role = role_repo
+            .find_by_id_and_organization_in_tx(tenant.executor(), membership.role_id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
+        if !can_create_workspace(&role) {
+            return Err(Error::Forbidden("Insufficient permissions".to_string()));
+        }
+
+        let input = CreateWorkspaceInput {
+            name: req.name,
+            description: req.description,
+        };
+        input.validate().map_err(Error::from)?;
+
+        let workspace = Workspace::new(org_id, &input.name, input.description);
+        workspace_repo
+            .create_in_tx(tenant.executor(), &workspace)
+            .await
     }
+    .await;
 
-    let input = CreateWorkspaceInput {
-        name: req.name,
-        description: req.description,
-    };
-
-    let workspace = state
-        .workspace_service
-        .create_workspace(org_id, input)
-        .await?;
-
-    tracing::info!(workspace_id = %workspace.id, org_id = %org_id, user_id = %user_id, "Workspace created");
-    Ok((
-        StatusCode::CREATED,
-        Json(WorkspaceResponse::from(workspace)),
-    ))
+    let created = finish_tenant_tx(tenant, outcome).await?;
+    tracing::info!(workspace_id = %created.id, org_id = %org_id, user_id = %user_id, "Workspace created");
+    Ok((StatusCode::CREATED, Json(WorkspaceResponse::from(created))))
 }
 
 /// `GET /api/v1/workspaces/{workspace_id}` — Get a workspace by ID.
@@ -177,25 +211,35 @@ async fn get_workspace(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    // Verify user is a member of the organization
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let outcome = async {
+        // Verify user is a member of the organization
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    // Verify workspace belongs to this organization
-    let workspace = state.workspace_service.get_workspace(workspace_id).await?;
+        // Verify workspace belongs to this organization
+        let workspace = workspace_repo
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::WorkspaceNotFound(workspace_id.to_string()))?;
 
-    if workspace.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "Workspace belongs to a different organization".to_string(),
-        ));
+        if workspace.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        Ok(Json(WorkspaceResponse::from(workspace)))
     }
+    .await;
 
-    Ok(Json(WorkspaceResponse::from(workspace)))
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `PATCH /api/v1/workspaces/{workspace_id}` — Update a workspace.
@@ -209,42 +253,61 @@ async fn update_workspace(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    // Verify workspace belongs to this organization
-    let existing = state.workspace_service.get_workspace(workspace_id).await?;
-    if existing.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "Workspace belongs to a different organization".to_string(),
-        ));
+    let outcome = async {
+        // Verify workspace belongs to this organization
+        let existing = workspace_repo
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::WorkspaceNotFound(workspace_id.to_string()))?;
+        if existing.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        // Verify user has permission to update workspaces in this org
+        let membership = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+
+        // Check if user has workspace:write or workspace:admin permission
+        let role = role_repo
+            .find_by_id_and_organization_in_tx(tenant.executor(), membership.role_id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
+        if !role.has_permission(Permission::WorkspaceWrite)
+            && !role.has_permission(Permission::WorkspaceAdmin)
+        {
+            return Err(Error::Forbidden("Insufficient permissions".to_string()));
+        }
+
+        req.validate().map_err(Error::from)?;
+
+        let workspace = Workspace {
+            id: existing.id,
+            organization_id: existing.organization_id,
+            name: req.name.unwrap_or(existing.name),
+            description: req.description.or(existing.description),
+            created_at: existing.created_at,
+            updated_at: chrono::Utc::now(),
+        };
+
+        workspace_repo
+            .update_in_tx(tenant.executor(), workspace_id, &workspace)
+            .await
     }
+    .await;
 
-    // Verify user has permission to update workspaces in this org
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-
-    // Check if user has workspace:write or workspace:admin permission
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
-    if !role.has_permission(Permission::WorkspaceWrite)
-        && !role.has_permission(Permission::WorkspaceAdmin)
-    {
-        return Err(Error::Forbidden("Insufficient permissions".to_string()));
-    }
-
-    let workspace = state
-        .workspace_service
-        .update_workspace(workspace_id, req)
-        .await?;
-
-    tracing::info!(workspace_id = %workspace.id, org_id = %org_id, user_id = %user_id, "Workspace updated");
-    Ok(Json(WorkspaceResponse::from(workspace)))
+    let updated = finish_tenant_tx(tenant, outcome).await?;
+    tracing::info!(workspace_id = %updated.id, org_id = %org_id, user_id = %user_id, "Workspace updated");
+    Ok(Json(WorkspaceResponse::from(updated)))
 }
 
 /// `DELETE /api/v1/workspaces/{workspace_id}` — Delete a workspace.
@@ -257,38 +320,46 @@ async fn delete_workspace(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    // Verify workspace belongs to this organization
-    let existing = state.workspace_service.get_workspace(workspace_id).await?;
-    if existing.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "Workspace belongs to a different organization".to_string(),
-        ));
+    let outcome = async {
+        // Verify workspace belongs to this organization
+        let existing = workspace_repo
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::WorkspaceNotFound(workspace_id.to_string()))?;
+        if existing.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        // Verify user has permission to delete workspaces in this org
+        let membership = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+
+        // Check if user has workspace:admin permission
+        let role = role_repo
+            .find_by_id_and_organization_in_tx(tenant.executor(), membership.role_id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
+        if !role.has_permission(Permission::WorkspaceAdmin) {
+            return Err(Error::Forbidden("Insufficient permissions".to_string()));
+        }
+
+        workspace_repo
+            .delete_in_tx(tenant.executor(), workspace_id)
+            .await
     }
+    .await;
 
-    // Verify user has permission to delete workspaces in this org
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let membership = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
-
-    // Check if user has workspace:admin permission
-    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
-    let role = role_repo
-        .find_by_id_and_organization(membership.role_id, org_id)
-        .await?
-        .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
-    if !role.has_permission(Permission::WorkspaceAdmin) {
-        return Err(Error::Forbidden("Insufficient permissions".to_string()));
-    }
-
-    state
-        .workspace_service
-        .delete_workspace(workspace_id)
-        .await?;
-
+    finish_tenant_tx(tenant, outcome).await?;
     tracing::info!(workspace_id = %workspace_id, org_id = %org_id, user_id = %user_id, "Workspace deleted");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -306,23 +377,35 @@ async fn switch_workspace(
         field: "organization_id".to_string(),
         message: m,
     })?;
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let user_id = auth.user_id;
 
-    // Verify user is a member of the organization
-    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
-    let _ = membership_repo
-        .find_by_user_and_organization(user_id, org_id)
-        .await?
-        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let outcome = async {
+        // Verify user is a member of the organization
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
 
-    // Fetch workspace and verify it belongs to the user's organization
-    let workspace = state.workspace_service.get_workspace(workspace_id).await?;
+        // Fetch workspace and verify it belongs to the user's organization
+        let workspace = workspace_repo
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::WorkspaceNotFound(workspace_id.to_string()))?;
 
-    if workspace.organization_id != org_id {
-        return Err(Error::Forbidden(
-            "Workspace belongs to a different organization".to_string(),
-        ));
+        if workspace.organization_id != org_id {
+            return Err(Error::Forbidden(
+                "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        Ok(workspace)
     }
+    .await;
+
+    let workspace = finish_tenant_tx(tenant, outcome).await?;
 
     tracing::info!(
         workspace_id = %workspace_id,
