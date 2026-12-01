@@ -1,131 +1,68 @@
-# Feature Specification: [FEATURE NAME]
+# Feature Specification: Guards BOLA dentro da transação tenant (RLS Fase 0b)
 
-**Feature Branch**: `[###-feature-name]`
+**Feature Branch**: `feature/128-rls-tenant-guards`
 
-**Created**: [DATE]
+**Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Implemented (PR #451)
 
-**Input**: User description: "$ARGUMENTS"
+**Input**: Ciclo 128 — Fase 0b do RLS (ADR-0005 fail-closed, ADR-0006 rollout em duas etapas, canário 067): migrar os guards BOLA (`ensure_workspace_in_org_in_tx` e `ensure_user_in_org_in_tx`) para executarem sobre `tenant.executor()` dentro da transação tenant do slice de tarefas, eliminando o último acesso via `state.db_pool` fora do GUC `app.current_organization_id` (achado ACR-P2 do PR #446).
 
 ## User Scenarios & Testing *(mandatory)*
 
-<!--
-  IMPORTANT: User stories should be PRIORITIZED as user journeys ordered by importance.
-  Each user story/journey must be INDEPENDENTLY TESTABLE - meaning if you implement just ONE of them,
-  you should still have a viable MVP (Minimum Viable Product) that delivers value.
+### User Story 1 - Validação BOLA de workspace e membro dentro da transação tenant (Priority: P1)
 
-  Assign priorities (P1, P2, P3, etc.) to each story, where P1 is the most critical.
-  Think of each story as a standalone slice of functionality that can be:
-  - Developed independently
-  - Tested independently
-  - Deployed independently
-  - Demonstrated to users independently
--->
+Como membro autenticado de uma organização, quero que as verificações de pertencimento de workspace e de membro nas rotas de tarefas executem dentro da mesma `TenantTx` que realiza a leitura e escrita da tarefa, garantindo que todas as consultas SQL da requisição operem sob o GUC `app.current_organization_id` da sessão verificada.
 
-### User Story 1 - [Brief Title] (Priority: P1)
+**Why this priority**: fecha o achado ACR-P2 do PR #446 eliminando consultas residuais fora do escopo transacional do GUC no slice de tarefas, sem alterar contratos HTTP, status codes ou DTOs.
 
-[Describe this user journey in plain language]
-
-**Why this priority**: [Explain the value and why it has this priority level]
-
-**Independent Test**: [Describe how this can be tested independently - e.g., "Can be fully tested by [specific action] and delivers [specific value]"]
+**Independent Test**: exercitar os handlers de `flora-api/src/routes/tasks.rs` contra PostgreSQL 18 descartável e verificar que `ensure_workspace_in_org_in_tx` e `ensure_user_in_org_in_tx` utilizam `tenant.executor()` e rejeitam seletores cross-org antes de qualquer mutação.
 
 **Acceptance Scenarios**:
 
-1. **Given** [initial state], **When** [action], **Then** [expected outcome]
-2. **Given** [initial state], **When** [action], **Then** [expected outcome]
+1. **Given** sessão verificada da org A, **When** `POST /api/v1/tasks` ou `GET /api/v1/tasks` valida `workspace_id` ou `assignee_id`, **Then** `ensure_workspace_in_org_in_tx` e `ensure_user_in_org_in_tx` consultam `PgWorkspaceRepository::find_by_id_in_tx` e `PgMembershipRepository::find_by_user_and_organization_in_tx` usando `tenant.executor()`.
+2. **Given** `workspace_id` ou `assignee_id` pertencente à org B em requisição autenticada na org A, **When** o handler executa os guards na transação tenant, **Then** a operação falha com erro de validação (422) e a transação executa `rollback()`.
+3. **Given** qualquer rota de `flora-api/src/routes/tasks.rs` migrada nos incrementos 127 e 128, **When** o código é inspecionado, **Then** nenhum caminho de consulta de workspace, membership ou tarefa usa `state.db_pool` fora de `begin_tenant`.
 
 ---
 
-### User Story 2 - [Brief Title] (Priority: P2)
+### User Story 2 - Contratos DB provando rejeição cross-org sob GUC ativo (Priority: P2)
 
-[Describe this user journey in plain language]
+Como mantenedor, quero que os contratos DB do módulo `tasks` comprovem a rejeição de `workspace_id` e `assignee_id` cross-org com `app.current_organization_id` ativo, mantendo os pisos determinísticos do gate intactos.
 
-**Why this priority**: [Explain the value and why it has this priority level]
+**Why this priority**: assegura que a mudança interna dos guards BOLA tenha cobertura observável em PostgreSQL 18 real sem enfraquecer o oráculo `check_gate_integrity.py`.
 
-**Independent Test**: [Describe how this can be tested independently]
+**Independent Test**: executar `cargo test -p flora-tests 'contract::tasks::db::db_' -- --ignored --test-threads=1` e `python3 scripts/ci/check_gate_integrity.py`.
 
 **Acceptance Scenarios**:
 
-1. **Given** [initial state], **When** [action], **Then** [expected outcome]
+1. **Given** `db_task_cross_org_workspace_rejected` e `db_task_patch_status_and_assignee_tristate`, **When** executados contra PostgreSQL 18 com duas organizações concretas e GUC ativo, **Then** ambos comprovam isolamento cross-org para workspace e atribuição de membro.
+2. **Given** os 11 legs configurados em `rust.yml` e `check_gate_integrity.py`, **When** o oráculo do gate é executado, **Then** reporta PASS com `tasks = 7` e `92 total`, sem `skipped` em required checks.
 
 ---
-
-### User Story 3 - [Brief Title] (Priority: P3)
-
-[Describe this user journey in plain language]
-
-**Why this priority**: [Explain the value and why it has this priority level]
-
-**Independent Test**: [Describe how this can be tested independently]
-
-**Acceptance Scenarios**:
-
-1. **Given** [initial state], **When** [action], **Then** [expected outcome]
-
----
-
-[Add more user stories as needed, each with an assigned priority]
 
 ### Edge Cases
 
-<!--
-  ACTION REQUIRED: The content in this section represents placeholders.
-  Fill them out with the right edge cases.
--->
-
-- What happens when [boundary condition]?
-- How does system handle [error scenario]?
+- `workspace_id` inexistente ou pertencente a outra organização produz o mesmo erro de validação (`workspace not found`), sem vazar existência cross-org.
+- `assignee_id` de usuário não membro da organização da sessão é rejeitado antes de criar ou atualizar a tarefa.
+- Falha em `reassert()` antes do `commit()` aciona `rollback()` preservando o erro original.
 
 ## Requirements *(mandatory)*
 
-<!--
-  ACTION REQUIRED: The content in this section represents placeholders.
-  Fill them out with the right functional requirements.
--->
-
 ### Functional Requirements
 
-- **FR-001**: System MUST [specific capability, e.g., "allow users to create accounts"]
-- **FR-002**: System MUST [specific capability, e.g., "validate email addresses"]
-- **FR-003**: Users MUST be able to [key interaction, e.g., "reset their password"]
-- **FR-004**: System MUST [data requirement, e.g., "persist user preferences"]
-- **FR-005**: System MUST [behavior, e.g., "log all security events"]
-
-*Example of marking unclear requirements:*
-
-- **FR-006**: System MUST authenticate users via [NEEDS CLARIFICATION: auth method not specified - email/password, SSO, OAuth?]
-- **FR-007**: System MUST retain user data for [NEEDS CLARIFICATION: retention period not specified]
-
-### Key Entities *(include if feature involves data)*
-
-- **[Entity 1]**: [What it represents, key attributes without implementation]
-- **[Entity 2]**: [What it represents, relationships to other entities]
+- **FR-001**: `flora-core/src/repositories/workspace_repository.rs` DEVE expor `PgWorkspaceRepository::find_by_id_in_tx(&mut PgConnection, Uuid)` preservando SQL, bindings e mapeamento de erros de `find_by_id`.
+- **FR-002**: `flora-core/src/repositories/membership_repository.rs` DEVE expor `PgMembershipRepository::find_by_user_and_organization_in_tx(&mut PgConnection, Uuid, Uuid)` preservando SQL, bindings e mapeamento de erros de `find_by_user_and_organization`.
+- **FR-003**: `flora-api/src/tenant.rs` DEVE expor `ensure_workspace_in_org_in_tx` e `ensure_user_in_org_in_tx` recebendo `&mut PgConnection` e aplicando validação fail-closed idêntica às versões não transacionais.
+- **FR-004**: Os handlers de `flora-api/src/routes/tasks.rs` DEVEM invocar exclusivamente os guards `*_in_tx` sobre `tenant.executor()` após `begin_tenant(&state.db_pool, org_id)`.
+- **FR-005**: Nenhuma migration, `CREATE POLICY`, `FORCE ROW LEVEL SECURITY`, alteração de role ou mudança em workflows de deploy DEVE ocorrer neste incremento.
+- **FR-006**: Os contratos DB `db_task_cross_org_workspace_rejected` e `db_task_patch_status_and_assignee_tristate` DEVEM exercer cenários cross-org concretos sob GUC ativo, preservando `tasks = 7` e `92 total` no gate.
 
 ## Success Criteria *(mandatory)*
 
-<!--
-  ACTION REQUIRED: Define measurable success criteria.
-  These must be technology-agnostic and measurable.
--->
-
 ### Measurable Outcomes
 
-- **SC-001**: [Measurable metric, e.g., "Users can complete account creation in under 2 minutes"]
-- **SC-002**: [Measurable metric, e.g., "System handles 1000 concurrent users without degradation"]
-- **SC-003**: [User satisfaction metric, e.g., "90% of users successfully complete primary task on first attempt"]
-- **SC-004**: [Business metric, e.g., "Reduce support tickets related to [X] by 50%"]
-
-## Assumptions
-
-<!--
-  ACTION REQUIRED: The content in this section represents placeholders.
-  Fill them out with the right assumptions based on reasonable defaults
-  chosen when the feature description did not specify certain details.
--->
-
-- [Assumption about target users, e.g., "Users have stable internet connectivity"]
-- [Assumption about scope boundaries, e.g., "Mobile support is out of scope for v1"]
-- [Assumption about data/environment, e.g., "Existing authentication system will be reused"]
-- [Dependency on existing system/service, e.g., "Requires access to the existing user profile API"]
+- **SC-001**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` e `cargo test --workspace` concluem com exit 0.
+- **SC-002**: Todos os 7 contratos `contract::tasks::db::db_*` passam contra PostgreSQL 18 (`7 passed; 0 failed`).
+- **SC-003**: `python3 scripts/ci/check_gate_integrity.py` retorna PASS com 11 legs e 92 pisos.
+- **SC-004**: Nenhum `state.db_pool` resta fora de `begin_tenant` nos handlers de `tasks.rs`.
