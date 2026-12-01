@@ -14,10 +14,10 @@ mod db {
     use flora_core::config::Config;
     use flora_core::error::Error;
     use flora_core::migrations::run_migrations;
-    use flora_core::models::{Membership, Organization, Role, Session, User, Workspace};
+    use flora_core::models::{Membership, Organization, Role, Session, Task, User, Workspace};
     use flora_core::repositories::{
         PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
-        PgUserRepository, PgWorkspaceRepository,
+        PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
     };
     use flora_core::rls::begin_tenant;
     use flora_core::traits::{
@@ -708,6 +708,84 @@ mod db {
             x_status == StatusCode::UNPROCESSABLE_ENTITY && x_body["field"] == "assignee_id",
             "cross-org assignee filter must fail 422: {x_status} {x_body}"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 140)"]
+    async fn db_task_list_hides_cross_org_assignee_name() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let teammate_id = seed_teammate(&state, seed_a.org_id, "Bob Teammate").await?;
+
+        let (st_teammate, teammate_body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &seed_a.token,
+            Some(json!({
+                "title": "Teammate task",
+                "workspace_id": seed_a.workspace_id,
+                "assignee_id": teammate_id.to_string()
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            st_teammate == StatusCode::CREATED,
+            "create teammate task: {st_teammate} {teammate_body}"
+        );
+
+        // Legacy cross-org assignment written below the API, bypassing the guard.
+        let ws_a = Uuid::parse_str(&seed_a.workspace_id)?;
+        let creator_a = Uuid::parse_str(&seed_a.user_id)?;
+        let assignee_b = Uuid::parse_str(&seed_b.user_id)?;
+        let mut legacy = Task::new(ws_a, seed_a.org_id, creator_a, "Legacy cross-org task");
+        legacy.assignee_id = Some(assignee_b);
+
+        let pool: &PgPool = &state.db_pool;
+        let mut tx = pool.begin().await.map_err(Error::from_sqlx)?;
+        let _created = PgTaskRepository::create_in_tx(&mut tx, &legacy).await?;
+        tx.commit().await.map_err(Error::from_sqlx)?;
+
+        let (status, list) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", seed_a.workspace_id),
+            &seed_a.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list {status}: {list}");
+        let items = list
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("expected array: {list}"))?;
+
+        let legacy_item = items
+            .iter()
+            .find(|t| t["title"] == "Legacy cross-org task")
+            .ok_or_else(|| anyhow::anyhow!("missing legacy task: {list}"))?;
+        anyhow::ensure!(
+            legacy_item["assignee_id"] == seed_b.user_id,
+            "legacy assignee_id must stay stored: {legacy_item}"
+        );
+        anyhow::ensure!(
+            legacy_item["assignee_name"].is_null(),
+            "cross-org assignee name leaked: {legacy_item}"
+        );
+
+        let teammate_item = items
+            .iter()
+            .find(|t| t["title"] == "Teammate task")
+            .ok_or_else(|| anyhow::anyhow!("missing teammate task: {list}"))?;
+        anyhow::ensure!(
+            teammate_item["assignee_name"] == "Bob Teammate",
+            "in-org assignee name must resolve: {teammate_item}"
+        );
+
+        delete_tasks_in_workspaces(pool, &[ws_a]).await?;
         Ok(())
     }
 }
