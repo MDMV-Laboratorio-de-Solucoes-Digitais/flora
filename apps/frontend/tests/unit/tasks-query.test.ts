@@ -18,4 +18,13 @@ describe('tasksEndpoint', () => {
 			'/api/v1/tasks?workspace_id=ws%201%26admin%3Dtrue'
 		);
 	});
+
+	it('includes optional encoded assignee_id alongside workspace_id or standalone', () => {
+		expect(tasksEndpoint('ws-1', null)).toBe('/api/v1/tasks?workspace_id=ws-1');
+		expect(tasksEndpoint('ws-1', '')).toBe('/api/v1/tasks?workspace_id=ws-1');
+		expect(tasksEndpoint('ws-1', 'user 1&role=admin')).toBe(
+			'/api/v1/tasks?workspace_id=ws-1&assignee_id=user%201%26role%3Dadmin'
+		);
+		expect(tasksEndpoint(null, 'user-2')).toBe('/api/v1/tasks?assignee_id=user-2');
+	});
 });

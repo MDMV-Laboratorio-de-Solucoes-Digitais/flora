@@ -13,8 +13,10 @@ use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::{Notification, NotificationType, Pagination, Task, TaskStatus};
-use flora_core::repositories::PgTaskRepository;
+use flora_core::repositories::{PgTaskRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
+use sqlx::PgPool;
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use crate::AppState;
@@ -27,6 +29,8 @@ use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
 pub struct ListTasksQuery {
     /// Workspace selected in the UI; validated against the session organization.
     pub workspace_id: Option<Uuid>,
+    /// Optional assignee filter; validated against the session organization.
+    pub assignee_id: Option<Uuid>,
 }
 
 /// Request body for creating a task.
@@ -100,6 +104,8 @@ pub struct TaskResponse {
     pub creator_id: String,
     /// Optional assignee's user ID.
     pub assignee_id: Option<String>,
+    /// Optional assignee's display name.
+    pub assignee_name: Option<String>,
     /// The task title.
     pub title: String,
     /// Optional task description.
@@ -127,12 +133,70 @@ impl From<Task> for TaskResponse {
             workspace_id: task.workspace_id.to_string(),
             creator_id: task.creator_id.to_string(),
             assignee_id: task.assignee_id.map(|id| id.to_string()),
+            assignee_name: None,
             title: task.title,
             description: task.description,
             status: task.status.to_string(),
             created_at: task.created_at.to_rfc3339(),
         }
     }
+}
+
+async fn require_member_in_tx(
+    executor: &mut PgConnection,
+    user_id: Uuid,
+    org_id: Uuid,
+) -> Result<()> {
+    let _ = PgTaskRepository::find_membership_in_tx(executor, user_id, org_id)
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    Ok(())
+}
+
+async fn enrich_tasks_in_tx(
+    pool: &PgPool,
+    executor: &mut PgConnection,
+    tasks: Vec<Task>,
+) -> Result<Vec<TaskResponse>> {
+    let assignee_ids: Vec<Uuid> = tasks.iter().filter_map(|t| t.assignee_id).collect();
+    let names_by_id: HashMap<Uuid, String> = if assignee_ids.is_empty() {
+        HashMap::new()
+    } else {
+        PgUserRepository::new(pool.clone())
+            .find_by_ids_in_tx(executor, &assignee_ids)
+            .await?
+            .into_iter()
+            .map(|u| (u.id, u.display_name))
+            .collect()
+    };
+    Ok(tasks
+        .into_iter()
+        .map(|task| {
+            let assignee_name = task
+                .assignee_id
+                .and_then(|id| names_by_id.get(&id).cloned());
+            let mut resp = TaskResponse::from(task);
+            resp.assignee_name = assignee_name;
+            resp
+        })
+        .collect())
+}
+
+async fn enrich_task_in_tx(
+    pool: &PgPool,
+    executor: &mut PgConnection,
+    task: Task,
+) -> Result<TaskResponse> {
+    let assignee_name = match task.assignee_id {
+        Some(id) => PgUserRepository::new(pool.clone())
+            .find_by_id_in_tx(executor, id)
+            .await?
+            .map(|u| u.display_name),
+        None => None,
+    };
+    let mut resp = TaskResponse::from(task);
+    resp.assignee_name = assignee_name;
+    Ok(resp)
 }
 
 /// Reasserts the tenant GUC and commits, or rolls back on any handler error.
@@ -169,9 +233,10 @@ async fn list_tasks(
     let user_id = auth.user_id;
 
     let outcome = async {
-        let _ = PgTaskRepository::find_membership_in_tx(tenant.executor(), user_id, org_id)
-            .await?
-            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
+        if let Some(assignee_id) = query.assignee_id {
+            ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+        }
 
         let pagination = Pagination {
             limit: 50,
@@ -186,20 +251,25 @@ async fn list_tasks(
                     workspace_id,
                     &pagination,
                     None,
-                    Some(user_id),
+                    query.assignee_id,
                 )
                 .await?
         } else {
-            PgTaskRepository::find_by_assignee_id_in_tx(tenant.executor(), user_id, &pagination)
-                .await?
+            PgTaskRepository::find_by_assignee_id_in_tx(
+                tenant.executor(),
+                org_id,
+                query.assignee_id.unwrap_or(user_id),
+                &pagination,
+            )
+            .await?
         };
 
-        let tasks: Vec<TaskResponse> = page
+        let active_tasks: Vec<Task> = page
             .items
             .into_iter()
             .filter(|t| !t.is_deleted && t.organization_id == org_id)
-            .map(TaskResponse::from)
             .collect();
+        let tasks = enrich_tasks_in_tx(&state.db_pool, tenant.executor(), active_tasks).await?;
 
         Ok(Json(tasks))
     }
@@ -262,7 +332,8 @@ async fn create_task(
         }
 
         tracing::info!(task_id = %created.id, user_id = %user_id, "Task created");
-        Ok((StatusCode::CREATED, Json(TaskResponse::from(created))))
+        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), created).await?;
+        Ok((StatusCode::CREATED, Json(resp)))
     }
     .await;
 
@@ -280,8 +351,10 @@ async fn get_task(
         message: m,
     })?;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let user_id = auth.user_id;
 
     let outcome = async {
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
         let task = state
             .task_service
             .get_task_in_tx(tenant.executor(), task_id)
@@ -293,7 +366,8 @@ async fn get_task(
             ));
         }
 
-        Ok(Json(TaskResponse::from(task)))
+        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), task).await?;
+        Ok(Json(resp))
     }
     .await;
 
@@ -312,8 +386,10 @@ async fn update_task(
         message: m,
     })?;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let user_id = auth.user_id;
 
     let outcome = async {
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
         let existing = state
             .task_service
             .get_task_in_tx(tenant.executor(), task_id)
@@ -367,7 +443,8 @@ async fn update_task(
             );
         }
 
-        Ok(Json(TaskResponse::from(result)))
+        let resp = enrich_task_in_tx(&state.db_pool, tenant.executor(), result).await?;
+        Ok(Json(resp))
     }
     .await;
 
@@ -422,8 +499,10 @@ async fn delete_task(
         message: m,
     })?;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let user_id = auth.user_id;
 
     let outcome = async {
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
         let existing = state
             .task_service
             .get_task_in_tx(tenant.executor(), task_id)

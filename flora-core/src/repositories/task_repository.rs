@@ -128,6 +128,7 @@ impl PgTaskRepository {
     /// Returns an error when the query fails.
     pub async fn find_by_assignee_id_in_tx(
         executor: &mut PgConnection,
+        organization_id: Uuid,
         assignee_id: Uuid,
         pagination: &Pagination,
     ) -> Result<crate::models::Page<Task>> {
@@ -136,10 +137,11 @@ impl PgTaskRepository {
             "SELECT id, workspace_id, organization_id, creator_id, assignee_id,
                     title, description, status, is_deleted, created_at, updated_at
              FROM tasks
-             WHERE assignee_id = $1 AND is_deleted = false
+             WHERE organization_id = $1 AND assignee_id = $2 AND is_deleted = false
              ORDER BY created_at DESC
-             LIMIT $2",
+             LIMIT $3",
         )
+        .bind(organization_id)
         .bind(assignee_id)
         .bind(limit)
         .fetch_all(&mut *executor)

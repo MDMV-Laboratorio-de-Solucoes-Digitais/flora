@@ -4,4 +4,12 @@ export type BoardTask = {
 	title: string;
 	description?: string | null;
 	status: string;
+	assignee_id?: string | null;
+	assignee_name?: string | null;
+};
+
+/** Selectable assignee option in the task board and filter. */
+export type BoardAssigneeOption = {
+	id: string;
+	label: string;
 };
