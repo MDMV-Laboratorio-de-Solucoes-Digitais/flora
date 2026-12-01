@@ -83,7 +83,7 @@ Como mantenedor, quero que a migração não altere pisos do gate, contratos exi
 
 - GUC ausente ou vazio ⇒ `NULL` ⇒ zero linhas; GUC não-vazio e inválido ⇒ erro de cast (`invalid input syntax for type uuid`), fail-closed por erro e não por zero linhas.
 - `X-Organization-ID`/`X-Workspace-ID` são seletores não autoritativos: nunca alimentam o GUC; a org vem apenas de `AuthExtractor::require_org()`.
-- Sessão sem org, `jti` revogado ou usuário que não é membro: `find_by_user_and_organization_in_tx` recusa com `Error::Forbidden("Not a member")` antes de qualquer leitura/escrita de canal ou mensagem.
+- Sessão sem org ou `jti` revogado: `require_org()` falha antes de abrir a transação. Nas rotas que exigem associação (`list_channels`/`create_channel`), usuário que não é membro é recusado por `find_by_user_and_organization_in_tx` com `Error::Forbidden("Not a member")` antes de qualquer leitura/escrita de canal.
 - Workspace de outra org: comparação `workspace.organization_id != org_id` responde `Error::Forbidden` e a transação é revertida; nenhum canal é criado.
 - Canal de outra org em `{channel_id}`: `find_by_id_in_tx` não o retorna (ou a comparação `organization_id != org_id` falha) e o handler responde `Error::ChannelNotFound`/`Error::ChannelNotAccessible` conforme o caso atual, sem vazar existência.
 - Mensagem de outro canal/org em `{msg_id}`: `Error::MessageNotFound`; mensagem de outro autor na mesma org: `Error::Forbidden`. Nenhuma dessas verificações pode depender de leitura fora da transação.
