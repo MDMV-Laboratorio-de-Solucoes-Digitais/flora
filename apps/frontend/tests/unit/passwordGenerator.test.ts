@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { backendErrorMessage, t } from '$lib/i18n';
 import {
 	FLORA_PASSWORD_ALPHABET,
+	canSubmitGeneratedBootstrapPassword,
 	generateFloraPassword,
 	isValidFloraPassword
 } from '$lib/utils/passwordGenerator';
@@ -57,5 +59,65 @@ describe('passwordGenerator', () => {
 		expect(isValidFloraPassword('NoDigitsHere!AAA')).toBe(false);
 		expect(isValidFloraPassword('NoSpecialChars123A')).toBe(false);
 		expect(isValidFloraPassword('ValidPass12345!@')).toBe(true);
+	});
+
+	it('gates generated bootstrap submission until copied or explicitly confirmed', () => {
+		expect.assertions(4);
+		expect(
+			canSubmitGeneratedBootstrapPassword({
+				isGenerated: false,
+				isCopied: false,
+				isConfirmedSaved: false
+			})
+		).toBe(true);
+		expect(
+			canSubmitGeneratedBootstrapPassword({
+				isGenerated: true,
+				isCopied: false,
+				isConfirmedSaved: false
+			})
+		).toBe(false);
+		expect(
+			canSubmitGeneratedBootstrapPassword({
+				isGenerated: true,
+				isCopied: true,
+				isConfirmedSaved: false
+			})
+		).toBe(true);
+		expect(
+			canSubmitGeneratedBootstrapPassword({
+				isGenerated: true,
+				isCopied: false,
+				isConfirmedSaved: true
+			})
+		).toBe(true);
+	});
+
+	it('maps validation_error fields distinctly for admin, member, org, and email', () => {
+		expect.assertions(4);
+		expect(
+			backendErrorMessage(
+				{ error: 'validation_error', field: 'admin_password' },
+				422,
+				'error.bootstrapFailed'
+			)
+		).toBe(t['error.adminPasswordValidation']);
+		expect(
+			backendErrorMessage({ error: 'validation_error', field: 'password' }, 422, 'error.validation')
+		).toBe(t['error.memberPasswordValidation']);
+		expect(
+			backendErrorMessage(
+				{ error: 'validation_error', field: 'organization_name' },
+				422,
+				'error.bootstrapFailed'
+			)
+		).toBe(t['error.organizationNameValidation']);
+		expect(
+			backendErrorMessage(
+				{ error: 'validation_error', field: 'admin_email' },
+				422,
+				'error.bootstrapFailed'
+			)
+		).toBe(t['error.adminEmailValidation']);
 	});
 });
