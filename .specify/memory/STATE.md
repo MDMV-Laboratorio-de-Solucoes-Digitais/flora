@@ -1853,3 +1853,19 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **[EV]** `T-002` (`#472`): gate anti-lockout no Bootstrap (`canSubmitGeneratedBootstrapPassword`), hardening em `PasswordGeneratorField.svelte` (`await tick()`, live region persistente, reset `isCopied`, `data-protonpass-ignore`/`data-form-type="other"`), separação i18n `memberPasswordValidation` vs `adminPasswordValidation` e `min-h-screen`.
 - **[EV]** `svelte-check` 0/0, `prettier`/`eslint` 0, `vitest --project server` PASS, `bun run build` ok, `bun run test:e2e` **4 passed (50.1s)** + `18/18` WCAG 2.2 AA `sem achados`. Release documental `0.22.0 -> 0.23.0`.
 - **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
+## Escolha 80/20 e DoD — 2026-12-01T11:16Z (Ciclo 138: Fechamento Fase 0 RLS — org, websocket e select_organization, append-only)
+
+**session_title:** `flora - RLS Fase 0i: websocket, org e select_organization na transação tenant (fechamento Fase 0)` · **session_id:** `orch-20261201-lightsout-138`.
+
+- **[EV]** Gate de abertura: `dev=github/dev=32abb0ad4f`, `github/main=f06583ce65` (`main` ancestral de `dev`), `check_gate_integrity.py` PASS (`11 legs / 93 total`).
+- **[INF]** Bloco 5: `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹` = `5×5×5×4×4 = 2000/3125`. Fecha 100% da Fase 0 do `RLS-01` nas rotas `org.rs`, `websocket.rs` e `auth.rs::select_organization` (`#474`, `#475`).
+- **DoD (0.9):** `PgOrganizationRepository::{find_by_id_in_tx, create_in_tx}`, `org.rs`/`websocket.rs`/`auth.rs::select_organization` em `TenantTx`, `contract::websocket` (`9/9`), `contract::auth` (`25/25`), prova PG18 nas 9 tabelas tenant diretas + `organizations` e fechamento `RLS-01` Fase 0 (`0.23.0 -> 0.24.0`).
+
+## Execução e fechamento local — 2026-12-01 (Ciclo 138: Fechamento Fase 0 RLS — org, websocket e select_organization, append-only)
+
+**session_title:** `flora - RLS Fase 0i: websocket, org e select_organization na transação tenant (fechamento Fase 0)` · **session_id:** `orch-20261201-lightsout-138`.
+
+- **[EV]** `T-001` (`#474`): `PgOrganizationRepository::{find_by_id_in_tx, create_in_tx}` + migração de `org.rs` (`create_org` atômico, `get_org`, enriquecimento por org em `list_user_orgs`), `websocket.rs` (`validate_channel_ownership`, `persist_ws_message_in_tx`) e `auth.rs::select_organization` para `TenantTx`, mantendo pré-org discovery, revogação de sessão `Uuid::nil()`, Valkey e `users` fora da transação.
+- **[EV]** `T-002` (`#475`): `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo deny`, `cargo test --workspace`, `check_gate_integrity.py` (`PASS`, 11/93), `check_deploy_workflows.py --self-test`, `contract::websocket::db_` (`9/9`), `contract::auth::db_` (`25/25`) e prova PG18 descartável (`flora_rls_138`) nas **9 tabelas tenant diretas + `organizations`** (`(i) 10`, `(ii) 0`, `(iii) 0`, `(iv) 1`, `(v) 0`, `(vi) EMPTY`) PASS.
+- **[EV]** **Marco `RLS-01` Fase 0 (`TenantTx`) 100% concluído.** Backlog autônomo (`backlog_de_fechamento`) vazio; restam apenas itens Tier 4 / decisão SWE (Fase 4 RLS em runtime per ADR-0004/0006, segredos/webhooks Coolify, Zitadel/Passkeys per ADR-0008, e itens `DEFER` de Fase 2 em `MDMV-Autonoma`). Release documental `0.23.0 -> 0.24.0`.
+- **[NV]** CI remoto, ACR independente, merge em `dev`, promoção `dev -> main` e deploy.
