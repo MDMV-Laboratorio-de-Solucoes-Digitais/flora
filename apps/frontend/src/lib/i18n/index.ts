@@ -37,7 +37,7 @@ export function backendErrorMessage(
 	fallback: TranslationKey
 ): string {
 	const code = typeof body.error === 'string' ? body.error : '';
-	if (code === 'validation' && body.field === 'admin_password') {
+	if (code === 'validation' && (body.field === 'admin_password' || body.field === 'password')) {
 		return t['error.adminPasswordValidation'];
 	}
 	const key = CODE_TO_KEY[code] ?? STATUS_TO_KEY[status] ?? fallback;
