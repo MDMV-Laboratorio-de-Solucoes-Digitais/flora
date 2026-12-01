@@ -1763,3 +1763,31 @@ RLS segue inerte em runtime; nenhuma policy/FORCE/credencial/migration alterada.
 ### `[NV]` e o que resta
 
 CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #456 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.
+
+## Execução e fechamento local — 2026-12-01T05:55Z (ciclo 134: files, append-only)
+
+**session_title:** `flora - RLS Fase 0g: files na transação tenant` · **session_id:** `orch-20261201T0520Z-rls-files` · **Base:** `feffadb9c3` · **Branch:** `feature/134-rls-files` · **Worktree:** `.specify/queue/worktrees/rls-files-20261201` · **Commit de código:** `e882ec6b6f`.
+
+### Contexto
+
+Ciclo aberto sobre `dev@feffadb9c3`; PR #460 (`dev→main`, ciclo 133) permanece OPEN/CLEAN e escalado, não mesclado por agente. Entrega: Fase 0g do RLS — os seis handlers de arquivos passam a executar membership, workspace guard e operações de banco na `TenantTx`; upload separa staging de bytes (fora da transação) da persistência de metadata/quota (transação curta).
+
+### Inventário implementado
+
+- `flora-api/src/routes/files.rs`: `get`, `download`, `delete`, `list`, `upload` metadata e `upload` multipart usam `begin_tenant`, `ensure_member_in_tx`, `ensure_workspace_in_org_in_tx` e `finish_tenant_tx`; multipart faz `stage_upload` fora da tx e `persist_staged_upload_in_tx` na tx curta, com cleanup best-effort.
+- `flora-core/src/repositories/file_repository.rs`: `find_by_id_in_tx`, `find_by_workspace_id_in_tx`, `create_with_quota_in_tx`, `soft_delete_in_tx`; quota advisory locks preservados no executor tenant.
+- `flora-core/src/services/file_service.rs`: `StagedUpload`, `stage_upload`, `persist_staged_upload_in_tx`, `create_file_in_tx`, `get_file_in_tx`, `list_files_in_tx`, `delete_file_in_tx`; métodos antigos preservados para outros callers.
+- Contrato `contract::files` estendido com `assert_tenant_guc_bound_and_not_leaked`; sem novas funções `db_` e piso `files=8`.
+- `specs/134-rls-files/*`, `.specify/assessments/134-rls-files/*`, `.specify/validations/134-rls-files/*`, `.specify/releases/134-rls-files/*`.
+
+### Evidência confirmada `[EV]`
+
+`cargo fmt --all -- --check` RC 0; `cargo clippy --workspace --all-targets -- -D warnings` RC 0; `cargo deny check bans licenses sources` RC 0; `cargo test --workspace` 148 passed / 0 failed / 92 ignored; `contract::files::db_` 8 passed; `check_gate_integrity.py` PASS 11 legs/92; prova RLS descartável (GUC A 1/1, sem GUC 0, GUC B 1/0, mutação 1, restaurada 0, pós-commit EMPTY); `git diff --check` RC 0.
+
+### Riscos, limitações e rollback
+
+RLS segue inerte em runtime; nenhuma policy/FORCE/role/credencial/migration alterada. O upload faz duas transações curtas (preflight + write) e nenhuma transação cobre o streaming. Rollback = `git revert e882ec6b6f` (NO FORCE); filtros da aplicação permanecem como fronteira primária.
+
+### `[NV]` e o que resta
+
+CI remoto no head do PR, ACR independente, merge em `dev`, atualização do PR #460 (`dev→main`), promoção e deploy: `[NV]` até observação ao vivo. Nenhum merge de `main`, deploy, tag ou force-push por agente.

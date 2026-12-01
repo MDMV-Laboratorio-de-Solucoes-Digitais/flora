@@ -414,3 +414,8 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 - Ciclo 122 (**`BF-02 -> fechado`**, conclui todos os itens acionáveis do `backlog_de_fechamento`): `MembershipRepository::update_role`, `GET/POST /api/v1/roles/members`, hardening de `assign_role`/`revoke_role` (`403` auto-rebaixamento/auto-revogação), lockstep DB `rbac: 3 -> 5` (`85 -> 87`), `MemberStore.svelte.ts` (`5/5` TDD) + `MemberManager.svelte` + `pt-BR.ts` em `/settings`, Passo 10 E2E (`4 passed`, `15/15` WCAG `sem achados`, Gist `2458075a6526da72fd23bd43cf9f2fda`), Briefing `auth`/`rbac` (`#420`–`#423`) e SemVer MINOR `0.13.0 -> 0.14.0`.
 - Gate local (`[EV]`): `fmt`/`clippy`/`deny`/`test --workspace` (`flora-api 55`, `flora-core 36+21`), `contract::rbac::db::db_` **`5/5`**, `check_gate_integrity.py` (`PASS`, `87` pisos), `check_deploy_workflows.py` (`PASS`), `bun run check`/`lint`/`test:unit` (`21/21` / `89/89`)/`build`/`test:e2e`.
 - **[NV]** CI remoto do PR 122 em `dev`, ACR independente, promoção `dev -> main` e deploy/produção no Coolify; histórico preservado.
+
+## Estado verificado — 2026-12-01 (ciclo 134; append-only)
+
+- **`[EV]`** Fase 0g do RLS concluída no código: seis handlers de arquivos na `TenantTx`, upload com staging fora da transação, métodos `*_in_tx` no repositório/serviço e contrato `files` 8/8; gate PASS 11/92.
+- **`[NV]`** CI remoto, ACR, merge em `dev`, promoção `dev→main` e deploy.
