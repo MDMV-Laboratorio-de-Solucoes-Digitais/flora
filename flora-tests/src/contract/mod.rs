@@ -5,6 +5,7 @@
 
 pub mod auth;
 pub mod bootstrap;
+pub mod dms;
 pub mod files;
 pub mod hitl;
 pub mod messaging;

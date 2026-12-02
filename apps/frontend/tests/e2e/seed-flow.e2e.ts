@@ -417,15 +417,15 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await page.getByRole('button', { name: t['nav.openSidebar'], exact: true }).click();
 	await settleAnimations(page);
 
-	// 7. dms — direct navigation to /dms shows an honest unavailable message without hardcoded channel errors.
+	// 7. dms — direct navigation to /dms shows the working 1:1 DM screen (empty state in the seed).
 	await page.goto('/dms');
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
-	await expect(page.getByText(t['dms.unavailableDescription'])).toBeVisible();
-	await expect(page.getByRole('link', { name: t['dms.goToChannels'] })).toBeVisible();
+	await expect(page.getByText(t['dms.emptyList'])).toBeVisible();
+	await expect(page.getByLabel(t['dms.selectMember'])).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await auditAccessibility(page, '/dms');
-	await capture(page, '14-dms-honest-unavailable.png');
+	await capture(page, '14-dms-empty-state.png');
 
 	// 8. dark mode (.dark) — persistent dark theme across navigations, unread cards, and WCAG 2.2 AA audits.
 	await enableDarkMode(page);

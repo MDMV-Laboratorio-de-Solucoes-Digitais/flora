@@ -1971,3 +1971,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Evidência**: 5/5 novos contratos, leg messaging 11/11, gate PASS 101, fmt/clippy ok. `.specify/validations/145-thread-parent-guard/evidence.md`.
 - **Gates remotos**: `[NV]` até observação no PR.
 - **DoD**: respostas inválidas retornam 422 sem criar linha; fluxo válido segue 201.
+
+## Ciclo 146 - 2026-12-02 (DMs 1:1 - fatia REST)
+
+**session_title:** `flora - DMs 1:1 por organização, fatia REST (146)` · **session_id:** `orch-20261202T-146-dms`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — item P0 "DMs básicos" do `OBJETIVO.md`; hoje `/dms` só declara indisponibilidade. Consumer nomeado: membros da organização que precisam conversar em privado e a página `/dms`. Fecha listagem, criação idempotente, envio e leitura de DMs; realtime/anexos/não lidos ficam fora da fatia.
+- **DoD**: artefato final = criar DM entre dois usuários da mesma organização, enviar e ler mensagens de forma isolada por organização, com `/dms` utilizável; provas = 6 contratos DB (`contract::dms::db_`: criação idempotente, escopo por participante, envio+listagem, self/não-membro rejeitados, não-participante 403, conteúdo >10k rejeitado), piso `dms 6` e gate total `107`, sonda de navegador com Alice/Bob + `axe` em `/dms`, e gates de frontend (`check`/`lint`/`unit`/`build`).
+- **Classificação**: `IMPLEMENTACAO` (funcionalidade nova com isolamento multi-tenant e UI).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.
