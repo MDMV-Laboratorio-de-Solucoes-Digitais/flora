@@ -104,7 +104,7 @@ bun run test:e2e
 |`flora-core/src/error.rs`, `flora-core/src/config/mod.rs`|Canonical HTTP errors; eight-section `FLORA_*` loading/validation|
 |`flora-core/src/rls.rs`, `flora-core/src/migrations/sql/20240818000001_init_schema.sql`|Tenant transaction GUC; base schema with PG18 `uuidv7()` defaults and RLS-enabled (no active policies) tables|
 |`scripts/ci/check_gate_integrity.py`, `scripts/ci/check_deploy_workflows.py`|Authoritative merge-gate guard (dynamic floors) and deploy-contract guard for automatic workflows|
-|`.github/workflows/ci.yml`, `.github/workflows/rust.yml`|Required contexts and exact 12 DB legs (106 contracts, HITL included)|
+|`.github/workflows/ci.yml`, `.github/workflows/rust.yml`|Required contexts and exact 12 DB legs (107 contracts, HITL included)|
 |`.specify/memory/constitution.md`, `docs/adr/`, `docs/governance/`|Governance authority; ADR-0003 merge rule; human-only boundary|
 |`apps/frontend/src/lib/api/client.ts`, `apps/frontend/src/lib/i18n/pt-BR.ts`|API origin/auth/errors; canonical UI strings|
 |`apps/frontend/vite.config.ts`, `apps/frontend/docker-entrypoint.sh`|Runes/Vitest config; runtime `config.js` generation|
@@ -123,7 +123,7 @@ bun run test:e2e
 ## Testing & QA
 
 - Rust unit tests live in `#[cfg(test)]` modules across crates; `flora-core/tests/models.rs` aggregates model tests. DB contracts live in `flora-tests/src/contract/*.rs` (12 modules), are `#[ignore = "requires Postgres; ..."]`, named `db_<action>_<result>`, and run with `-- --ignored --test-threads=1` with both `FLORA_DATABASE__POSTGRES_URL` and `DATABASE_URL` set. Non-DB integration modules: 9 in `flora-tests/src/integration/`.
-- `check_gate_integrity.py` is the authoritative oracle: it runs `cargo test -p flora-tests -- --ignored --list` and matches `run_leg <label> <filter> <floor>` entries in `rust.yml` by prefix. Current legs: auth 25, messaging 11, dms 5, websocket 9, search 8, notifications 6, files 8, tasks 9, workspace 3, rbac 6, bootstrap 13, hitl 3 (106 total). Adding/removing an ignored test requires updating both the workflow and the script's floors.
+- `check_gate_integrity.py` is the authoritative oracle: it runs `cargo test -p flora-tests -- --ignored --list` and matches `run_leg <label> <filter> <floor>` entries in `rust.yml` by prefix. Current legs: auth 25, messaging 11, dms 6, websocket 9, search 8, notifications 6, files 8, tasks 9, workspace 3, rbac 6, bootstrap 13, hitl 3 (107 total). Adding/removing an ignored test requires updating both the workflow and the script's floors.
 - Frontend: Vitest 4 with `expect.requireAssertions: true`; `server` (node; the only required project) and `client` (headless Chromium via `@vitest/browser-playwright`; not required). Commands: `bun run test:unit -- --run`; required CI runs `--project server`.
 - Playwright E2E applies `dev-seed.sql` and `scripts/dev-smoke-session.sql`, mints browser auth with `flora-mint-session --features dev-mint`, and validates the token against `GET /api/v1/organizations`. `retries: 0` and `workers: 1` because `select-organization` revokes the injected `jti` and rotates the session. Default origins are `127.0.0.1:3000` (API) and `127.0.0.1:4173` (web).
 - Axe-core WCAG 2.2 AA scans cover 16 audit points in `seed-flow.e2e.ts`; `summarizeWcagAudit` pushes `wcag-axe` annotations and `expect(findings).toEqual([])` makes violations fail the smoke. The `e2e-browser` CI job is advisory.

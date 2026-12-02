@@ -479,4 +479,46 @@ mod db_dms {
 
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
+    async fn db_dm_rejects_oversized_content() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let oversized = "x".repeat(10_001);
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{conversation_id}/messages"),
+            &alice.token,
+            Some(json!({ "content": oversized })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "oversized content must be rejected: {status} {body}"
+        );
+
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM dm_messages WHERE conversation_id = $1")
+                .bind(Uuid::parse_str(&conversation_id)?)
+                .fetch_one(&*state.db_pool)
+                .await?;
+        anyhow::ensure!(
+            count == 0,
+            "rejected message must not persist: {count} rows"
+        );
+
+        Ok(())
+    }
 }

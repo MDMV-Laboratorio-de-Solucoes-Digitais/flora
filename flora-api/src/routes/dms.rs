@@ -20,7 +20,6 @@ use flora_core::error::{Error, Result};
 use flora_core::models::{DmConversation, DmConversationSummary, DmMessage, User};
 use flora_core::repositories::{PgDmRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
-use flora_core::traits::DmRepository;
 use sqlx::PgConnection;
 
 use crate::AppState;
@@ -241,11 +240,11 @@ async fn list_conversations(
 ) -> Result<Json<DmConversationListResponse>> {
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
-    let repo = PgDmRepository::new((*state.db_pool).clone());
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
-        let summaries = repo.list_for_user(org_id, user_id).await?;
+        let summaries =
+            PgDmRepository::list_for_user_in_tx(tenant.executor(), org_id, user_id).await?;
         let peer_ids: Vec<Uuid> = summaries
             .iter()
             .map(|s| s.peer_id)
@@ -304,7 +303,6 @@ async fn create_conversation(
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
     let peer_id = req.user_id;
-    let repo = PgDmRepository::new((*state.db_pool).clone());
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
@@ -318,7 +316,9 @@ async fn create_conversation(
             .await
             .map_err(map_peer_validation)?;
 
-        let (conversation, _inserted) = repo.find_or_create(org_id, user_id, peer_id).await?;
+        let (conversation, _inserted) =
+            PgDmRepository::find_or_create_in_tx(tenant.executor(), org_id, user_id, peer_id)
+                .await?;
         let peer = other_participant(&conversation, user_id);
         let author = find_member_user(&state, tenant.executor(), org_id, peer).await?;
         let peer_name = author
@@ -360,16 +360,21 @@ async fn list_messages(
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
     let limit = params.limit.unwrap_or(50).clamp(1, 100);
-    let repo = PgDmRepository::new((*state.db_pool).clone());
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
-        let _conversation = repo
-            .find_for_participant(org_id, conversation_id, user_id)
-            .await?
-            .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+        let _conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
 
-        let messages = repo.list_messages(org_id, conversation_id, limit).await?;
+        let messages =
+            PgDmRepository::list_messages_in_tx(tenant.executor(), org_id, conversation_id, limit)
+                .await?;
         let messages = enrich_messages(&state, tenant.executor(), org_id, messages).await?;
         Ok(Json(DmMessageListResponse { messages }))
     }
@@ -387,14 +392,17 @@ async fn post_message(
 ) -> Result<(StatusCode, Json<DmMessageResponse>)> {
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
-    let repo = PgDmRepository::new((*state.db_pool).clone());
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
-        let _conversation = repo
-            .find_for_participant(org_id, conversation_id, user_id)
-            .await?
-            .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+        let _conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
 
         let content = req.content.trim();
         if content.is_empty() {
@@ -403,9 +411,15 @@ async fn post_message(
                 message: "message content cannot be empty".to_string(),
             });
         }
+        if content.chars().count() > 10_000 {
+            return Err(Error::Validation {
+                field: "content".to_string(),
+                message: "message content exceeds 10000 characters".to_string(),
+            });
+        }
 
         let message = DmMessage::new(conversation_id, org_id, user_id, content);
-        let created = repo.create_message(message).await?;
+        let created = PgDmRepository::create_message_in_tx(tenant.executor(), &message).await?;
         let author = find_member_user(&state, tenant.executor(), org_id, created.sender_id).await?;
         Ok(DmMessageResponse::with_author(created, author.as_ref()))
     }

@@ -157,7 +157,6 @@
 		sendError = '';
 		try {
 			const message = await sendDmMessage(conversationId, content);
-			messages = [...messages, message];
 			conversations = conversations.map((conversation) =>
 				conversation.id === conversationId
 					? {
@@ -168,6 +167,8 @@
 						}
 					: conversation
 			);
+			if (selectedConversationId !== conversationId) return;
+			messages = [...messages, message];
 			draft = '';
 			await scrollToLatest();
 		} catch (error) {

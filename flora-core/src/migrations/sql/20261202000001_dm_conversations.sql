@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS dm_messages (
     sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT dm_messages_content_len CHECK (char_length(content) BETWEEN 1 AND 10000)
 );
 
 CREATE INDEX IF NOT EXISTS idx_dm_messages_conversation_created

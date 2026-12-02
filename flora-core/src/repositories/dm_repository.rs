@@ -1,7 +1,7 @@
 //! Direct-message repository implementation using `PostgreSQL` + sqlx.
 
 use async_trait::async_trait;
-use sqlx::{FromRow, PgPool, Row};
+use sqlx::{FromRow, PgConnection, PgPool, Row};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
@@ -20,12 +20,17 @@ impl PgDmRepository {
     pub const fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-}
 
-#[async_trait]
-impl DmRepository for PgDmRepository {
-    async fn find_or_create(
-        &self,
+    /// Returns the conversation for the given participant pair, creating it if
+    /// needed, through an already tenant-bound transaction executor.
+    ///
+    /// The boolean is `true` only when this call inserted the conversation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_or_create_in_tx(
+        executor: &mut PgConnection,
         org_id: Uuid,
         self_id: Uuid,
         peer_id: Uuid,
@@ -42,7 +47,7 @@ impl DmRepository for PgDmRepository {
         .bind(org_id)
         .bind(self_id)
         .bind(peer_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *executor)
         .await
         .map_err(Error::from_sqlx)?;
 
@@ -53,8 +58,14 @@ impl DmRepository for PgDmRepository {
         Ok((conversation, inserted))
     }
 
-    async fn find_for_participant(
-        &self,
+    /// Finds a conversation by ID when the given user participates in it,
+    /// through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_for_participant_in_tx(
+        executor: &mut PgConnection,
         org_id: Uuid,
         conversation_id: Uuid,
         user_id: Uuid,
@@ -69,14 +80,21 @@ impl DmRepository for PgDmRepository {
         .bind(org_id)
         .bind(conversation_id)
         .bind(user_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *executor)
         .await
         .map_err(Error::from_sqlx)?;
         Ok(conversation)
     }
 
-    async fn list_for_user(
-        &self,
+    /// Lists a user's conversations with their peer and latest message,
+    /// newest activity first, through an already tenant-bound transaction
+    /// executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_for_user_in_tx(
+        executor: &mut PgConnection,
         org_id: Uuid,
         user_id: Uuid,
     ) -> Result<Vec<DmConversationSummary>> {
@@ -106,14 +124,20 @@ impl DmRepository for PgDmRepository {
         )
         .bind(org_id)
         .bind(user_id)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *executor)
         .await
         .map_err(Error::from_sqlx)?;
         Ok(conversations)
     }
 
-    async fn list_messages(
-        &self,
+    /// Lists the latest `limit` messages of a conversation in ascending
+    /// timeline order, through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_messages_in_tx(
+        executor: &mut PgConnection,
         org_id: Uuid,
         conversation_id: Uuid,
         limit: i64,
@@ -121,21 +145,35 @@ impl DmRepository for PgDmRepository {
         let limit = limit.clamp(1, 100);
         let messages = sqlx::query_as::<_, DmMessage>(
             "SELECT id, conversation_id, organization_id, sender_id, content, created_at, updated_at
-             FROM dm_messages
-             WHERE conversation_id = $1 AND organization_id = $2
-             ORDER BY created_at ASC, id ASC
-             LIMIT $3",
+             FROM (
+                 SELECT id, conversation_id, organization_id, sender_id, content,
+                        created_at, updated_at
+                 FROM dm_messages
+                 WHERE conversation_id = $1 AND organization_id = $2
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT $3
+             ) sub
+             ORDER BY created_at ASC, id ASC",
         )
         .bind(conversation_id)
         .bind(org_id)
         .bind(limit)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *executor)
         .await
         .map_err(Error::from_sqlx)?;
         Ok(messages)
     }
 
-    async fn create_message(&self, message: DmMessage) -> Result<DmMessage> {
+    /// Persists a direct message and bumps its conversation's `updated_at`
+    /// through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the insert or conversation update fails.
+    pub async fn create_message_in_tx(
+        executor: &mut PgConnection,
+        message: &DmMessage,
+    ) -> Result<DmMessage> {
         let created = sqlx::query_as::<_, DmMessage>(
             "INSERT INTO dm_messages
                  (id, conversation_id, organization_id, sender_id, content)
@@ -148,9 +186,68 @@ impl DmRepository for PgDmRepository {
         .bind(message.organization_id)
         .bind(message.sender_id)
         .bind(&message.content)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *executor)
         .await
         .map_err(Error::from_sqlx)?;
+
+        let _updated = sqlx::query(
+            "UPDATE dm_conversations
+             SET updated_at = NOW()
+             WHERE id = $1 AND organization_id = $2",
+        )
+        .bind(message.conversation_id)
+        .bind(message.organization_id)
+        .execute(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+
         Ok(created)
+    }
+}
+
+#[async_trait]
+impl DmRepository for PgDmRepository {
+    async fn find_or_create(
+        &self,
+        org_id: Uuid,
+        self_id: Uuid,
+        peer_id: Uuid,
+    ) -> Result<(DmConversation, bool)> {
+        let mut conn = self.pool.acquire().await.map_err(Error::from_sqlx)?;
+        Self::find_or_create_in_tx(&mut conn, org_id, self_id, peer_id).await
+    }
+
+    async fn find_for_participant(
+        &self,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<DmConversation>> {
+        let mut conn = self.pool.acquire().await.map_err(Error::from_sqlx)?;
+        Self::find_for_participant_in_tx(&mut conn, org_id, conversation_id, user_id).await
+    }
+
+    async fn list_for_user(
+        &self,
+        org_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Vec<DmConversationSummary>> {
+        let mut conn = self.pool.acquire().await.map_err(Error::from_sqlx)?;
+        Self::list_for_user_in_tx(&mut conn, org_id, user_id).await
+    }
+
+    async fn list_messages(
+        &self,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<DmMessage>> {
+        let mut conn = self.pool.acquire().await.map_err(Error::from_sqlx)?;
+        Self::list_messages_in_tx(&mut conn, org_id, conversation_id, limit).await
+    }
+
+    async fn create_message(&self, message: DmMessage) -> Result<DmMessage> {
+        let mut conn = self.pool.acquire().await.map_err(Error::from_sqlx)?;
+        Self::create_message_in_tx(&mut conn, &message).await
     }
 }
