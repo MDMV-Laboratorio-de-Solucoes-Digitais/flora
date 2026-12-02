@@ -241,7 +241,7 @@
 											<span class="size-1.5 rounded-full {column.dot}" aria-hidden="true"></span>
 											{column.title}
 										</span>
-										<span class="font-mono text-[9px] text-ink/60">{column.cards.length}</span>
+										<span class="font-mono text-[9px] text-ink/70">{column.cards.length}</span>
 									</div>
 									<div class="mt-2 space-y-1.5">
 										{#each column.cards as card (card.title)}
