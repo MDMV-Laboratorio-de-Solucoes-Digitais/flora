@@ -14,9 +14,10 @@
 | 6 | `/` mobile 390×844 | menu abre (“Abrir menu”) e mostra “Entrar”; sem overflow horizontal | PASS | `captures/landing-mobile-menu.png` |
 | 7 | `/login` | “Voltar ao início” com `href="/"`; formulário de login renderizado | PASS | `captures/login.png` |
 | 8 | `/login?error=state_mismatch` | mensagem `error.ssoFailed` visível | PASS | — |
-| 9 | axe WCAG 2.2 AA em `/` (desktop), `/login` e `/` (mobile) | `sem achados` nos três pontos | PASS | — |
+| 9 | axe WCAG 2.2 AA em `/` (desktop), `/login` e `/` (mobile), **após scroll completo** (todos os `Reveal` disparados) | `sem achados` nos três pontos | PASS | — |
 | 10 | `/tasks` sem sessão | redireciona para `/login` (`http://127.0.0.1:4173/login`) | PASS | — |
-| 11 | Sonda focada (Chromium real, sem sessão) | **12/12 checks PASS** | PASS | script efêmero removido |
+| 11 | Sonda focada (Chromium real, sem sessão; 3 execuções) | **12/12 checks PASS** na execução final | PASS | script efêmero removido |
+| 12 | Axe antes do scroll (execução inicial) vs depois | A execução inicial cobria só o acima da dobra (`Reveal` mantém `opacity-0` fora da viewport e axe trata como oculto). Após scroll completo apareceram 2 violações `color-contrast` (4.47 em `text-ink/60` e 2.49 nos rótulos `text-ink/40`), corrigidas para `text-ink/70`; reexecução final sem achados | PASS | — |
 
 ## Cobertura dos requisitos
 
