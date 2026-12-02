@@ -7,7 +7,7 @@
 ## Evidência
 
 - Testes/verificações: `.specify/validations/143-orphan-replies/evidence.md` (sonda 9/9, unit 117/117, check/lint/build verdes em `e866d690` + mudanças).
-- Captura: `/tmp/flora-143-captures/orphan-replies.png` (não versionada).
+- Captura: `.specify/validations/143-orphan-replies/captures/orphan-replies.png` (versionada).
 - Correções de promoção do ciclo 142 (título da landing, rollback do deploy) cobertas pela mesma sonda e pelo mesmo PR.
 
 ## Riscos residuais

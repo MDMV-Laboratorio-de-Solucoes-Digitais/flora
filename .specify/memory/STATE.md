@@ -1946,6 +1946,6 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Implementado**: `partitionThreadMessages` (`apps/frontend/src/lib/utils/threadMessages.ts`), integração no `ChatLayout` com seção `#orphan-replies`, chaves i18n `chat.orphanRepliesTitle`/`chat.orphanRepliesHint`, 6 testes Vitest.
 - **Correções herdadas do ACR de promoção (142)**: `app.html` com fallback `<title>Flora</title>` **depois** de `%sveltekit.head%` (antes, `document.title` em `/` era `Flora`); `release.md` do 142 corrigido para rollback em `main`; nota de correção no `evidence.md` do 142.
 - **Drift 141**: `110 -> 111` testes e `#message-action-<id>` corrigidos em `evidence.md`/`converge.md`/`plan.md`.
-- **Evidência**: `.specify/validations/143-orphan-replies/evidence.md` (sonda Playwright 9/9 PASS; check 0/0; eslint limpo; unit 26 files / 117 tests; build ok). Captura `/tmp/flora-143-captures/orphan-replies.png`.
+- **Evidência**: `.specify/validations/143-orphan-replies/evidence.md` (sonda Playwright 9/9 PASS; check 0/0; eslint limpo; unit 26 files / 117 tests; build ok). Captura versionada em `.specify/validations/143-orphan-replies/captures/orphan-replies.png`.
 - **Gates**: locais verdes; CI/PR/merge/promoção remotos `[NV]` até observação ao vivo.
 - **DoD**: `IMPLEMENTAÇÃO`/`CORREÇÃO` - comportamento observável mudou (resposta continua visível) e o defeito do título foi reproduzido e corrigido com sonda.

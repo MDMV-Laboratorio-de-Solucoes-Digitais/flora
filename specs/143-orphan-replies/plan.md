@@ -6,7 +6,7 @@
 2. **`apps/frontend/src/lib/components/chat/ChatLayout.svelte`**: `const threads = $derived(partitionThreadMessages(messageStore.messages))`; laço principal por `threads.roots`; respostas por `threads.repliesByParent.get(message.id)`; nova seção de órfãs após o laço, com heading, dica e linhas de resposta (autor, horário, `editada`, conteúdo).
 3. **`apps/frontend/src/lib/i18n/pt-BR.ts`**: `chat.orphanRepliesTitle`, `chat.orphanRepliesHint`.
 4. **Testes**: `apps/frontend/tests/unit/thread-messages.test.ts` (novo); sonda de navegador com capturas em `.specify/validations/143-orphan-replies/captures/`.
-5. **Docs**: `specs/141-chat-ownership/{evidence,converge,plan}.md` corrigidos (110 → 111; id de foco); artefatos do ciclo 143 (assessments, spec, tasks, analyze, test-roadmap, evidence, validate, release `0.26.0 -> 0.26.1`).
+5. **Docs**: `.specify/validations/141-chat-ownership/evidence.md` e `specs/141-chat-ownership/{converge,plan}.md` com correção append-only datada (corpo preservado; nota registra 111 e os seletores reais); artefatos do ciclo 143 (assessments, spec, tasks, analyze, test-roadmap, evidence, validate, release `0.26.0 -> 0.26.1`).
 
 ## Ordem
 
