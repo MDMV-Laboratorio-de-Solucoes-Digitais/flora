@@ -445,6 +445,29 @@ async fn post_message(
             });
         }
 
+        // 145: a thread parent must exist, belong to this org and channel, and be a
+        // live root message. The FK is global (messages.thread_id), so without this
+        // guard a client could persist cross-tenant references (and use 201 as an
+        // existence oracle) or reply to a reply, which the UI renders as an orphan.
+        if let Some(parent_id) = req.thread_id {
+            let parent = PgMessageRepository::find_by_id_in_tx(tenant.executor(), parent_id)
+                .await?
+                .ok_or_else(|| Error::Validation {
+                    field: "thread_id".to_string(),
+                    message: "parent message not available".to_string(),
+                })?;
+            if parent.organization_id != org_id
+                || parent.channel_id != channel_id
+                || parent.thread_id.is_some()
+                || parent.is_deleted
+            {
+                return Err(Error::Validation {
+                    field: "thread_id".to_string(),
+                    message: "parent message not available".to_string(),
+                });
+            }
+        }
+
         let mut message = Message::new(channel_id, org_id, user_id, &req.content);
         message.thread_id = req.thread_id;
         let created = PgMessageRepository::create_in_tx(tenant.executor(), &message).await?;

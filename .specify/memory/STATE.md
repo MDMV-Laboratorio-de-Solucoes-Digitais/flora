@@ -1960,3 +1960,14 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Evidência**: sonda Playwright 30/30 (SSR de 12 rotas, navegação client-side, mailto, axe); check 0/0; eslint limpo; unit 117; build ok. `.specify/validations/144-route-titles/evidence.md`.
 - **Gates remotos**: `[NV]` até observação no PR.
 - **DoD**: abas passam a refletir cada rota no SSR e na navegação client-side; CTAs abrem email endereçado.
+
+
+## Ciclo 145 - 2026-12-02 (pai de thread validado)
+
+**session_title:** `flora - validação do pai de thread (145)`
+
+- **Decisão 80/20**: `CORREÇÃO` (integridade multi-tenant): `post_message` aceitava `thread_id` de outra organização/canal, de mensagem excluída ou de outra resposta; o insert cross-tenant funcionava como oráculo de existência e deixava threads órfãs.
+- **Implementado**: guarda na tenant tx de `post_message` (`flora-api/src/routes/channels.rs`), 3 contratos DB em `contract::messaging`, piso `messaging 6 -> 9` (`rust.yml` + `check_gate_integrity.py`), contagem 96 -> 99 em `AGENTS.md`.
+- **Evidência**: 3/3 novos contratos, leg messaging 9/9, gate PASS 99, fmt ok. `.specify/validations/145-thread-parent-guard/evidence.md`.
+- **Gates remotos**: `[NV]` até observação no PR.
+- **DoD**: respostas inválidas retornam 422 sem criar linha; fluxo válido segue 201.
