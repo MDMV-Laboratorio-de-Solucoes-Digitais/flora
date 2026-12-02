@@ -34,7 +34,7 @@
 
 	<SiteNav />
 
-	<main id="conteudo">
+	<main id="conteudo" tabindex="-1">
 		<Hero />
 		<ProductPreview />
 		<Features />

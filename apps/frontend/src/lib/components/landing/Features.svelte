@@ -134,7 +134,7 @@
 									<div
 										class="flex flex-col gap-1.5 rounded-[4px] border border-hairline/60 bg-paper-deep/40 p-2"
 									>
-										<span class="font-mono text-[8px] tracking-[0.14em] text-ink/40 uppercase">
+										<span class="font-mono text-[8px] tracking-[0.14em] text-ink/70 uppercase">
 											{column}
 										</span>
 										{#each [0, 1, 2] as slot (slot)}
