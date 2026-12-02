@@ -7,9 +7,9 @@
 |---|---|---|---|
 | 1 | `cargo fmt --all -- --check` | limpo | sim |
 | 2 | `cargo clippy -p flora-api -p flora-tests --all-targets -- -D warnings` | limpo | sim |
-| 3 | `cargo test -p flora-tests 'contract::messaging::db_reply_thread_id' -- --ignored --test-threads=1` | 3/3 passam | sim |
-| 4 | `python3 scripts/ci/check_gate_integrity.py` | PASS, messaging 9/96 | sim |
-| 5 | Sonda HTTP: reply cross-org/outro canal/aninhada | 422 e sem linha | sim (contratos) |
+| 3 | `cargo test -p flora-tests 'db_reply_thread_id' -- --ignored --test-threads=1` | 5/5 passam | sim |
+| 4 | `python3 scripts/ci/check_gate_integrity.py` | PASS, messaging 11/101 | sim |
+| 5 | Sonda HTTP: reply inexistente/soft-deleted/cross-org/outro canal/aninhada | 422 e sem linha | sim (contratos) |
 | 6 | Regressão: reply válido | 201 | sim (contrato existente) |
 
 - **Rollback**: revert do merge em `dev`.
