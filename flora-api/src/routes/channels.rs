@@ -445,6 +445,10 @@ async fn post_message(
             });
         }
 
+        if let Some(parent_id) = req.thread_id {
+            validate_thread_parent_in_tx(tenant.executor(), org_id, channel_id, parent_id).await?;
+        }
+
         let mut message = Message::new(channel_id, org_id, user_id, &req.content);
         message.thread_id = req.thread_id;
         let created = PgMessageRepository::create_in_tx(tenant.executor(), &message).await?;
@@ -529,6 +533,43 @@ async fn maybe_notify_reply(
     .await;
 
     finish_tenant_tx(tenant, outcome).await
+}
+
+/// Validates a thread parent for any message-write path (HTTP and WebSocket).
+///
+/// 145: the FK `messages.thread_id` is global, so without this check a client could
+/// persist cross-tenant references (using 201/MessageSent as an existence oracle),
+/// reply across channels, reply to a deleted message, or nest a reply under a reply
+/// (which the UI would surface as an orphan). The same `422`/field/message is used
+/// for every failure so the error never discloses whether the UUID exists.
+///
+/// # Errors
+///
+/// Returns `Error::Validation` when the parent is missing, belongs to another
+/// organization or channel, is soft-deleted, or is itself a reply.
+pub(crate) async fn validate_thread_parent_in_tx(
+    executor: &mut PgConnection,
+    org_id: Uuid,
+    channel_id: Uuid,
+    thread_id: Uuid,
+) -> Result<()> {
+    let parent = PgMessageRepository::find_by_id_in_tx(executor, thread_id)
+        .await?
+        .ok_or_else(|| Error::Validation {
+            field: "thread_id".to_string(),
+            message: "parent message not available".to_string(),
+        })?;
+    if parent.organization_id != org_id
+        || parent.channel_id != channel_id
+        || parent.thread_id.is_some()
+        || parent.is_deleted
+    {
+        return Err(Error::Validation {
+            field: "thread_id".to_string(),
+            message: "parent message not available".to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// `PATCH /api/v1/channels/{channel_id}/messages/{msg_id}` — Edit a message.

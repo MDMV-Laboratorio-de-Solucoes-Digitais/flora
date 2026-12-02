@@ -319,6 +319,15 @@ async fn persist_ws_message_in_tx(
         if channel.organization_id != org_id {
             return Ok(PersistWsOutcome::Forbidden);
         }
+        if let Some(tid) = thread_id {
+            crate::routes::channels::validate_thread_parent_in_tx(
+                tx.executor(),
+                org_id,
+                channel_id,
+                tid,
+            )
+            .await?;
+        }
         let mut new_msg = Message::new(channel_id, org_id, user_id, content);
         if let Some(tid) = thread_id {
             new_msg.thread_id = Some(tid);
@@ -403,6 +412,15 @@ async fn handle_send_message(
                 let response = WsServerMessage::Error {
                     code: "FORBIDDEN".to_string(),
                     message: "Channel does not belong to your organization".to_string(),
+                };
+                let _ = send_ws_response(socket, response).await;
+                return;
+            }
+            Err(e @ flora_core::error::Error::Validation { .. }) => {
+                tracing::warn!(error = %e, "WebSocket message rejected by validation");
+                let response = WsServerMessage::Error {
+                    code: "INVALID_THREAD".to_string(),
+                    message: "Parent message not available".to_string(),
                 };
                 let _ = send_ws_response(socket, response).await;
                 return;

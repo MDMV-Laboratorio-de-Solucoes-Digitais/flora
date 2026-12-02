@@ -811,4 +811,253 @@ mod db_messaging {
 
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_cross_org_parent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let ch_a = insert_channel(&state, seed_a.workspace.id, seed_a.org.id, "a").await?;
+        let ch_b = insert_channel(&state, seed_b.workspace.id, seed_b.org.id, "b").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+
+        let (status, root_b) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{ch_b}/messages"),
+            &seed_b.token,
+            Some(json!({ "content": "b root" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "b root: {status} {root_b}");
+        let root_b_id = root_b["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing id: {root_b}"))?;
+
+        let (status, _body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{ch_a}/messages"),
+            &seed_a.token,
+            Some(json!({ "content": "cross-org reply", "thread_id": root_b_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for cross-org parent, got {status}"
+        );
+
+        let leaks: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(ch_a)
+        .bind(root_b_id)
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(leaks == 0, "cross-org reply persisted ({leaks} rows)");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_parent_from_other_channel() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let ch1 = insert_channel(&state, seed.workspace.id, seed.org.id, "ch1").await?;
+        let ch2 = insert_channel(&state, seed.workspace.id, seed.org.id, "ch2").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+
+        let (status, root) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{ch1}/messages"),
+            &seed.token,
+            Some(json!({ "content": "root in ch1" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "root: {status} {root}");
+        let root_id = root["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing id: {root}"))?;
+
+        let (status, _body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{ch2}/messages"),
+            &seed.token,
+            Some(json!({ "content": "reply in ch2", "thread_id": root_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for cross-channel parent, got {status}"
+        );
+
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(ch2)
+        .bind(root_id)
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(persisted == 0, "cross-channel reply persisted");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_nested_reply() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let channel = insert_channel(&state, seed.workspace.id, seed.org.id, "nested").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+
+        let (status, root) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "root" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "root: {status} {root}");
+        let root_id = root["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing id: {root}"))?;
+
+        let (status, reply) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "first reply", "thread_id": root_id })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "reply: {status} {reply}");
+        let reply_id = reply["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing reply id: {reply}"))?;
+
+        let (status, _body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "reply to reply", "thread_id": reply_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for nested reply, got {status}"
+        );
+
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(channel)
+        .bind(reply_id)
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(persisted == 0, "nested reply persisted");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_missing_parent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let channel = insert_channel(&state, seed.workspace.id, seed.org.id, "missing").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+        let bogus = Uuid::now_v7();
+
+        let (status, body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "orphan", "thread_id": bogus })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for missing parent, got {status} {body}"
+        );
+
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(channel)
+        .bind(bogus.to_string())
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(persisted == 0, "reply to missing parent persisted");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_deleted_parent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let channel = insert_channel(&state, seed.workspace.id, seed.org.id, "deleted").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+
+        let (status, root) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "root to delete" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "root: {status} {root}");
+        let root_id = root["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing id: {root}"))?;
+
+        let _ = sqlx::query("UPDATE messages SET is_deleted = TRUE WHERE id = $1::uuid")
+            .bind(root_id)
+            .execute(&pool)
+            .await?;
+
+        let (status, _body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "reply to deleted", "thread_id": root_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for deleted parent, got {status}"
+        );
+
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(channel)
+        .bind(root_id)
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(persisted == 0, "reply to deleted parent persisted");
+        Ok(())
+    }
 }
