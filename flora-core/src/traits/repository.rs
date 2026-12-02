@@ -8,8 +8,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::models::{
-    Channel, File, Membership, Message, Notification, Organization, Page, Pagination, Role,
-    Session, Task, TaskStatus, UpdateOrganizationInput, UpdateUserInput, User, Workspace,
+    Channel, DmConversation, DmConversationSummary, DmMessage, File, Membership, Message,
+    Notification, Organization, Page, Pagination, Role, Session, Task, TaskStatus,
+    UpdateOrganizationInput, UpdateUserInput, User, Workspace,
 };
 
 /// Repository trait for User operations.
@@ -239,6 +240,52 @@ pub trait MessageRepository: Send + Sync + std::fmt::Debug {
 
     /// Restore a soft-deleted message.
     async fn restore(&self, id: Uuid) -> crate::Result<()>;
+}
+
+/// Repository trait for direct-message conversation operations.
+///
+/// Conversations are strictly one-to-one within a single organization: the
+/// participant pair is stored in canonical (ordered) form so that a pair can
+/// only ever own one conversation.
+#[async_trait]
+pub trait DmRepository: Send + Sync + std::fmt::Debug {
+    /// Returns the conversation for the given participant pair, creating it if needed.
+    ///
+    /// The pair is normalized internally (`participant_a < participant_b`) so both
+    /// call orders resolve to the same row. The boolean is `true` only when this
+    /// call inserted the conversation.
+    async fn find_or_create(
+        &self,
+        org_id: Uuid,
+        self_id: Uuid,
+        peer_id: Uuid,
+    ) -> crate::Result<(DmConversation, bool)>;
+
+    /// Finds a conversation by ID only when the given user participates in it.
+    async fn find_for_participant(
+        &self,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        user_id: Uuid,
+    ) -> crate::Result<Option<DmConversation>>;
+
+    /// Lists a user's conversations with their peer and latest message, newest activity first.
+    async fn list_for_user(
+        &self,
+        org_id: Uuid,
+        user_id: Uuid,
+    ) -> crate::Result<Vec<DmConversationSummary>>;
+
+    /// Lists a conversation's messages in ascending timeline order.
+    async fn list_messages(
+        &self,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        limit: i64,
+    ) -> crate::Result<Vec<DmMessage>>;
+
+    /// Persists a direct message and returns the stored row.
+    async fn create_message(&self, message: DmMessage) -> crate::Result<DmMessage>;
 }
 
 /// Repository trait for Task operations.

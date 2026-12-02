@@ -3,6 +3,7 @@
 //! Concrete implementations of repository traits defined in `crate::traits`.
 
 pub mod channel_repository;
+pub mod dm_repository;
 pub mod file_repository;
 pub mod membership_repository;
 pub mod message_repository;
@@ -15,6 +16,7 @@ pub mod user_repository;
 pub mod workspace_repository;
 
 pub use channel_repository::PgChannelRepository;
+pub use dm_repository::PgDmRepository;
 pub use file_repository::PgFileRepository;
 pub use membership_repository::PgMembershipRepository;
 pub use message_repository::PgMessageRepository;

@@ -1,0 +1,126 @@
+import { ApiClient } from './client';
+
+export interface ApiDmConversation {
+	id: string;
+	peer_id: string;
+	peer_name: string;
+	peer_avatar_url: string | null;
+	last_message_preview: string | null;
+	last_message_at: string | null;
+	updated_at: string;
+}
+
+export interface ApiDmOpenedConversation {
+	id: string;
+	peer_id: string;
+	peer_name: string;
+	peer_avatar_url: string | null;
+	created_at: string;
+}
+
+export interface ApiDmMessage {
+	id: string;
+	conversation_id: string;
+	sender_id: string;
+	sender_name: string | null;
+	sender_avatar_url: string | null;
+	content: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface DmConversation {
+	id: string;
+	peerId: string;
+	peerName: string;
+	peerAvatarUrl: string | null;
+	lastMessagePreview: string | null;
+	lastMessageAt: string | null;
+	updatedAt: string;
+}
+
+export interface DmOpenedConversation {
+	id: string;
+	peerId: string;
+	peerName: string;
+	peerAvatarUrl: string | null;
+	createdAt: string;
+}
+
+export interface DmMessage {
+	id: string;
+	conversationId: string;
+	senderId: string;
+	senderName: string | null;
+	senderAvatarUrl: string | null;
+	content: string;
+	createdAt: string;
+	updatedAt: string;
+}
+
+function toDmConversation(api: ApiDmConversation): DmConversation {
+	return {
+		id: api.id,
+		peerId: api.peer_id,
+		peerName: api.peer_name,
+		peerAvatarUrl: api.peer_avatar_url,
+		lastMessagePreview: api.last_message_preview,
+		lastMessageAt: api.last_message_at,
+		updatedAt: api.updated_at
+	};
+}
+
+function toDmOpenedConversation(api: ApiDmOpenedConversation): DmOpenedConversation {
+	return {
+		id: api.id,
+		peerId: api.peer_id,
+		peerName: api.peer_name,
+		peerAvatarUrl: api.peer_avatar_url,
+		createdAt: api.created_at
+	};
+}
+
+function toDmMessage(api: ApiDmMessage): DmMessage {
+	return {
+		id: api.id,
+		conversationId: api.conversation_id,
+		senderId: api.sender_id,
+		senderName: api.sender_name,
+		senderAvatarUrl: api.sender_avatar_url,
+		content: api.content,
+		createdAt: api.created_at,
+		updatedAt: api.updated_at
+	};
+}
+
+export async function listDms(): Promise<DmConversation[]> {
+	const response = await ApiClient.request<{ conversations: ApiDmConversation[] }>('/api/v1/dms');
+	return response.conversations.map((conversation) => toDmConversation(conversation));
+}
+
+export async function openDm(userId: string): Promise<DmOpenedConversation> {
+	const response = await ApiClient.request<ApiDmOpenedConversation>('/api/v1/dms', {
+		method: 'POST',
+		body: JSON.stringify({ user_id: userId })
+	});
+	return toDmOpenedConversation(response);
+}
+
+export async function listDmMessages(id: string, limit = 50): Promise<DmMessage[]> {
+	const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+	const response = await ApiClient.request<{ messages: ApiDmMessage[] }>(
+		`/api/v1/dms/${encodeURIComponent(id)}/messages?limit=${safeLimit}`
+	);
+	return response.messages.map((message) => toDmMessage(message));
+}
+
+export async function sendDmMessage(id: string, content: string): Promise<DmMessage> {
+	const response = await ApiClient.request<ApiDmMessage>(
+		`/api/v1/dms/${encodeURIComponent(id)}/messages`,
+		{
+			method: 'POST',
+			body: JSON.stringify({ content })
+		}
+	);
+	return toDmMessage(response);
+}

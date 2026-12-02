@@ -1,6 +1,7 @@
 //! Core domain models for Flora Workspace.
 
 pub mod channel;
+pub mod dm;
 pub mod file;
 pub mod hitl_receipt;
 pub mod membership;
@@ -15,6 +16,7 @@ pub mod workspace;
 
 // Re-export commonly used types
 pub use channel::{Channel, ChannelType, CreateChannelInput, UpdateChannelInput};
+pub use dm::{DmConversation, DmConversationSummary, DmMessage};
 pub use file::{CreateFileInput, File};
 pub use hitl_receipt::{
     ALLOWED_RESUME_STAGES, HitlDecision, HitlReceipt, VALID_STATIONS, metrics_payload,
