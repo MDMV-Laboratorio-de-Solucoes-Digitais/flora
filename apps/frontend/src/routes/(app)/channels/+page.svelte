@@ -96,7 +96,7 @@
 
 	onMount(async () => {
 		if (!authState.isAuthenticated || !authState.token) {
-			await goto('/');
+			await goto('/login');
 			return;
 		}
 		if (!authState.organizationId) {

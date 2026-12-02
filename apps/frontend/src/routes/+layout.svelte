@@ -9,7 +9,7 @@
 	$effect(() => {
 		if (authState.isInvalidated) {
 			// Redirect to login flow
-			location.assign('/');
+			location.assign('/login');
 		}
 	});
 </script>
