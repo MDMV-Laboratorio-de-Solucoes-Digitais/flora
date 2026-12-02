@@ -38,3 +38,7 @@ O smoke `seed-flow.e2e.ts` fixa `test.setTimeout(180_000)` internamente; sob a c
 ## `[NV]`
 
 - CI remoto no head do PR, ACR pós-push, promoção `dev -> main` e deploy em produção não são observados por esta evidência local.
+
+## Correção - 2026-12-02 (drift do ciclo 141)
+
+O valor correto da execução final do `test:unit` foi **111 testes** (não 110); a linha 16 é o registro histórico da execução anterior. Nenhuma linha anterior foi reescrita.

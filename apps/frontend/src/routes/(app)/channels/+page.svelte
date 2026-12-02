@@ -109,6 +109,8 @@
 	const selectedChannel = $derived(channels.find((c) => c.id === selectedChannelId) ?? null);
 </script>
 
+<svelte:head><title>Canais · Flora</title></svelte:head>
+
 <div class="flex h-full flex-col gap-4 p-6">
 	<div class="flex flex-wrap items-end justify-between gap-4">
 		<div>

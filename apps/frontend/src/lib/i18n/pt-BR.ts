@@ -156,6 +156,9 @@ export const t = {
 	'chat.deleteConfirm': 'Confirmar exclusão',
 	'chat.edited': 'editada',
 	'chat.editPlaceholder': 'Editar mensagem',
+	'chat.orphanRepliesTitle': 'Respostas a mensagens excluídas',
+	'chat.orphanRepliesHint':
+		'A mensagem original não está disponível neste histórico; estas respostas foram preservadas.',
 	'chat.savedMessage': 'Mensagem editada',
 	'chat.deletedMessage': 'Mensagem excluída',
 	'chat.editFor': 'Editar mensagem de {author}',
