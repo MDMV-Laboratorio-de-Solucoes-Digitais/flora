@@ -11,6 +11,8 @@
 	import { t } from '$lib/i18n';
 </script>
 
+<svelte:head><title>Mensagens diretas · Flora</title></svelte:head>
+
 <div class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
 	<h1 class="text-2xl font-bold">{t['dms.title']}</h1>
 

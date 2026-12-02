@@ -1949,3 +1949,14 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Evidência**: `.specify/validations/143-orphan-replies/evidence.md` (sonda Playwright 9/9 PASS; check 0/0; eslint limpo; unit 26 files / 117 tests; build ok). Captura versionada em `.specify/validations/143-orphan-replies/captures/orphan-replies.png`.
 - **Gates**: locais verdes; CI/PR/merge/promoção remotos `[NV]` até observação ao vivo.
 - **DoD**: `IMPLEMENTAÇÃO`/`CORREÇÃO` - comportamento observável mudou (resposta continua visível) e o defeito do título foi reproduzido e corrigido com sonda.
+
+
+## Ciclo 144 - 2026-12-02 (títulos por rota + mailto com destinatário)
+
+**session_title:** `flora - títulos por rota e mailto com destinatário (144)`
+
+- **Decisão 80/20**: `CORREÇÃO` (advisories A1/A4/A5 do ACR de promoção #510) — impacto em todas as rotas (aba/SEO) e CTAs de email; fechamento alto, risco baixo.
+- **Implementado**: fallback `<title>Flora</title>` removido de `app.html`; `<title>` próprio nas 11 rotas (`Canais`, `Tarefas`, `Arquivos`, `Notificações`, `Configurações`, `Mensagens diretas`, `Selecionar organização`, `Entrar`, `Autenticando`, `Demonstração`, `Playwright`); `mailto:contato@mdmv.com.br` nos três CTAs; assertions `toHaveTitle` no `seed-flow` incluindo `/login` -> `/` deslogado.
+- **Evidência**: sonda Playwright 30/30 (SSR de 12 rotas, navegação client-side, mailto, axe); check 0/0; eslint limpo; unit 117; build ok. `.specify/validations/144-route-titles/evidence.md`.
+- **Gates remotos**: `[NV]` até observação no PR.
+- **DoD**: abas passam a refletir cada rota no SSR e na navegação client-side; CTAs abrem email endereçado.

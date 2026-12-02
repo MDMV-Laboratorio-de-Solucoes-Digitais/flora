@@ -242,6 +242,8 @@
 	});
 </script>
 
+<svelte:head><title>Tarefas · Flora</title></svelte:head>
+
 <div class="flex h-full flex-col gap-4 p-6">
 	<div class="flex items-center justify-between">
 		<div>

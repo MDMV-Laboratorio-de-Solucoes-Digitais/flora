@@ -115,6 +115,8 @@
 	});
 </script>
 
+<svelte:head><title>Arquivos · Flora</title></svelte:head>
+
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
 	<div>
 		<h1 class="text-2xl font-bold">{t['files.title']}</h1>
