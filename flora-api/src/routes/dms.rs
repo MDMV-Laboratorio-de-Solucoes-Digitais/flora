@@ -342,9 +342,9 @@ async fn create_conversation(
 
 fn map_peer_validation(err: Error) -> Error {
     match err {
-        Error::Validation { message, .. } => Error::Validation {
+        Error::Validation { .. } => Error::Validation {
             field: "user_id".to_string(),
-            message,
+            message: "user is not a member of this organization".to_string(),
         },
         other => other,
     }

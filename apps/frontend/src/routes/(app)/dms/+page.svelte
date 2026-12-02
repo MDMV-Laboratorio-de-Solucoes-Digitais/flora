@@ -168,6 +168,8 @@
 					: conversation
 			);
 			if (selectedConversationId !== conversationId) return;
+			messageRequest += 1;
+			isLoadingMessages = false;
 			messages = [...messages, message];
 			draft = '';
 			await scrollToLatest();
