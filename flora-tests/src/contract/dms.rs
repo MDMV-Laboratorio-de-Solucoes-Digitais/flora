@@ -1,0 +1,482 @@
+//! Contract tests for direct-message endpoints.
+
+#[cfg(test)]
+mod db_dms {
+    use axum::{
+        Router,
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use chrono::{Duration, Utc};
+    use flora_api::{
+        routes::dms::create_dms_router,
+        state::{AppState, oidc_transactions::OidcTransactionStore},
+    };
+    use flora_core::{
+        config::Config,
+        models::{Membership, Organization, Role, Session, User},
+        repositories::{
+            PgFileRepository, PgMembershipRepository, PgMessageRepository,
+            PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
+            PgSessionRepository, PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
+        },
+        services::{
+            ChannelService, FileService, MessageService, NotificationService, OrganizationService,
+            RbacService, SessionService, TaskService, WorkspaceService,
+        },
+        traits::{
+            ChannelRepository, FileRepository, MembershipRepository, MessageRepository,
+            NotificationRepository, OrganizationRepository, RoleRepository, SessionRepository,
+            TaskRepository, UserRepository, WorkspaceRepository,
+        },
+        utils::jwt::{self, FloraClaims},
+    };
+    use serde_json::{Value, json};
+    use sqlx::PgPool;
+    use std::sync::Arc;
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    fn make_test_state(pool: PgPool, config: &Config) -> AppState {
+        let user_repo: Arc<dyn UserRepository + Send + Sync> =
+            Arc::new(PgUserRepository::new(pool.clone()));
+        let _user_repo = user_repo;
+        let org_repo: Arc<dyn OrganizationRepository + Send + Sync> =
+            Arc::new(PgOrganizationRepository::new(pool.clone()));
+        let membership_repo: Arc<dyn MembershipRepository + Send + Sync> =
+            Arc::new(PgMembershipRepository::new(pool.clone()));
+        let role_repo: Arc<dyn RoleRepository + Send + Sync> =
+            Arc::new(PgRoleRepository::new(pool.clone()));
+        let session_repo: Arc<dyn SessionRepository + Send + Sync> =
+            Arc::new(PgSessionRepository::new(pool.clone()));
+        let workspace_repo: Arc<dyn WorkspaceRepository + Send + Sync> =
+            Arc::new(PgWorkspaceRepository::new(pool.clone()));
+        let channel_repo: Arc<dyn ChannelRepository + Send + Sync> = Arc::new(
+            flora_core::repositories::PgChannelRepository::new(pool.clone()),
+        );
+        let message_repo: Arc<dyn MessageRepository + Send + Sync> =
+            Arc::new(PgMessageRepository::new(pool.clone()));
+        let task_repo: Arc<dyn TaskRepository + Send + Sync> =
+            Arc::new(PgTaskRepository::new(pool.clone()));
+        let file_repo: Arc<dyn FileRepository + Send + Sync> =
+            Arc::new(PgFileRepository::new(pool.clone()));
+        let notification_repo: Arc<dyn NotificationRepository + Send + Sync> =
+            Arc::new(PgNotificationRepository::new(pool.clone()));
+
+        AppState {
+            db_pool: Arc::new(pool),
+            config: Arc::new(config.clone()),
+            rbac_service: Arc::new(RbacService::new(
+                Arc::clone(&role_repo),
+                Arc::clone(&membership_repo),
+            )),
+            session_service: Arc::new(SessionService::new(Arc::clone(&session_repo))),
+            organization_service: Arc::new(OrganizationService::new(
+                Arc::clone(&org_repo),
+                Arc::clone(&membership_repo),
+                Arc::clone(&role_repo),
+            )),
+            workspace_service: Arc::new(WorkspaceService::new(Arc::clone(&workspace_repo))),
+            channel_service: Arc::new(ChannelService::new(Arc::clone(&channel_repo))),
+            message_service: Arc::new(MessageService::new(Arc::clone(&message_repo))),
+            task_service: Arc::new(TaskService::new(Arc::clone(&task_repo))),
+            file_service: Arc::new(FileService::new(
+                Arc::clone(&file_repo),
+                Arc::new(config.storage.clone()),
+            )),
+            notification_service: Arc::new(NotificationService::new(Arc::clone(
+                &notification_repo,
+            ))),
+            search_service: None,
+            messaging_service: None,
+            valkey: None,
+            oidc_transactions: OidcTransactionStore::new(None),
+            realtime_hub: flora_api::realtime::create_hub(),
+        }
+    }
+
+    async fn db_state() -> anyhow::Result<Option<(AppState, Config)>> {
+        let Some(url) = std::env::var("FLORA_DATABASE__POSTGRES_URL")
+            .ok()
+            .or_else(|| std::env::var("DATABASE_URL").ok())
+        else {
+            anyhow::bail!(
+                "FLORA_DATABASE__POSTGRES_URL/DATABASE_URL required for DB contract tests"
+            );
+        };
+
+        let pool = PgPool::connect(&url).await?;
+        flora_core::migrations::run_migrations(&pool).await?;
+        let config = Config::default();
+        let state = make_test_state(pool, &config);
+        Ok(Some((state, config)))
+    }
+
+    struct Seed {
+        user: User,
+        token: String,
+    }
+
+    async fn seed_org(state: &AppState, uniq: &str) -> anyhow::Result<(Organization, Role)> {
+        let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let org = org_repo
+            .create(Organization::new(
+                &format!("DmOrg {uniq}"),
+                &format!("dmorg-{uniq}"),
+            ))
+            .await?;
+        let role = role_repo.create(Role::new(org.id, "Member")).await?;
+        Ok((org, role))
+    }
+
+    async fn seed_member(
+        state: &AppState,
+        config: &Config,
+        org: &Organization,
+        role: &Role,
+        label: &str,
+    ) -> anyhow::Result<Seed> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+
+        let user = user_repo
+            .create(User::new(
+                &format!("dm-{label}-{uniq}@example.test"),
+                &format!("DM {label} User"),
+            ))
+            .await?;
+        let _ = membership_repo
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
+
+        let jti = format!("jti-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _ = session_repo
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org.id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+
+        let token = jwt::encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org.id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+
+        Ok(Seed { user, token })
+    }
+
+    fn dms_app(state: AppState) -> Router {
+        Router::new()
+            .nest("/dms", create_dms_router())
+            .with_state(state)
+    }
+
+    async fn json_body(resp: axum::response::Response) -> anyhow::Result<Value> {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await?;
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    async fn authed_json(
+        app: Router,
+        method: &str,
+        uri: String,
+        token: &str,
+        body: Option<Value>,
+    ) -> anyhow::Result<(StatusCode, Value)> {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("authorization", format!("Bearer {token}"));
+        let req = if let Some(body) = body {
+            builder = builder.header("content-type", "application/json");
+            builder.body(Body::from(serde_json::to_vec(&body)?))?
+        } else {
+            builder.body(Body::empty())?
+        };
+        let resp = ServiceExt::oneshot(app, req).await?;
+        let status = resp.status();
+        let json = json_body(resp).await.unwrap_or(Value::Null);
+        Ok((status, json))
+    }
+
+    fn conversation_id(body: &Value) -> anyhow::Result<String> {
+        body["id"]
+            .as_str()
+            .map(ToString::to_string)
+            .ok_or_else(|| anyhow::anyhow!("missing conversation id: {body}"))
+    }
+
+    fn listed_conversations(body: &Value) -> anyhow::Result<&[Value]> {
+        body["conversations"]
+            .as_array()
+            .map(Vec::as_slice)
+            .ok_or_else(|| anyhow::anyhow!("missing conversations array: {body}"))
+    }
+
+    fn contains_conversation(body: &Value, conversation_id: &str) -> anyhow::Result<bool> {
+        Ok(listed_conversations(body)?
+            .iter()
+            .any(|conversation| conversation["id"].as_str() == Some(conversation_id)))
+    }
+
+    fn listed_messages(body: &Value) -> anyhow::Result<&[Value]> {
+        body["messages"]
+            .as_array()
+            .map(Vec::as_slice)
+            .ok_or_else(|| anyhow::anyhow!("missing messages array: {body}"))
+    }
+
+    async fn create_dm(
+        app: Router,
+        token: &str,
+        peer_id: Uuid,
+    ) -> anyhow::Result<(StatusCode, Value)> {
+        authed_json(
+            app,
+            "POST",
+            "/dms".to_string(),
+            token,
+            Some(json!({ "user_id": peer_id })),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
+    async fn db_dm_create_is_idempotent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, first) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "first create: {status} {first}");
+        let first_id = conversation_id(&first)?;
+
+        let (status, second) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "second create: {status} {second}");
+        anyhow::ensure!(
+            conversation_id(&second)? == first_id,
+            "expected the same conversation id: {} != {first_id}",
+            conversation_id(&second)?
+        );
+
+        let (status, listed) =
+            authed_json(app.clone(), "GET", "/dms".to_string(), &alice.token, None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        let conversations = listed_conversations(&listed)?;
+        anyhow::ensure!(
+            conversations.len() == 1,
+            "expected exactly one conversation: {listed}"
+        );
+        anyhow::ensure!(
+            contains_conversation(&listed, &first_id)?,
+            "conversation not listed: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
+    async fn db_dm_list_is_participant_scoped() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let (status, listed) =
+            authed_json(app.clone(), "GET", "/dms".to_string(), &alice.token, None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "alice list: {status} {listed}");
+        anyhow::ensure!(
+            contains_conversation(&listed, &conversation_id)?,
+            "alice should see the conversation: {listed}"
+        );
+
+        let (status, listed) =
+            authed_json(app.clone(), "GET", "/dms".to_string(), &bob.token, None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "bob list: {status} {listed}");
+        anyhow::ensure!(
+            contains_conversation(&listed, &conversation_id)?,
+            "bob should see the conversation: {listed}"
+        );
+
+        let (status, listed) =
+            authed_json(app.clone(), "GET", "/dms".to_string(), &carol.token, None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "carol list: {status} {listed}");
+        anyhow::ensure!(
+            !contains_conversation(&listed, &conversation_id)?,
+            "carol must not see the conversation: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
+    async fn db_dm_message_send_and_list() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let alice_id = alice.user.id.to_string();
+
+        for content in ["primeira mensagem", "segunda mensagem"] {
+            let (status, message) = authed_json(
+                app.clone(),
+                "POST",
+                format!("/dms/{conversation_id}/messages"),
+                &alice.token,
+                Some(json!({ "content": content })),
+            )
+            .await?;
+            anyhow::ensure!(status == StatusCode::CREATED, "send: {status} {message}");
+            anyhow::ensure!(
+                message["content"].as_str() == Some(content),
+                "unexpected message body: {message}"
+            );
+            anyhow::ensure!(
+                message["sender_id"].as_str() == Some(alice_id.as_str()),
+                "unexpected sender: {message}"
+            );
+        }
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {listed}");
+        let messages = listed_messages(&listed)?;
+        anyhow::ensure!(messages.len() == 2, "expected two messages: {listed}");
+        anyhow::ensure!(
+            messages[0]["content"].as_str() == Some("primeira mensagem")
+                && messages[1]["content"].as_str() == Some("segunda mensagem"),
+            "expected ascending order: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
+    async fn db_dm_rejects_self_and_non_member() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let uniq = Uuid::now_v7().simple().to_string();
+        let (org, role) = seed_org(&state, &uniq).await?;
+        let (other_org, other_role) = seed_org(&state, &format!("other-{uniq}")).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let outsider = seed_member(&state, &config, &other_org, &other_role, "outsider").await?;
+        let app = dms_app(state.clone());
+
+        let (status, body) = create_dm(app.clone(), &alice.token, alice.user.id).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "self conversation must be rejected: {status} {body}"
+        );
+
+        let (status, body) = create_dm(app.clone(), &alice.token, outsider.user.id).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "cross-org conversation must be rejected: {status} {body}"
+        );
+
+        let (status, listed) =
+            authed_json(app.clone(), "GET", "/dms".to_string(), &alice.token, None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        anyhow::ensure!(
+            listed_conversations(&listed)?.is_empty(),
+            "rejected creations must not persist: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
+    async fn db_dm_non_participant_forbidden() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &carol.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant list must be forbidden: {status} {body}"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{conversation_id}/messages"),
+            &carol.token,
+            Some(json!({ "content": "intrusion" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant send must be forbidden: {status} {body}"
+        );
+
+        Ok(())
+    }
+}

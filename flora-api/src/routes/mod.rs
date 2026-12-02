@@ -5,6 +5,7 @@ use axum::{Router, routing::get};
 pub mod auth;
 pub mod bootstrap;
 pub mod channels;
+pub mod dms;
 pub mod files;
 pub mod health;
 pub mod hitl;
@@ -40,6 +41,7 @@ pub fn create_router(app_state: AppState) -> Router {
             workspace::create_workspace_router().with_state(app_state.clone()),
         )
         .nest("/api/v1/channels", channels::create_channels_router())
+        .nest("/api/v1/dms", dms::create_dms_router())
         .nest("/api/v1/tasks", tasks::create_tasks_router())
         .nest("/api/v1/files", files::create_files_router())
         .nest("/api/v1/search", search::create_search_router())
