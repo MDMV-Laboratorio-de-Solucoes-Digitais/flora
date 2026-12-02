@@ -213,7 +213,7 @@
 						<div
 							class="mt-3 flex items-center gap-2 rounded-[4px] border border-hairline bg-paper-deep/50 px-3 py-2.5"
 						>
-							<span class="flex-1 truncate text-xs text-ink/60">Escreva para a diretoria...</span>
+							<span class="flex-1 truncate text-xs text-ink/70">Escreva para a diretoria...</span>
 							<Paperclip class="size-3.5 text-ink/35" aria-hidden="true" />
 							<Send class="size-3.5 text-flora" aria-hidden="true" />
 						</div>

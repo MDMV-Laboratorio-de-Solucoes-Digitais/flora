@@ -42,6 +42,7 @@
 	class={cn(
 		isAnimating && 'transition-[opacity,transform] duration-700 ease-out',
 		isVisible ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0',
+		'print:translate-y-0 print:opacity-100',
 		className
 	)}
 	style:transition-delay={isAnimating && isVisible ? `${delay}ms` : undefined}
