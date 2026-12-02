@@ -1,7 +1,7 @@
 # Evidence — 142: Landing pública da Flora e separação do login (`/login`)
 
 - **Data**: 2026-12-02 · **Branch**: `feature/142-landing-page` (herdado de `feature/landing-page`) · **Base**: `dev@b6aace9854` (merge limpo)
-- **Venue**: host local; preview do build em `127.0.0.1:4173`. A API não foi necessária para o roteiro: `/login` degrada graciosamente quando `/api/v1/bootstrap/status` não responde (`canBootstrap=false` → formulário de login). O binário da API foi construído (`cargo build -p flora-api`, RC 0) mas o probe rodou sem ele; o ramo “primeiro seed” do bootstrap é coberto pelo E2E do repositório.
+- **Venue**: host local; preview do build em `127.0.0.1:4173`. A sonda emula `prefers-reduced-motion: reduce` para que o `Reveal` (progressive enhancement) renderize todas as seções já no primeiro frame — o que torna a auditoria axe e as capturas determinísticas e completas. A API não foi necessária para o roteiro: `/login` degrada graciosamente quando `/api/v1/bootstrap/status` não responde (`canBootstrap=false` → formulário de login). O binário da API foi construído (`cargo build -p flora-api`, RC 0) mas o probe rodou sem ele; o ramo “primeiro seed” do bootstrap é coberto pelo E2E do repositório.
 - **Contenção de host**: outras sessões omp rodaram builds Rust pesados (load 20–30); os gates e o probe foram executados em fila única.
 
 | # | Comando / ação | Saída observada | PASS/FAIL | Captura/artefato |
@@ -11,10 +11,10 @@
 | 3 | `bun run test:unit -- --run --project server` | `25 arquivos / 111 testes passed` | PASS | — |
 | 4 | `bun run build` | `✔ done` (adapter-node) | PASS | — |
 | 5 | `/` desktop 1440×900 | título `Flora Workspace — código aberto para a sua empresa`; 7 seções em `<main>`; skip link presente; sem overflow horizontal | PASS | `captures/landing-desktop.png` |
-| 6 | `/` mobile 390×844 | menu abre (“Abrir menu”) e mostra “Entrar”; sem overflow horizontal | PASS | `captures/landing-mobile-menu.png` |
+| 6 | `/` mobile 390×844 | menu abre (“Abrir menu”) e mostra “Entrar”; sem overflow horizontal; captura de página inteira com todas as seções | PASS | `captures/landing-mobile-menu.png`, `captures/landing-mobile.png` |
 | 7 | `/login` | “Voltar ao início” com `href="/"`; formulário de login renderizado | PASS | `captures/login.png` |
 | 8 | `/login?error=state_mismatch` | mensagem `error.ssoFailed` visível | PASS | — |
-| 9 | axe WCAG 2.2 AA em `/` (desktop), `/login` e `/` (mobile), **após scroll completo** (todos os `Reveal` disparados) | `sem achados` nos três pontos | PASS | — |
+| 9 | axe WCAG 2.2 AA em `/` (desktop), `/login` e `/` (mobile) com `prefers-reduced-motion: reduce` (todos os `Reveal` renderizados, sem `opacity-0`) e após scroll completo | `sem achados` nos três pontos | PASS | — |
 | 10 | `/tasks` sem sessão | redireciona para `/login` (`http://127.0.0.1:4173/login`) | PASS | — |
 | 11 | Sonda focada (Chromium real, sem sessão; 3 execuções) | **12/12 checks PASS** na execução final | PASS | script efêmero removido |
 | 12 | Axe antes do scroll (execução inicial) vs depois | A execução inicial cobria só o acima da dobra (`Reveal` mantém `opacity-0` fora da viewport e axe trata como oculto). Após scroll completo apareceram 2 violações `color-contrast` (4.47 em `text-ink/60` e 2.49 nos rótulos `text-ink/40`), corrigidas para `text-ink/70`; reexecução final sem achados | PASS | — |
