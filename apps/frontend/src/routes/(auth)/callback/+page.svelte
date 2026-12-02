@@ -14,24 +14,24 @@
 
 		if (error) {
 			logger.error('auth', 'OIDC error from provider', { error });
-			await goto('/?error=' + encodeURIComponent(error));
+			await goto('/login?error=' + encodeURIComponent(error));
 			return;
 		}
 
 		if (!code || !state) {
-			await goto('/?error=missing_code_or_state');
+			await goto('/login?error=missing_code_or_state');
 			return;
 		}
 
 		if (typeof sessionStorage === 'undefined') {
-			await goto('/?error=storage_unavailable');
+			await goto('/login?error=storage_unavailable');
 			return;
 		}
 
 		const storedState = sessionStorage.getItem('flora.oauth.state');
 		if (storedState && storedState !== state) {
 			logger.error('auth', 'OIDC state mismatch');
-			await goto('/?error=state_mismatch');
+			await goto('/login?error=state_mismatch');
 			return;
 		}
 
@@ -61,7 +61,7 @@
 			}
 		} catch (error_) {
 			logger.error('auth', 'Failed to exchange code', undefined, error_ as Error);
-			await goto('/?error=exchange_failed');
+			await goto('/login?error=exchange_failed');
 		}
 	});
 </script>
