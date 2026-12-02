@@ -971,4 +971,93 @@ mod db_messaging {
         anyhow::ensure!(persisted == 0, "nested reply persisted");
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_missing_parent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let channel = insert_channel(&state, seed.workspace.id, seed.org.id, "missing").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+        let bogus = Uuid::now_v7();
+
+        let (status, body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "orphan", "thread_id": bogus })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for missing parent, got {status} {body}"
+        );
+
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(channel)
+        .bind(bogus.to_string())
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(persisted == 0, "reply to missing parent persisted");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 145)"]
+    async fn db_reply_thread_id_rejects_deleted_parent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let channel = insert_channel(&state, seed.workspace.id, seed.org.id, "deleted").await?;
+        let pool = (*state.db_pool).clone();
+        let app = channels_app(state);
+
+        let (status, root) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "root to delete" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "root: {status} {root}");
+        let root_id = root["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing id: {root}"))?;
+
+        let _ = sqlx::query("UPDATE messages SET is_deleted = TRUE WHERE id = $1::uuid")
+            .bind(root_id)
+            .execute(&pool)
+            .await?;
+
+        let (status, _body) = authed_json(
+            app,
+            "POST",
+            format!("/channels/{channel}/messages"),
+            &seed.token,
+            Some(json!({ "content": "reply to deleted", "thread_id": root_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422 for deleted parent, got {status}"
+        );
+
+        let persisted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND thread_id = $2::uuid",
+        )
+        .bind(channel)
+        .bind(root_id)
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(persisted == 0, "reply to deleted parent persisted");
+        Ok(())
+    }
 }

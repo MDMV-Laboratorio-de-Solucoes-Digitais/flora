@@ -445,27 +445,8 @@ async fn post_message(
             });
         }
 
-        // 145: a thread parent must exist, belong to this org and channel, and be a
-        // live root message. The FK is global (messages.thread_id), so without this
-        // guard a client could persist cross-tenant references (and use 201 as an
-        // existence oracle) or reply to a reply, which the UI renders as an orphan.
         if let Some(parent_id) = req.thread_id {
-            let parent = PgMessageRepository::find_by_id_in_tx(tenant.executor(), parent_id)
-                .await?
-                .ok_or_else(|| Error::Validation {
-                    field: "thread_id".to_string(),
-                    message: "parent message not available".to_string(),
-                })?;
-            if parent.organization_id != org_id
-                || parent.channel_id != channel_id
-                || parent.thread_id.is_some()
-                || parent.is_deleted
-            {
-                return Err(Error::Validation {
-                    field: "thread_id".to_string(),
-                    message: "parent message not available".to_string(),
-                });
-            }
+            validate_thread_parent_in_tx(tenant.executor(), org_id, channel_id, parent_id).await?;
         }
 
         let mut message = Message::new(channel_id, org_id, user_id, &req.content);
@@ -552,6 +533,43 @@ async fn maybe_notify_reply(
     .await;
 
     finish_tenant_tx(tenant, outcome).await
+}
+
+/// Validates a thread parent for any message-write path (HTTP and WebSocket).
+///
+/// 145: the FK `messages.thread_id` is global, so without this check a client could
+/// persist cross-tenant references (using 201/MessageSent as an existence oracle),
+/// reply across channels, reply to a deleted message, or nest a reply under a reply
+/// (which the UI would surface as an orphan). The same `422`/field/message is used
+/// for every failure so the error never discloses whether the UUID exists.
+///
+/// # Errors
+///
+/// Returns `Error::Validation` when the parent is missing, belongs to another
+/// organization or channel, is soft-deleted, or is itself a reply.
+pub(crate) async fn validate_thread_parent_in_tx(
+    executor: &mut PgConnection,
+    org_id: Uuid,
+    channel_id: Uuid,
+    thread_id: Uuid,
+) -> Result<()> {
+    let parent = PgMessageRepository::find_by_id_in_tx(executor, thread_id)
+        .await?
+        .ok_or_else(|| Error::Validation {
+            field: "thread_id".to_string(),
+            message: "parent message not available".to_string(),
+        })?;
+    if parent.organization_id != org_id
+        || parent.channel_id != channel_id
+        || parent.thread_id.is_some()
+        || parent.is_deleted
+    {
+        return Err(Error::Validation {
+            field: "thread_id".to_string(),
+            message: "parent message not available".to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// `PATCH /api/v1/channels/{channel_id}/messages/{msg_id}` — Edit a message.
