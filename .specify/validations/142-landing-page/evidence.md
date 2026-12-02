@@ -33,3 +33,7 @@
 
 - CI remoto no head do PR, ACR pós-push, promoção `dev -> main` e deploy em produção.
 - Variante “primeiro seed” do `/login` (requer banco vazio + API) não foi exercitada nesta sonda; coberta pelo E2E do repositório.
+
+## Correção - 2026-12-02 (ACR de promoção)
+
+A linha 5 (título customizado) estava incorreta: `app.html` mantinha `<title>Flora</title>` **antes** de `%sveltekit.head%`, e o navegador expõe o primeiro título (`document.title = "Flora"`). O título customizado ficou após o `head` (fallback) no ciclo `143-orphan-replies`, que revalidou `document.title` em `/` [EV do ciclo 143].

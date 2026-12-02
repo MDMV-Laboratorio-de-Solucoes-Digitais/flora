@@ -18,3 +18,5 @@
 ## Ordem
 
 `T001` (backend + contrato + lockstep) e `T002` (frontend) são disjuntos e podem rodar em paralelo após o scaffold SDD; `T003` (testes/evidência) fecha depois dos dois.
+
+- **Correção - 2026-12-02**: os seletores reais são `#message-edit-btn-<id>` e `#message-delete-btn-<id>`; a seção de órfãs do ciclo 143 não renderiza controles de edição/exclusão nesta fatia.
