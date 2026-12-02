@@ -7,6 +7,8 @@
 	import { t } from '$lib/i18n';
 </script>
 
+<svelte:head><title>Configurações · Flora</title></svelte:head>
+
 <div class="mx-auto max-w-4xl space-y-8 p-6">
 	<h1 class="mb-4 text-3xl font-bold">{t['settings.title']}</h1>
 

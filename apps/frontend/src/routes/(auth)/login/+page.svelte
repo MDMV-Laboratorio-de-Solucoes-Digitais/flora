@@ -195,6 +195,8 @@
 	}
 </script>
 
+<svelte:head><title>Entrar · Flora</title></svelte:head>
+
 <div class="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted/40 p-4">
 	<a
 		href="/"

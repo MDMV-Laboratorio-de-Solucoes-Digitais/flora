@@ -69,6 +69,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	// 1. select-org proves the auth state was read on the frontend origin with a
 	//    nil organization. This rotates the injected jti — never reuse that token.
 	await page.goto('/select-org');
+	await expect(page).toHaveTitle('Selecionar organização · Flora');
 	await expect(page.getByRole('heading', { name: t['org.selectTitle'] })).toBeVisible();
 	await expect(page.getByText('Acme Corporation')).toBeVisible();
 	await expect(page.getByText('acme-corp')).toBeVisible();
@@ -88,6 +89,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 
 	// 2. workspace/channel — one selection only (the jti was rotated above).
 	await page.goto('/channels');
+	await expect(page).toHaveTitle('Canais · Flora');
 	await expect(page.getByRole('heading', { name: t['channels.title'], level: 1 })).toBeVisible();
 	await page.getByLabel(t['channels.workspace']).selectOption(MAIN_WORKSPACE);
 
@@ -130,6 +132,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	// 4. task — collaborative workspace board: teammate tasks visible, unassigned persistence,
 	//    accessible non-drag status transition (WCAG 2.2 SC 2.5.7), reassignment, filter & delete.
 	await page.goto('/tasks');
+	await expect(page).toHaveTitle('Tarefas · Flora');
 	const todo = page.getByRole('region', { name: `${t['kanban.column']} ${t['kanban.todo']}` });
 	const inProgress = page.getByRole('region', {
 		name: `${t['kanban.column']} ${t['kanban.inProgress']}`
@@ -219,6 +222,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 			response.request().method() === 'GET'
 	);
 	await page.goto('/files');
+	await expect(page).toHaveTitle('Arquivos · Flora');
 	const filesListResponse = await filesListResponsePromise;
 	expect(filesListResponse.status()).toBe(200);
 	await expect(page.getByRole('heading', { name: t['files.title'], level: 1 })).toBeVisible();
@@ -396,6 +400,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await page.getByRole('link', { name: t['notifications.openTarget'] }).first().click();
 	await expect(page).toHaveURL(/\/(channels|tasks)$/);
 	await page.goto('/notifications');
+	await expect(page).toHaveTitle('Notificações · Flora');
 	await expect(page.getByText(t['notifications.read'], { exact: true })).toHaveCount(2);
 
 	// 6f. collapsed sidebar (isSidebarOpen === false) accessible icon-only navigation + WCAG audit.
@@ -414,6 +419,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 
 	// 7. dms — direct navigation to /dms shows an honest unavailable message without hardcoded channel errors.
 	await page.goto('/dms');
+	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
 	await expect(page.getByText(t['dms.unavailableDescription'])).toBeVisible();
 	await expect(page.getByRole('link', { name: t['dms.goToChannels'] })).toBeVisible();
@@ -434,6 +440,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 		`UPDATE notifications SET is_read = false, updated_at = NOW() WHERE user_id = '${ALICE_ID}'::uuid AND target_id = '${targetMention}'::uuid;`
 	);
 	await page.goto('/notifications');
+	await expect(page).toHaveTitle('Notificações · Flora');
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
 		.toBe(true);
@@ -462,6 +469,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await settleAnimations(page);
 
 	await page.goto('/tasks');
+	await expect(page).toHaveTitle('Tarefas · Flora');
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
 		.toBe(true);
@@ -473,6 +481,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 
 	// 9. Theme selector & RBAC roles admin UI (/settings): verify dark selector state, audit dark, create (POST 201), reload persistence, edit (PATCH 200), switch theme via UI + reload persistence, audit light, delete (DELETE 204).
 	await page.goto('/settings');
+	await expect(page).toHaveTitle('Configurações · Flora');
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
 		.toBe(true);
@@ -715,4 +724,13 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await page.getByRole('button', { name: t['password.generate'], exact: true }).click();
 	await auditAccessibility(page, '/settings (create local user dark mode)');
 	await capture(page, '22-settings-create-user-generated-dark.png');
+
+	// 10. Page titles — every route must own its document.title, including
+	//     client-side navigation back to the marketing page (regression A4 of PR #510).
+	await page.evaluate(() => localStorage.clear());
+	await page.goto('/login');
+	await expect(page).toHaveTitle('Entrar · Flora');
+	await page.getByRole('link', { name: 'Voltar ao início' }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page).toHaveTitle('Flora Workspace — código aberto para a sua empresa');
 });

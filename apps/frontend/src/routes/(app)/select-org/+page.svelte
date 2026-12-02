@@ -102,6 +102,8 @@
 	});
 </script>
 
+<svelte:head><title>Selecionar organização · Flora</title></svelte:head>
+
 <div class="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
 	<div>
 		<h1 class="text-2xl font-bold">{t['org.selectTitle']}</h1>

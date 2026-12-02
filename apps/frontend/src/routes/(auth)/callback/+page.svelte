@@ -66,6 +66,8 @@
 	});
 </script>
 
+<svelte:head><title>Autenticando · Flora</title></svelte:head>
+
 <div class="flex h-screen items-center justify-center">
 	<p class="animate-pulse text-muted-foreground">{t['auth.callback.authenticating']}</p>
 </div>
