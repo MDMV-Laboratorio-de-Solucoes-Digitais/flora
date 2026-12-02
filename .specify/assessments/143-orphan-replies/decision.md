@@ -23,5 +23,5 @@
 
 ## If go
 
-- **In scope**: `apps/frontend/src/lib/utils/threadMessages.ts` (novo), `ChatLayout.svelte`, `i18n/pt-BR.ts`, `tests/unit/thread-messages.test.ts` (novo), correções de `specs/141-chat-ownership/{evidence,converge,plan}.md`, artefatos 143.
+- **In scope**: `apps/frontend/src/lib/utils/threadMessages.ts` (novo), `ChatLayout.svelte`, `i18n/pt-BR.ts`, `tests/unit/thread-messages.test.ts` (novo), correções de `.specify/validations/141-chat-ownership/evidence.md` e `specs/141-chat-ownership/{converge,plan}.md`, artefatos 143.
 - **Out of scope**: exclusão em cascata no backend, bloqueio 409 para pai com respostas, controles de edição/exclusão nas respostas, mudanças de contrato.

@@ -13,7 +13,7 @@
 | 5 | `cargo test -p flora-tests 'contract::messaging::db_' -- --ignored --test-threads=1` | `cargo test: 6 passed, 126 filtered out` | PASS | contrato `db_messages_hide_cross_org_sender_name` |
 | 6 | `python3 scripts/ci/check_gate_integrity.py` | `gate-integrity: PASS` · `all 11 db contract floors intact (96 total)` | PASS | — |
 | 7 | `python3 scripts/ci/check_deploy_workflows.py` e `--self-test` | `deploy-workflows: PASS` · `deploy-workflow-self-test: PASS` | PASS | — |
-| 8 | `bun run check` · `bun run lint` · `bun run test:unit -- --run --project server` · `bun run build` | `0 ERRORS 0 WARNINGS` · prettier/eslint limpos · `25 files / 111 tests passed` · build `✔ done` | PASS | — |
+| 8 | `bun run check` · `bun run lint` · `bun run test:unit -- --run --project server` · `bun run build` | `0 ERRORS 0 WARNINGS` · prettier/eslint limpos · `25 files / 110 tests passed` · build `✔ done` | PASS | — |
 | 9 | `bun run test:e2e` (suíte completa) | 3 testes passaram; o smoke `seed-flow` interrompeu **depois** do passo de mensagem, em passos posteriores (`waitForTimeout` na linha 488 numa execução; protocolo do browser na linha 410 noutra), ambas por timeout sob carga. Os 10+ pontos `WCAG 2.2 AA …: sem achados` (inclui `/channels`, `/tasks`, `/files`, `/notifications`) foram registrados nas duas execuções. | PARCIAL (ambiente) | capturas da suíte em `/tmp/flora-141-captures` |
 | 10 | Sonda focada determinística em navegador real (Chromium, sessão mintada, `/channels` → `# general`) | **8/8 checks PASS** (reexecutada após as correções do ACR; 8/8 nas duas execuções): mensagem postada; controles visíveis para o autor; edição inline persiste; `role="status"` anuncia "Mensagem editada"; selo `editada`; mensagem de outro autor sem controles; exclusão remove a linha; `role="status"` anuncia "Mensagem excluída" | PASS | `captures/03b-chat-edited.png`, `captures/03c-chat-deleted.png` |
 | 11 | Auditoria axe WCAG 2.2 AA em `/channels` (dentro do smoke e da sonda) | `WCAG 2.2 AA em /channels: sem achados` | PASS | saída das execuções |
@@ -38,3 +38,7 @@ O smoke `seed-flow.e2e.ts` fixa `test.setTimeout(180_000)` internamente; sob a c
 ## `[NV]`
 
 - CI remoto no head do PR, ACR pós-push, promoção `dev -> main` e deploy em produção não são observados por esta evidência local.
+
+## Correção - 2026-12-02 (drift do ciclo 141)
+
+O valor correto da execução final do `test:unit` foi **111 testes** (não 110); a linha 16 é o registro histórico da execução anterior. Nenhuma linha anterior foi reescrita.

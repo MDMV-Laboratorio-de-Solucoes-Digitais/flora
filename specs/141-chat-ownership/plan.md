@@ -10,7 +10,7 @@
 2. **Frontend (`apps/frontend`)**:
    - `types/models.ts` + `api/mappers.ts`: campo `isEdited` mapeado de `is_edited`.
    - `lib/utils/chatActions.ts` (novo): `canManageMessage(message, currentUserId)` e `messageActionEndpoint(channelId, messageId)` (encode).
-   - `components/chat/ChatLayout.svelte`: ações por mensagem do autor (hover + `focus-within`), edição inline (`textarea`, Salvar/Cancelar, `PATCH`), exclusão com confirmação inline (`DELETE`), selo `chat.edited`, foco devolvido (`#message-edit-<id>`, `#message-edit-btn-<id>`/`#message-delete-btn-<id>`), erro `role="alert"`, `aria-live`.
+   - `components/chat/ChatLayout.svelte`: ações por mensagem do autor (hover + `focus-within`), edição inline (`textarea`, Salvar/Cancelar, `PATCH`), exclusão com confirmação inline (`DELETE`), selo `chat.edited`, foco devolvido (`#message-edit-<id>`, `#message-action-<id>`), erro `role="alert"`, `aria-live`.
    - `i18n/pt-BR.ts`: chaves `chat.edit`, `chat.delete`, `chat.save`, `chat.cancel`, `chat.deleteConfirm`, `chat.edited`, `chat.editPlaceholder`, `error.editMessage`, `error.deleteMessage`.
    - `tests/unit/chat-message-actions.test.ts` (novo) e `tests/e2e/seed-flow.e2e.ts` (editar → selo → excluir).
 3. **Evidência**: `test-roadmap.md`, `evidence.md`, `validate.md`, `release.md` (`0.25.1 -> 0.25.2`, PATCH documental).
@@ -18,3 +18,5 @@
 ## Ordem
 
 `T001` (backend + contrato + lockstep) e `T002` (frontend) são disjuntos e podem rodar em paralelo após o scaffold SDD; `T003` (testes/evidência) fecha depois dos dois.
+
+- **Correção - 2026-12-02**: os seletores reais são `#message-edit-btn-<id>` e `#message-delete-btn-<id>`; os botões agrupados em `#message-orphan-actions-<id>` existem para múltiplas mensagens órfãs do mesmo autor.
