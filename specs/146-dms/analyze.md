@@ -21,4 +21,4 @@
 ## Conflitos
 
 - Nenhum conflito de arquivo com o trabalho em curso; `routes/mod.rs`, `traits/repository.rs` e `pt-BR.ts` recebem apenas adições localizadas.
-- `messaging` permanece com piso 11; o piso novo `dms: 5` não altera legs existentes.
+- `messaging` permanece com piso 11; o piso novo `dms: 6` não altera legs existentes.

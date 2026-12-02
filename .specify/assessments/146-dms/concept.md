@@ -21,6 +21,6 @@
 
 ## Testes
 
-- `flora-tests/src/contract/dms.rs`, 5 contratos: criação idempotente; escopo de lista por participante; envio + listagem com ordem/limite; self e não-membro 422; não-participante 403.
-- Piso novo `dms: 5` em `FLOORS` e leg `contract::dms::db_` no workflow; `messaging` permanece 11.
+- `flora-tests/src/contract/dms.rs`, 6 contratos: criação idempotente; escopo de lista por participante; envio + listagem com ordem/limite; self e não-membro 422; não-participante 403; conteúdo >10k rejeitado.
+- Piso novo `dms: 6` em `FLOORS` e leg `contract::dms::db_` no workflow; `messaging` permanece 11.
 - Sonda de browser com dois usuários (Alice/Bob) cobrindo abrir DM, enviar, listar e axe.

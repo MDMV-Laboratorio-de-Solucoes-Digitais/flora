@@ -9,4 +9,4 @@
   - `GET /api/v1/dms/{id}/messages?limit` — default 50, clamp 100, ascendente; `403` para não-participante.
   - `POST /api/v1/dms/{id}/messages {content}` — `201`; `422` para conteúdo vazio.
 - **Fora desta fatia**: realtime/WebSocket, anexos, contagem de não lidos, exclusão/edição.
-- **Testes exigidos**: 5 contratos DB (criação idempotente; escopo por participante; envio+listagem; self/não-membro rejeitados; não-participante 403), sonda de browser com Alice/Bob + axe, gates de frontend.
+- **Testes exigidos**: 6 contratos DB (criação idempotente; escopo por participante; envio+listagem; self/não-membro rejeitados; não-participante 403; conteúdo >10k rejeitado), sonda de browser com Alice/Bob + axe, gates de frontend.
