@@ -23,4 +23,4 @@ Realtime/WebSocket, anexos, contagem ou estado de não lidos, exclusão/edição
 
 ## Critérios de saída
 
-5 contratos DB verdes, piso `dms: 5` no gate, sonda de browser Alice/Bob + axe sem violações críticas, gates de frontend verdes.
+6 contratos DB verdes, piso `dms: 6` no gate (107 total), sonda de browser Alice/Bob + axe sem violações críticas, gates de frontend verdes.

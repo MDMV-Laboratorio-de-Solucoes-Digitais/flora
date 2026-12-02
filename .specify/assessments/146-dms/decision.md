@@ -14,7 +14,7 @@
 
 ## Escopo
 
-- **In**: migration `dm_conversations`/`dm_messages`; modelos; `DmRepository`/`PgDmRepository`; rotas `/api/v1/dms`; UI `/dms`; i18n pt-BR; 5 contratos DB + piso `dms`; sonda de browser Alice/Bob + axe.
+- **In**: migration `dm_conversations`/`dm_messages`; modelos; `DmRepository`/`PgDmRepository`; rotas `/api/v1/dms`; UI `/dms`; i18n pt-BR; 6 contratos DB + piso `dms`; sonda de browser Alice/Bob + axe.
 - **Out**: realtime/WebSocket, anexos, contagem/estado de não lidos, exclusão/edição de mensagens, DMs em grupo, busca em DMs, notificações, alteração de RBAC.
 
 ## Fundamentação

@@ -11,7 +11,7 @@
 7. `apps/frontend/src/lib/api/dms.ts`: tipos e funções `listDms`, `openDm`, `listDmMessages`, `sendDmMessage` sobre `client.ts`.
 8. `apps/frontend/src/routes/(app)/dms/+page.svelte`: lista + seleção de membro + painel de mensagens + composer, estados e acessibilidade.
 9. `apps/frontend/src/lib/i18n/pt-BR.ts`: remover `dms.unavailable*`/`dms.goToChannels` e adicionar chaves da tela.
-10. `flora-tests/src/contract/dms.rs` (+ `mod.rs`): 5 contratos DB.
+10. `flora-tests/src/contract/dms.rs` (+ `mod.rs`): 6 contratos DB.
 11. `.github/workflows/rust.yml` + `scripts/ci/check_gate_integrity.py`: leg `run_leg dms contract::dms::db_ 5` e piso `dms: 5` em `FLOORS`.
 
 ## Ordem de execução

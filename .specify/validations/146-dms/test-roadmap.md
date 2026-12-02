@@ -12,9 +12,9 @@
 |---|---|---|---|
 | 1 | `cargo fmt --all -- --check` | exit 0, sem diffs | sim |
 | 2 | `cargo clippy -p flora-core -p flora-api -p flora-tests --all-targets -- -D warnings` | exit 0, sem warnings | sim |
-| 3 | `cargo test -p flora-tests 'contract::dms::db_' -- --ignored --test-threads=1` | os 5 contratos passam: criação idempotente, escopo por participante, envio+listagem, self/não-membro rejeitados, não-participante 403 | sim |
+| 3 | `cargo test -p flora-tests 'contract::dms::db_' -- --ignored --test-threads=1` | os 6 contratos passam: criação idempotente, escopo por participante, envio+listagem, self/não-membro rejeitados, não-participante 403, conteúdo >10k rejeitado | sim |
 | 4 | `cargo test -p flora-tests 'contract::messaging::db_' -- --ignored --test-threads=1` e novamente `cargo test -p flora-tests 'contract::dms::db_' -- --ignored --test-threads=1` | leg `messaging` 11/11 e leg `dms` 5/5 | sim |
-| 5 | `python3 scripts/ci/check_gate_integrity.py` | `PASS`, piso `dms 5` e `all 12 db contract floors intact (106 total)` | sim |
+| 5 | `python3 scripts/ci/check_gate_integrity.py` | `PASS`, piso `dms 6` e `all 12 db contract floors intact (107 total)` | sim |
 | 6 | `bun run check` em `apps/frontend` e `bunx eslint` (rotas, libs e testes tocados) | check `0 ERRORS 0 WARNINGS`; eslint sem achados | sim |
 | 7 | `bun run test:unit -- --run --project server` em `apps/frontend` | suíte unitária verde (novos testes de `/dms` incluídos) | sim |
 | 8 | `bun run build` em `apps/frontend` | build concluído sem erro | sim |
