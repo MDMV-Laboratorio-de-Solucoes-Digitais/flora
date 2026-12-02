@@ -1929,3 +1929,23 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **[EV]** PR [#490](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/490) (`dev -> main`, ciclo 140) foi mesclado pelo SWE em `d104310b44` durante este ciclo; a reconciliação de topologia foi aberta como PR [#496](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/496) (dev era ancestral de main; o merge devolve `main` como ancestral de `dev` e leva esta nota).
 - **[NV]** Promoção `dev -> main` do ciclo 141, deploy automático de produção, efeitos pós-deploy e tag `0.25.2`.
 - Release documental `0.25.1 -> 0.25.2`; itens fechados: `BF-CHAT-01` (paridade de edição/exclusão no chat) e `BF-CHAT-02` (autoria escopada à organização). Backlog remanescente: rate limiting por IP/proxy (topologia), 403-vs-404 cross-org (produto), advisories do ACR 141.
+
+## Escolha 80/20 e DoD — 2026-12-02T02:4xZ (Ciclo 143: respostas órfãs de thread, append-only)
+
+**session_title:** `flora - respostas de thread visíveis após exclusão do pai (143)` · **session_id:** `orch-20261202T0240Z-143-orphan-replies`.
+
+- **[EV]** Gate de abertura: `github/dev=e866d69067` (após reconciliação #503), `github/main=2b6bc85dfc` (ancestral de dev), PR #504 `dev -> main` (ciclo 142, landing) OPEN/CLEAN aguardando o SWE; zero PRs para `dev`; checkout compartilhado em `dev`; 0 stashes; branches obsoletas (`feature/landing-page`, `feature/138-rls-select-org`) apagadas com manifesto.
+- **[INF]** Bloco 5 (`impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador `3125`): escolhido `143-orphan-replies` (`CORREÇÃO`, **`3×5×3×5×5 = 1125/3125`**) — fecha o P2 do `ACRPromo141` (excluir o pai esconde respostas ainda persistidas) e o drift documental do ciclo 141. Adiados: gestão de respostas (edição/exclusão na UI), cascata/`409` no backend, rate limiting (topologia), 403-vs-404 (produto).
+- **DoD (0.9):** artefato final = helper `partitionThreadMessages` + seção “Respostas a mensagens excluídas” em `/channels` (respostas cujo pai não está no store continuam visíveis com autor, horário, selo `editada` e conteúdo), com teste Vitest do helper e sonda de navegador (pai + resposta → excluir pai → resposta visível, axe sem achados, captura); drift do 141 corrigido (`evidence.md`/`converge.md` 110 → 111; `plan.md` id de foco). Consumidor nomeado = membro do canal que lê threads após a exclusão do pai. Comandos que provam = `bun run test:unit -- --run --project server` e sonda focada; item do backlog que passa a `fechado`: `BF-CHAT-03`.
+
+
+## Resultado do ciclo 143 - 2026-12-02T03:5xZ (respostas órfãs + correções do ACR 142)
+
+**session_title:** `flora - respostas de thread visíveis após exclusão do pai (143)`
+
+- **Implementado**: `partitionThreadMessages` (`apps/frontend/src/lib/utils/threadMessages.ts`), integração no `ChatLayout` com seção `#orphan-replies`, chaves i18n `chat.orphanRepliesTitle`/`chat.orphanRepliesHint`, 6 testes Vitest.
+- **Correções herdadas do ACR de promoção (142)**: `app.html` com fallback `<title>Flora</title>` **depois** de `%sveltekit.head%` (antes, `document.title` em `/` era `Flora`); `release.md` do 142 corrigido para rollback em `main`; nota de correção no `evidence.md` do 142.
+- **Drift 141**: `110 -> 111` testes e `#message-action-<id>` corrigidos em `evidence.md`/`converge.md`/`plan.md`.
+- **Evidência**: `.specify/validations/143-orphan-replies/evidence.md` (sonda Playwright 9/9 PASS; check 0/0; eslint limpo; unit 26 files / 117 tests; build ok). Captura `/tmp/flora-143-captures/orphan-replies.png`.
+- **Gates**: locais verdes; CI/PR/merge/promoção remotos `[NV]` até observação ao vivo.
+- **DoD**: `IMPLEMENTAÇÃO`/`CORREÇÃO` - comportamento observável mudou (resposta continua visível) e o defeito do título foi reproduzido e corrigido com sonda.

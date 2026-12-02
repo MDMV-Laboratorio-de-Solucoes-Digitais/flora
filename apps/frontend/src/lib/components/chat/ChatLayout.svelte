@@ -12,6 +12,7 @@
 	import { apiErrorMessage, format, t } from '$lib/i18n';
 	import { authorInitials, formatAuthorName } from '$lib/utils/chatAuthor';
 	import { canManageMessage, messageActionEndpoint } from '$lib/utils/chatActions';
+	import { partitionThreadMessages } from '$lib/utils/threadMessages';
 	import type { Message } from '$lib/types/models';
 
 	let { channelId = '' } = $props<{ channelId?: string }>();
@@ -31,6 +32,7 @@
 	let isSaving = $state(false);
 	let isDeleting = $state(false);
 	const currentUserId = $derived(typeof authState.user?.id === 'string' ? authState.user.id : null);
+	const threads = $derived(partitionThreadMessages(messageStore.messages));
 
 	async function scrollToBottom() {
 		await tick();
@@ -253,7 +255,7 @@
 					</div>
 				{/if}
 				<div role="status" aria-live="polite" class="sr-only">{messageStatus}</div>
-				{#each messageStore.messages.filter((m) => !m.threadId) as message (message.id)}
+				{#each threads.roots as message (message.id)}
 					<div
 						class="group flex flex-col px-4 py-2 transition-colors hover:bg-muted/40 md:px-6"
 						data-message-id={message.id}
@@ -385,9 +387,9 @@
 									{/if}
 								{/if}
 
-								{#if messageStore.messages.some((m) => m.threadId === message.id)}
+								{#if (threads.repliesByParent.get(message.id)?.length ?? 0) > 0}
 									<div class="mt-3 space-y-3 border-l-2 border-primary/20 pl-2">
-										{#each messageStore.messages.filter((m) => m.threadId === message.id) as reply (reply.id)}
+										{#each threads.repliesByParent.get(message.id) ?? [] as reply (reply.id)}
 											<div class="flex gap-3">
 												<div
 													aria-hidden="true"
@@ -428,6 +430,52 @@
 						</div>
 					</div>
 				{/each}
+
+				{#if threads.orphanReplies.length > 0}
+					<section
+						id="orphan-replies"
+						aria-labelledby="orphan-replies-title"
+						class="mx-4 mt-4 rounded-lg border border-dashed p-4 md:mx-6"
+					>
+						<h3 id="orphan-replies-title" class="text-sm font-semibold text-foreground">
+							{t['chat.orphanRepliesTitle']}
+						</h3>
+						<p class="mt-1 text-xs text-muted-foreground">{t['chat.orphanRepliesHint']}</p>
+						<ul class="mt-3 space-y-3">
+							{#each threads.orphanReplies as reply (reply.id)}
+								<li class="flex gap-3" data-orphan-reply-id={reply.id}>
+									<div
+										aria-hidden="true"
+										class="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-secondary text-[10px] font-bold"
+									>
+										{authorInitials(reply.authorName, reply.authorId)}
+									</div>
+									<div class="min-w-0 flex-1">
+										<div class="flex flex-wrap items-baseline gap-2">
+											<span class="text-sm font-semibold">
+												{formatAuthorName(reply.authorName, reply.authorId)}
+											</span>
+											<span class="text-[10px] text-muted-foreground"
+												>{new Date(reply.createdAt).toLocaleTimeString([], {
+													hour: '2-digit',
+													minute: '2-digit'
+												})}</span
+											>
+											{#if reply.isEdited}
+												<span
+													class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+												>
+													{t['chat.edited']}
+												</span>
+											{/if}
+										</div>
+										<div class="mt-0.5 text-sm text-foreground/80">{reply.content}</div>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 
 				{#if messageStore.messages.length === 0}
 					<div

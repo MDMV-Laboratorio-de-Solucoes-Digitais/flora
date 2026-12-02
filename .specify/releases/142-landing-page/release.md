@@ -18,4 +18,4 @@ Ver `.specify/validations/142-landing-page/evidence.md` e `validate.md`.
 
 ## Rollback
 
-Reverter o merge do PR em `dev` e redeployar; sem migrations, dados ou dependências. A URL `/` volta a servir o login e `/login` deixa de existir.
+Reverter o merge do PR de promoção em `main` (ou redeployar a imagem/tag anterior de `main`) e redeployar; o deploy web de produção só ocorre em push para `main`, então reverter em `dev` não afeta produção. Sem migrations, dados ou dependências. A URL `/` volta a servir o login e `/login` deixa de existir.
