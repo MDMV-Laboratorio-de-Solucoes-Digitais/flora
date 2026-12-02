@@ -733,4 +733,5 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await page.getByRole('link', { name: 'Voltar ao início' }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page).toHaveTitle('Flora Workspace — código aberto para a sua empresa');
+	await expect(page.locator('head title')).toHaveCount(1);
 });

@@ -11,9 +11,9 @@
 | 3 | `test:unit --project server` | todos passam | sim |
 | 4 | `bun run build` | ok | sim |
 | 5 | Sonda: `/tasks` (pós-select-org) | `document.title` = "Tarefas · Flora" | sim |
-| 6 | Sonda: navegação client-side Canais -> Arquivos -> Notificações -> Configurações | título acompanha cada rota | sim |
+| 6 | Sonda: SSR de 12 rotas (sem sessão) | um `<title>` correto por rota; navegação autenticada entre rotas coberta pelo smoke `seed-flow` | sim |
 | 7 | Sonda: `/login` (deslogado) -> clicar "Voltar ao início" | título da landing | sim |
-| 8 | Sonda: hrefs `mailto:` da landing | 3 com `contato@mdmv.com.br` | sim |
+| 8 | Sonda: hrefs `mailto:` da landing | 4 com `contato@mdmv.com.br` | sim |
 | 9 | Sonda: axe em `/` | sem violações | sim |
 | 10 | Smoke `seed-flow` (e2e) | títulos validados | sim |
 
