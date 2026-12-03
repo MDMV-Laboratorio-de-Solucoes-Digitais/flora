@@ -6,6 +6,8 @@
 		openDm,
 		listDmMessages,
 		sendDmMessage,
+		editDmMessage,
+		deleteDmMessage,
 		type DmConversation,
 		type DmMessage
 	} from '$lib/api/dms';
@@ -13,7 +15,7 @@
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Label } from '$lib/components/ui/label';
-	import { apiErrorMessage, t } from '$lib/i18n';
+	import { apiErrorMessage, format, t } from '$lib/i18n';
 	import { authorInitials, formatAuthorName } from '$lib/utils/chatAuthor';
 	import type { OrganizationMemberItem } from '$lib/types/models';
 
@@ -30,6 +32,12 @@
 	let loadError = $state('');
 	let messageError = $state('');
 	let sendError = $state('');
+	let editingMessageId = $state<string | null>(null);
+	let editDraft = $state('');
+	let confirmingDeleteId = $state<string | null>(null);
+	let isSavingMessage = $state(false);
+	let isDeletingMessage = $state(false);
+	let messageActionError = $state('');
 	let messagesPanel = $state<HTMLElement | null>(null);
 	let messageRequest = 0;
 
@@ -57,6 +65,120 @@
 	async function scrollToLatest() {
 		await tick();
 		if (messagesPanel) messagesPanel.scrollTop = messagesPanel.scrollHeight;
+	}
+
+	function isOwnMessage(message: DmMessage): boolean {
+		const id = currentUserId();
+		return Boolean(id) && message.senderId === id;
+	}
+
+	function isEdited(message: DmMessage): boolean {
+		return message.updatedAt !== message.createdAt;
+	}
+
+	function editLabel(message: DmMessage): string {
+		return format('chat.editFor', {
+			author: formatAuthorName(message.senderName, message.senderId)
+		});
+	}
+
+	function deleteLabel(message: DmMessage): string {
+		return format('chat.deleteFor', {
+			author: formatAuthorName(message.senderName, message.senderId)
+		});
+	}
+
+	function startEditing(message: DmMessage) {
+		messageActionError = '';
+		confirmingDeleteId = null;
+		editingMessageId = message.id;
+		editDraft = message.content;
+	}
+
+	function cancelEditing() {
+		editingMessageId = null;
+		editDraft = '';
+	}
+
+	async function saveEdit(message: DmMessage) {
+		const content = editDraft.trim();
+		if (!content || isSavingMessage) return;
+		const conversationId = message.conversationId;
+		const isLatest = messages.at(-1)?.id === message.id;
+		isSavingMessage = true;
+		messageActionError = '';
+		try {
+			const updated = await editDmMessage(conversationId, message.id, content);
+			if (selectedConversationId !== conversationId) {
+				editingMessageId = null;
+				editDraft = '';
+				return;
+			}
+			messages = messages.map((item) => (item.id === updated.id ? updated : item));
+			conversations = conversations.map((conversation) =>
+				isLatest && conversation.id === conversationId
+					? {
+							...conversation,
+							lastMessagePreview: updated.content,
+							lastMessageAt: updated.updatedAt,
+							updatedAt: updated.updatedAt
+						}
+					: conversation
+			);
+			editingMessageId = null;
+			editDraft = '';
+		} catch (error) {
+			if (selectedConversationId === conversationId) {
+				messageActionError = apiErrorMessage(error, 'error.editMessage');
+			}
+		} finally {
+			isSavingMessage = false;
+		}
+	}
+
+	function startDelete(message: DmMessage) {
+		messageActionError = '';
+		editingMessageId = null;
+		editDraft = '';
+		confirmingDeleteId = message.id;
+	}
+
+	function cancelDelete() {
+		confirmingDeleteId = null;
+	}
+
+	async function confirmDelete(message: DmMessage) {
+		if (isDeletingMessage) return;
+		const conversationId = message.conversationId;
+		isDeletingMessage = true;
+		messageActionError = '';
+		try {
+			await deleteDmMessage(conversationId, message.id);
+			if (selectedConversationId !== conversationId) {
+				confirmingDeleteId = null;
+				return;
+			}
+			const remaining = messages.filter((item) => item.id !== message.id);
+			messages = remaining;
+			const last = remaining.at(-1) ?? null;
+			conversations = conversations.map((conversation) =>
+				conversation.id === conversationId
+					? {
+							...conversation,
+							lastMessagePreview: last?.content ?? null,
+							lastMessageAt: last?.updatedAt ?? null,
+							updatedAt: last?.updatedAt ?? conversation.updatedAt
+						}
+					: conversation
+			);
+			confirmingDeleteId = null;
+		} catch (error) {
+			if (selectedConversationId === conversationId) {
+				messageActionError = apiErrorMessage(error, 'error.deleteMessage');
+			}
+		} finally {
+			isDeletingMessage = false;
+		}
 	}
 
 	async function loadMembers() {
@@ -98,6 +220,10 @@
 		if (nextId === selectedConversationId) return;
 		selectedConversationId = nextId;
 		draft = '';
+		editingMessageId = null;
+		editDraft = '';
+		confirmingDeleteId = null;
+		messageActionError = '';
 	}
 
 	async function refresh() {
@@ -312,6 +438,9 @@
 				</div>
 
 				<div class="min-h-0 flex-1 overflow-y-auto p-4" bind:this={messagesPanel}>
+					{#if messageActionError}
+						<p class="mb-2 text-sm text-destructive" role="alert">{messageActionError}</p>
+					{/if}
 					{#if !selectedConversation}
 						<p class="text-sm text-muted-foreground">{t['dms.chooseConversation']}</p>
 					{:else if isLoadingMessages}
@@ -323,16 +452,103 @@
 					{:else}
 						<div class="space-y-3">
 							{#each messages as message (message.id)}
-								<article class="rounded-md border bg-card px-3 py-2">
+								<article class="rounded-md border bg-card px-3 py-2" data-message-id={message.id}>
 									<div class="flex items-baseline justify-between gap-2">
 										<p class="text-sm font-medium">
 											{formatAuthorName(message.senderName, message.senderId)}
 										</p>
-										<time class="text-xs text-muted-foreground" datetime={message.createdAt}>
-											{formatTimestamp(message.createdAt)}
-										</time>
+										<div class="flex items-center gap-2">
+											{#if isEdited(message)}
+												<span
+													class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+												>
+													{t['chat.edited']}
+												</span>
+											{/if}
+											<time class="text-xs text-muted-foreground" datetime={message.createdAt}>
+												{formatTimestamp(message.createdAt)}
+											</time>
+										</div>
 									</div>
-									<p class="mt-1 text-sm whitespace-pre-wrap">{message.content}</p>
+									{#if editingMessageId === message.id}
+										<form
+											class="mt-2 space-y-2"
+											onsubmit={(event) => {
+												event.preventDefault();
+												void saveEdit(message);
+											}}
+										>
+											<textarea
+												class="min-h-[60px] w-full resize-none rounded-md border bg-background px-3 py-2 text-sm focus:ring-1 focus:ring-primary/50 focus:outline-none"
+												rows="2"
+												bind:value={editDraft}
+												placeholder={t['chat.editPlaceholder']}
+												aria-label={t['chat.editPlaceholder']}
+												disabled={isSavingMessage}></textarea>
+											<div class="flex gap-2">
+												<Button size="sm" type="submit" disabled={isSavingMessage}>
+													{t['chat.save']}
+												</Button>
+												<Button
+													size="sm"
+													variant="outline"
+													type="button"
+													disabled={isSavingMessage}
+													onclick={cancelEditing}
+												>
+													{t['chat.cancel']}
+												</Button>
+											</div>
+										</form>
+									{:else}
+										<p class="mt-1 text-sm whitespace-pre-wrap">{message.content}</p>
+										{#if isOwnMessage(message)}
+											<div class="mt-1 flex gap-1">
+												<Button
+													size="xs"
+													variant="ghost"
+													aria-label={editLabel(message)}
+													onclick={() => startEditing(message)}
+												>
+													{t['chat.edit']}
+												</Button>
+												<Button
+													size="xs"
+													variant="ghost"
+													class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+													aria-label={deleteLabel(message)}
+													onclick={() => startDelete(message)}
+												>
+													{t['chat.delete']}
+												</Button>
+											</div>
+										{/if}
+									{/if}
+									{#if confirmingDeleteId === message.id}
+										<div
+											class="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1.5"
+											role="group"
+											aria-label={deleteLabel(message)}
+										>
+											<span class="text-xs text-destructive">{t['chat.deleteConfirm']}</span>
+											<Button
+												size="xs"
+												variant="destructive"
+												disabled={isDeletingMessage}
+												onclick={() => void confirmDelete(message)}
+											>
+												{t['chat.deleteConfirm']}
+											</Button>
+											<Button
+												size="xs"
+												variant="outline"
+												disabled={isDeletingMessage}
+												onclick={cancelDelete}
+											>
+												{t['chat.cancel']}
+											</Button>
+										</div>
+									{/if}
 								</article>
 							{/each}
 						</div>

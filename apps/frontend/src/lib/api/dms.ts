@@ -124,3 +124,25 @@ export async function sendDmMessage(id: string, content: string): Promise<DmMess
 	);
 	return toDmMessage(response);
 }
+
+export async function editDmMessage(
+	conversationId: string,
+	messageId: string,
+	content: string
+): Promise<DmMessage> {
+	const response = await ApiClient.request<ApiDmMessage>(
+		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+		{
+			method: 'PATCH',
+			body: JSON.stringify({ content })
+		}
+	);
+	return toDmMessage(response);
+}
+
+export async function deleteDmMessage(conversationId: string, messageId: string): Promise<void> {
+	await ApiClient.request<void>(
+		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+		{ method: 'DELETE' }
+	);
+}

@@ -261,6 +261,31 @@ mod db_dms {
         .await
     }
 
+    async fn send_message(
+        app: Router,
+        token: &str,
+        conversation_id: &str,
+        content: &str,
+    ) -> anyhow::Result<Value> {
+        let (status, message) = authed_json(
+            app,
+            "POST",
+            format!("/dms/{conversation_id}/messages"),
+            token,
+            Some(json!({ "content": content })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "send: {status} {message}");
+        Ok(message)
+    }
+
+    fn message_id(body: &Value) -> anyhow::Result<String> {
+        body["id"]
+            .as_str()
+            .map(ToString::to_string)
+            .ok_or_else(|| anyhow::anyhow!("missing message id: {body}"))
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
     async fn db_dm_create_is_idempotent() -> anyhow::Result<()> {
@@ -517,6 +542,403 @@ mod db_dms {
         anyhow::ensure!(
             count == 0,
             "rejected message must not persist: {count} rows"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 150)"]
+    async fn db_dm_edit_message_by_author() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let message = send_message(app.clone(), &alice.token, &conversation_id, "original").await?;
+        let message_id = message_id(&message)?;
+        let alice_id = alice.user.id.to_string();
+
+        let (status, edited) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            Some(json!({ "content": "  editada  " })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "edit: {status} {edited}");
+        anyhow::ensure!(
+            edited["content"].as_str() == Some("editada"),
+            "expected trimmed content: {edited}"
+        );
+        anyhow::ensure!(
+            edited["sender_id"].as_str() == Some(alice_id.as_str()),
+            "unexpected sender: {edited}"
+        );
+        let created_at = chrono::DateTime::parse_from_rfc3339(
+            edited["created_at"].as_str().unwrap_or_default(),
+        )?;
+        let updated_at = chrono::DateTime::parse_from_rfc3339(
+            edited["updated_at"].as_str().unwrap_or_default(),
+        )?;
+        anyhow::ensure!(
+            updated_at > created_at,
+            "updated_at must advance: {updated_at} <= {created_at}"
+        );
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        let messages = listed_messages(&listed)?;
+        anyhow::ensure!(
+            messages.len() == 1 && messages[0]["content"].as_str() == Some("editada"),
+            "edit must be visible to the peer: {listed}"
+        );
+
+        let boundary = "a".repeat(10_000);
+        let (status, edited) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            Some(json!({ "content": boundary })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "10000-char edit must succeed: {status} {edited}"
+        );
+        anyhow::ensure!(
+            edited["content"].as_str().map(str::len) == Some(10_000),
+            "10000-char content must be preserved: {}",
+            edited["content"].as_str().map(str::len).unwrap_or(0)
+        );
+
+        let (status, restored) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            Some(json!({ "content": "editada" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "restore: {status} {restored}");
+
+        for invalid in [String::new(), "   ".to_string(), "x".repeat(10_001)] {
+            let (status, body) = authed_json(
+                app.clone(),
+                "PATCH",
+                format!("/dms/{conversation_id}/messages/{message_id}"),
+                &alice.token,
+                Some(json!({ "content": invalid })),
+            )
+            .await?;
+            anyhow::ensure!(
+                status == StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid content must be rejected: {status} {body}"
+            );
+        }
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "list after invalid: {status} {listed}"
+        );
+        anyhow::ensure!(
+            listed_messages(&listed)?[0]["content"].as_str() == Some("editada"),
+            "rejected edits must not mutate content: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 150)"]
+    async fn db_dm_edit_forbidden_for_non_author() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let message = send_message(app.clone(), &alice.token, &conversation_id, "original").await?;
+        let message_id = message_id(&message)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &bob.token,
+            Some(json!({ "content": "hijacked" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-author edit must be forbidden: {status} {body}"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-author delete must be forbidden: {status} {body}"
+        );
+
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dm_messages WHERE id = $1")
+            .bind(Uuid::parse_str(&message_id)?)
+            .fetch_one(&*state.db_pool)
+            .await?;
+        anyhow::ensure!(
+            count == 1,
+            "message must survive forbidden edit/delete: {count} rows"
+        );
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        anyhow::ensure!(
+            listed_messages(&listed)?[0]["content"].as_str() == Some("original"),
+            "forbidden edit must not mutate content: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 150)"]
+    async fn db_dm_edit_delete_reject_message_from_other_conversation() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, with_bob) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create bob: {status} {with_bob}");
+        let bob_conversation = conversation_id(&with_bob)?;
+        let message =
+            send_message(app.clone(), &alice.token, &bob_conversation, "original").await?;
+        let message_id = message_id(&message)?;
+
+        let (status, with_carol) = create_dm(app.clone(), &alice.token, carol.user.id).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "create carol: {status} {with_carol}"
+        );
+        let carol_conversation = conversation_id(&with_carol)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{carol_conversation}/messages/{message_id}"),
+            &alice.token,
+            Some(json!({ "content": "moved" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "cross-conversation edit must be not found: {status} {body}"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{carol_conversation}/messages/{message_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "cross-conversation delete must be not found: {status} {body}"
+        );
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{bob_conversation}/messages"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        anyhow::ensure!(
+            listed_messages(&listed)?[0]["content"].as_str() == Some("original"),
+            "cross-conversation operations must not mutate: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 150)"]
+    async fn db_dm_delete_message_by_author() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let message = send_message(app.clone(), &alice.token, &conversation_id, "apagar").await?;
+        let message_id = message_id(&message)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::NO_CONTENT, "delete: {status} {body}");
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        anyhow::ensure!(
+            listed_messages(&listed)?.is_empty(),
+            "deleted message must disappear: {listed}"
+        );
+
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dm_messages WHERE id = $1")
+            .bind(Uuid::parse_str(&message_id)?)
+            .fetch_one(&*state.db_pool)
+            .await?;
+        anyhow::ensure!(count == 0, "delete must be hard: {count} rows");
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "repeated delete must be not found: {status} {body}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 150)"]
+    async fn db_dm_delete_forbidden_for_non_participant() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let message =
+            send_message(app.clone(), &alice.token, &conversation_id, "protegida").await?;
+        let message_id = message_id(&message)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &carol.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant delete must be forbidden: {status} {body}"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &carol.token,
+            Some(json!({ "content": "hijacked" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant edit must be forbidden: {status} {body}"
+        );
+
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dm_messages WHERE id = $1")
+            .bind(Uuid::parse_str(&message_id)?)
+            .fetch_one(&*state.db_pool)
+            .await?;
+        anyhow::ensure!(
+            count == 1,
+            "message must survive forbidden delete/edit: {count} rows"
+        );
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        anyhow::ensure!(
+            listed_messages(&listed)?[0]["content"].as_str() == Some("protegida"),
+            "forbidden delete must not remove: {listed}"
         );
 
         Ok(())

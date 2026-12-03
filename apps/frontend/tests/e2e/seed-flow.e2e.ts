@@ -479,6 +479,29 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(composer).toHaveValue('rascunho bob');
 	await auditAccessibility(page, '/dms (conversation selected)');
 
+	// 7c. dm message author actions — send, edit with "editada" badge, delete with confirmation.
+	const dmMessage = `e2e dm ${suffix}`;
+	await composer.fill(dmMessage);
+	await page.getByRole('button', { name: t['dms.send'], exact: true }).click();
+	const dmRow = page.locator('article[data-message-id]', { hasText: dmMessage });
+	await expect(dmRow).toHaveCount(1);
+	await expect(dmRow).toContainText(dmMessage);
+	await dmRow.getByRole('button', { name: /Editar mensagem/ }).click();
+	const editBox = page.getByRole('textbox', { name: t['chat.editPlaceholder'] });
+	await editBox.fill(`${dmMessage} editada`);
+	await page.getByRole('button', { name: t['chat.save'], exact: true }).click();
+	const editedDmRow = page.locator('article[data-message-id]', {
+		hasText: `${dmMessage} editada`
+	});
+	await expect(editedDmRow).toHaveCount(1);
+	await expect(editedDmRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
+	await auditAccessibility(page, '/dms (message actions)');
+	await capture(page, '17-dm-message-actions.png');
+	await editedDmRow.getByRole('button', { name: /Excluir mensagem/ }).click();
+	await editedDmRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
+	await expect(page.getByText(`${dmMessage} editada`, { exact: true })).toHaveCount(0);
+	await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
+
 	// 8. dark mode (.dark) — persistent dark theme across navigations, unread cards, and WCAG 2.2 AA audits.
 	await enableDarkMode(page);
 	await expect

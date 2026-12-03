@@ -203,6 +203,93 @@ impl PgDmRepository {
 
         Ok(created)
     }
+
+    /// Finds a direct message by ID scoped to its organization and conversation,
+    /// through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_message_by_id_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        message_id: Uuid,
+    ) -> Result<Option<DmMessage>> {
+        let message = sqlx::query_as::<_, DmMessage>(
+            "SELECT id, conversation_id, organization_id, sender_id, content,
+                    created_at, updated_at
+             FROM dm_messages
+             WHERE id = $3 AND conversation_id = $2 AND organization_id = $1",
+        )
+        .bind(org_id)
+        .bind(conversation_id)
+        .bind(message_id)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(message)
+    }
+
+    /// Updates a direct message's content and `updated_at`, scoped to its
+    /// organization and conversation, through an already tenant-bound
+    /// transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the update fails or the message does not exist.
+    pub async fn update_message_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        message_id: Uuid,
+        content: &str,
+    ) -> Result<DmMessage> {
+        let updated = sqlx::query_as::<_, DmMessage>(
+            "UPDATE dm_messages
+             SET content = $4, updated_at = NOW()
+             WHERE id = $3 AND conversation_id = $2 AND organization_id = $1
+             RETURNING id, conversation_id, organization_id, sender_id, content,
+                       created_at, updated_at",
+        )
+        .bind(org_id)
+        .bind(conversation_id)
+        .bind(message_id)
+        .bind(content)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?
+        .ok_or_else(|| Error::MessageNotFound(message_id.to_string()))?;
+        Ok(updated)
+    }
+
+    /// Deletes a direct message scoped to its organization and conversation,
+    /// through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the delete fails or the message does not exist.
+    pub async fn delete_message_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        message_id: Uuid,
+    ) -> Result<()> {
+        let result = sqlx::query(
+            "DELETE FROM dm_messages
+             WHERE id = $3 AND conversation_id = $2 AND organization_id = $1",
+        )
+        .bind(org_id)
+        .bind(conversation_id)
+        .bind(message_id)
+        .execute(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        if result.rows_affected() == 0 {
+            return Err(Error::MessageNotFound(message_id.to_string()));
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
