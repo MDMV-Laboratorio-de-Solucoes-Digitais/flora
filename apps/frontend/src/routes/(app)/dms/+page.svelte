@@ -94,6 +94,12 @@
 		}
 	}
 
+	function setSelectedConversation(nextId: string) {
+		if (nextId === selectedConversationId) return;
+		selectedConversationId = nextId;
+		draft = '';
+	}
+
 	async function refresh() {
 		isLoading = true;
 		loadError = '';
@@ -101,7 +107,7 @@
 			const [loadedConversations] = await Promise.all([listDms(), loadMembers()]);
 			conversations = loadedConversations;
 			if (conversations.every((conversation) => conversation.id !== selectedConversationId)) {
-				selectedConversationId = conversations[0]?.id ?? '';
+				setSelectedConversation(conversations[0]?.id ?? '');
 			}
 			if (selectedConversationId) await loadMessages(selectedConversationId);
 		} catch (error) {
@@ -113,7 +119,7 @@
 
 	async function selectConversation(id: string) {
 		if (id === selectedConversationId) return;
-		selectedConversationId = id;
+		setSelectedConversation(id);
 		sendError = '';
 		await loadMessages(id);
 	}
@@ -138,7 +144,7 @@
 				item,
 				...conversations.filter((conversation) => conversation.id !== opened.id)
 			];
-			selectedConversationId = opened.id;
+			setSelectedConversation(opened.id);
 			selectedMemberId = '';
 			sendError = '';
 			await loadMessages(opened.id);
