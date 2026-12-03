@@ -1981,3 +1981,14 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO` (funcionalidade nova com isolamento multi-tenant e UI).
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: revert do merge em `dev`.
+
+## Ciclo 148 - 2026-12-03 (navegação de DMs)
+
+**session_title:** `flora - mensagens diretas na navegação (148)` · **session_id:** `orch-20261203T-148-dms-navigation`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = 1125/3125`. Candidato escolhido: expor `/dms` na sidebar autenticada. Consumidor nomeado: membro autenticado da organização que usa o shell. Fecha o item B6.1 do backlog de fechamento (descoberta de DMs); realtime/não lidos/edição/exclusão/anexos permanecem fora.
+- **DoD**: sidebar expandida mostra "Mensagens diretas" com `href="/dms"` após Arquivos e antes de Notificações; colapsada mantém nome acessível; clique navega para `/dms` e o heading nível 1 aparece; smoke e2e + axe WCAG 2.2 AA em `/dms` sem achados novos; nenhum arquivo Rust/API/migration/i18n alterado.
+- **Provas**: `bun run check`, `bun run lint`, `bun run test:unit -- --run --project server`, `bun run build`, Playwright alvo com Postgres 18 limpo, `check_gate_integrity.py` e required checks remotos no head exato.
+- **Classificação**: `IMPLEMENTACAO` (UI aditiva, sem contrato de backend).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.

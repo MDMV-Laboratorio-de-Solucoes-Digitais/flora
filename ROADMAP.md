@@ -382,3 +382,50 @@ artefatos 072 são 62 specs / 59 assessments / 58 validations / 58 releases /
 - `[EV]` Contagens por `find`: assessments=117, specs=124, validations=134, releases=120.
 - `[NV]` CI remoto no head do PR, ACR independente e promoção `dev -> main`.
 - Release proposta `0.24.0 -> 0.25.0` (documental; bump/tag ficam com o SWE).
+
+## Estado verificado — 2026-12-02 (auditoria de completude; append-only)
+
+**Escopo:** código, CI remoto, produção e gates locais no head `dev@7b975f2b9a`. Rust local `1.100.0` (pin do repo/CI: `1.98.1`); PostgreSQL `18.6`.
+
+### Repositório e remoto
+
+- `[EV]` `git status`: branch `dev`, único worktree, árvore limpa exceto `AGENTS.md` (esta auditoria); sem stash. `github/dev` e `origin/dev` em `7b975f2b9a`; `github/main` e `origin/main` em `dc72b38e` (PR #515, um merge de promoção à frente). Sem tags e sem releases publicadas.
+- `[EV]` CI remoto de 2026-12-02: `frontend-build`, `rust-build`, `db-tests` e `dependency-review` SUCCESS em `dev@7b975f2b9a` (12:43Z) e em `main@dc72b38e` (13:09Z); deploy staging/produção e mirror Forgejo SUCCESS. Nenhum PR aberto.
+- `[EV]` Produção: `scripts/deploy/check_endpoints.py` `ok=true`; `/`, `/config.js`, `/health`, `/health/ready`, `/metrics`, `/api/v1/bootstrap/status` e preflight CORS retornaram `200` com `apiBaseUrl` e origem CORS exatos.
+
+### Gates executados
+
+- `[EV]` `cargo fmt --all -- --check` 0; `cargo clippy --workspace --all-targets -- -D warnings` 0 erros (29 advisories de dependências não usadas, não fatais); `cargo test --workspace` 148 passed / 108 ignored (13 suites); `cargo deny check bans licenses sources` ok.
+- `[EV]` `python3 scripts/ci/check_gate_integrity.py` PASS: 4 required checks e 12 legs DB / 107 contratos; `check_deploy_workflows.py` + `--self-test` PASS.
+- `[EV]` Frontend: `bun run check` 0/0 (4920 arquivos); ESLint limpo; Prettier limpo no código-fonte; Vitest `server` 26 arquivos / 117 testes; `vite build` ok. O `bun run lint` completo falha localmente apenas por `playwright-report/index.html` (gerado e gitignored; ausente em checkout limpo).
+- `[EV]` Contratos DB: 107/107 passed em banco PostgreSQL 18 novo (`flora_audit_20261202`, `--ignored --test-threads=1`). O banco local `flora` está com checksum antigo da migração `20240818000001` (`81da23…` aplicado vs `4eb5ef…` no arquivo) e falha `run_migrations`; precisa ser recriado, não é falha de código.
+- `[NV]` E2E Playwright autenticado, ACR independente, IdP OIDC real, Valkey/Meilisearch em runtime e carga/OOM em 2 vCPU/4 GB não foram executados nesta auditoria.
+
+### Progresso vs. este ROADMAP
+
+| Trilha | Estado em 2026-12-02 | Base |
+|---|---|---|
+| Seed v0.1 (README) | 8/9 itens `[x]` + Infra `[~]` | ~94% do checklist |
+| Fases 0–12 | 0–6 e 12 entregues; 7–11 ausentes/deferidas | 8/13 fases ≈ 62% |
+| P0 (OBJETIVO) | funcionalmente completo; hardening residual | ~90–95% |
+| P1 (consolidação) | RBAC/settings/tema e operabilidade básica; docs, import/export, digest/email e observabilidade real ausentes | ~25% |
+| P2–P3 | adiado por decisão explícita | ~0% |
+
+Percentuais são por itens declarados, não por esforço. O Seed está próximo do fechamento; a visão completa (P1+P2) não está.
+
+### Lacunas para o Seed v0.1 "completo"
+
+1. **Release real:** manifests em `0.1.0`, docs em `0.26.4`, nenhuma tag/release; `release.yml` exige lockstep dos 6 manifestos com `vX.Y.Z`.
+2. **RLS:** habilitado sem policies ativas; isolamento é aplicacional (`WHERE organization_id`). Ativação é decisão SE (`BF-05`).
+3. **Bootstrap wildcard:** expiração documentada em `2026-11-29` não é aplicada por código (`BF-06`); env não está setado no ambiente auditado.
+4. **Rate limiting:** no router real é in-memory (`RateLimiterState::default`); o construtor Valkey existe mas não é wiring. Extração confia em `x-forwarded-for`/`x-real-ip` com fallback loopback.
+5. **DMs:** fatia REST entregue (146/147), mas sem link na sidebar, realtime, não lidos, edição/exclusão ou anexos.
+6. **Docs:** README ainda diz “11 legs / 89 contratos”; ROADMAP/OBJETIVO tinham cabeçalhos de 2026-11-17/16 e última entrada no ciclo 139; `FASE 12 (Svelte 5)` aparece como pendente no README.
+7. **Observabilidade:** `/metrics` é estático e readiness checa apenas o DB; OTLP não está exportando.
+
+### Fora do Seed (não bloqueia o marco)
+
+- Fases 7–11: Documents, Email, Integrations, AI feature flags e Tauri (deferido por ADR-0002).
+- Meilisearch com indexação/rebuild real; provider S3/RustFS; PGMQ; realtime multi-nó; OTLP.
+- P1/P2 do OBJETIVO: notas markdown, permissões finas/compartilhamento, import/export, digest/email, integrações profundas, paridade Macro.
+
