@@ -1992,3 +1992,15 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO` (UI aditiva, sem contrato de backend).
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: revert do merge em `dev`.
+
+## Ciclo 149 - 2026-12-03 (rascunho de DM entre conversas)
+
+**session_title:** `flora - rascunho de DM não vaza entre conversas (149)` · **session_id:** `orch-20261203T-149-dm-draft-reset`.
+
+- **Decisão 80/20**: `CORRECAO` — `impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = 1125/3125`. Bug: `draft` sobrevivia a `selectConversation`/`openConversation`/auto-select de `refresh`, permitindo enviar texto digitado para o peer A ao peer B. Consumidor: membro autenticado que usa DMs. Fecha o item B6.4 (rascunho vazando entre conversas); realtime/não lidos/edição/exclusão seguem fora.
+- **DoD**: trocar ou abrir outra conversa limpa o composer; no-op da mesma conversa e envio falho preservam o rascunho; e2e cobre open path (Bob→Carol), click path (Carol→Bob) e same-conversation (Bob re-click); axe no estado selecionado sem achados; sem backend.
+- **Provas**: `check` 4920/0, `lint` limpo, unit 117, build ok, Playwright **4 passed (3.1m)**, `WCAG 2.2 AA em /dms (conversation selected): sem achados`, gate 12/107, deploy contract e `cargo fmt` exit 0.
+- **ACR**: r1 `needs_changes` (click/same-conversation não exercitados); corrigido com fills antes dos cliques; r2 `correct`, sem blockers; falha de envio permanece verificada por inspeção.
+- **Classificação**: `CORRECAO` (UI, sem contrato de backend).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.
