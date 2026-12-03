@@ -87,6 +87,32 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 
 	await auditAccessibility(page, '/tasks');
 
+	// 1b. direct messages — sidebar link, navigation, heading, axe, and collapsed accessible name.
+	const dmsLink = page.getByRole('link', { name: t['nav.directMessages'] });
+	await expect(dmsLink).toBeVisible();
+	await expect(dmsLink).toHaveAttribute('href', '/dms');
+	await expect(dmsLink).not.toHaveAttribute('aria-label', t['nav.directMessages']);
+	await capture(page, '04-dms-sidebar.png');
+	await dmsLink.click();
+	await expect(page).toHaveURL(/\/dms$/);
+	await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
+	await capture(page, '05-dms-page.png');
+	await auditAccessibility(page, '/dms');
+
+	// 1c. collapsed sidebar keeps an accessible name and stays navigable.
+	await page.getByRole('button', { name: t['nav.closeSidebar'] }).click();
+	const collapsedDmsLink = page.getByRole('link', { name: t['nav.directMessages'] });
+	await expect(collapsedDmsLink).toBeVisible();
+	await expect(collapsedDmsLink).toHaveAttribute('href', '/dms');
+	await capture(page, '04b-dms-sidebar-collapsed.png');
+	await page.getByRole('link', { name: t['nav.tasks'] }).click();
+	await expect(page).toHaveURL(/\/tasks$/);
+	await collapsedDmsLink.click();
+	await expect(page).toHaveURL(/\/dms$/);
+	const openSidebar = page.getByRole('button', { name: t['nav.openSidebar'] });
+	await expect(openSidebar).toBeVisible();
+	await openSidebar.click();
+
 	// 2. workspace/channel — one selection only (the jti was rotated above).
 	await page.goto('/channels');
 	await expect(page).toHaveTitle('Canais · Flora');
@@ -301,8 +327,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await auditAccessibility(page, '/files after delete');
 	await capture(page, '08-files-deleted.png');
 
-	// 6. notifications — honest navigation (no /dms sidebar link or fake AI drawer) and org-scoped /notifications.
-	await expect(page.getByRole('link', { name: t['nav.directMessages'] })).toHaveCount(0);
+	// 6. notifications — honest navigation (no fake AI drawer) and org-scoped /notifications.
 	await expect(page.getByRole('button', { name: t['nav.openAiPanel'] })).toHaveCount(0);
 
 	const notificationsListPromise = page.waitForResponse(
