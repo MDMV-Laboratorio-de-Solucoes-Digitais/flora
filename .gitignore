@@ -175,3 +175,5 @@ guide-to-strict-rust.md
 # generated Playwright E2E artifacts (runtime only)
 apps/frontend/playwright-report/
 apps/frontend/test-results/
+# runtime validation captures (attach to the PR, never commit binaries)
+.specify/validations/*/captures/
