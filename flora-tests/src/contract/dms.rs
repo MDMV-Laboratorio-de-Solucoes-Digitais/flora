@@ -246,6 +246,36 @@ mod db_dms {
             .ok_or_else(|| anyhow::anyhow!("missing messages array: {body}"))
     }
 
+    async fn listed_unread(app: Router, token: &str, conversation_id: &str) -> anyhow::Result<i64> {
+        let (status, listed) = authed_json(app, "GET", "/dms".to_string(), token, None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        let conversation = listed_conversations(&listed)?
+            .iter()
+            .find(|conversation| conversation["id"].as_str() == Some(conversation_id))
+            .ok_or_else(|| {
+                anyhow::anyhow!("conversation {conversation_id} not listed: {listed}")
+            })?;
+        conversation["unread_count"]
+            .as_i64()
+            .ok_or_else(|| anyhow::anyhow!("missing unread_count: {conversation}"))
+    }
+
+    async fn read_marks(
+        state: &AppState,
+        conversation_id: &str,
+    ) -> anyhow::Result<(Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>)> {
+        let row =
+            sqlx::query_as::<_, (Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>)>(
+                "SELECT participant_a_last_read_at, participant_b_last_read_at
+             FROM dm_conversations
+             WHERE id = $1",
+            )
+            .bind(Uuid::parse_str(conversation_id)?)
+            .fetch_one(&*state.db_pool)
+            .await?;
+        Ok(row)
+    }
+
     async fn create_dm(
         app: Router,
         token: &str,
@@ -943,6 +973,291 @@ mod db_dms {
         anyhow::ensure!(
             listed_messages(&listed)?[0]["content"].as_str() == Some("protegida"),
             "forbidden delete must not remove: {listed}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 151)"]
+    async fn db_dm_unread_counts_peer_messages_only() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "primeira").await?;
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "segunda").await?;
+
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 2,
+            "bob must see both peer messages as unread"
+        );
+        anyhow::ensure!(
+            listed_unread(app.clone(), &alice.token, &conversation_id).await? == 0,
+            "alice's own messages must not count as unread"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 151)"]
+    async fn db_dm_unread_null_last_read_counts_all_peer_messages() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        anyhow::ensure!(
+            listed_unread(app.clone(), &alice.token, &conversation_id).await? == 0,
+            "an empty conversation must report zero unread"
+        );
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 0,
+            "an empty conversation must report zero unread for bob"
+        );
+
+        for content in ["um", "dois", "três"] {
+            let _ = send_message(app.clone(), &bob.token, &conversation_id, content).await?;
+        }
+
+        anyhow::ensure!(
+            listed_unread(app.clone(), &alice.token, &conversation_id).await? == 3,
+            "a NULL last-read must count all peer messages"
+        );
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 0,
+            "bob's own messages must not count as unread"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 151)"]
+    async fn db_dm_read_marks_actor_only_and_is_idempotent() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "a1").await?;
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "a2").await?;
+        let _ = send_message(app.clone(), &bob.token, &conversation_id, "b1").await?;
+
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 2,
+            "bob starts with two unread peer messages"
+        );
+        anyhow::ensure!(
+            listed_unread(app.clone(), &alice.token, &conversation_id).await? == 1,
+            "alice starts with one unread peer message"
+        );
+
+        for _ in 0..2 {
+            let (status, body) = authed_json(
+                app.clone(),
+                "POST",
+                format!("/dms/{conversation_id}/read"),
+                &bob.token,
+                None,
+            )
+            .await?;
+            anyhow::ensure!(status == StatusCode::NO_CONTENT, "read: {status} {body}");
+            anyhow::ensure!(
+                listed_unread(app.clone(), &bob.token, &conversation_id).await? == 0,
+                "bob's unread count must be zero after reading"
+            );
+            anyhow::ensure!(
+                listed_unread(app.clone(), &alice.token, &conversation_id).await? == 1,
+                "bob's read must not clear alice's unread count"
+            );
+        }
+
+        let (alice_mark, bob_mark) = read_marks(&state, &conversation_id).await?;
+        anyhow::ensure!(bob_mark.is_some(), "bob's read timestamp must be recorded");
+        anyhow::ensure!(
+            alice_mark.is_none(),
+            "bob's read must not touch alice's read timestamp"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 151)"]
+    async fn db_dm_unread_after_read_counts_only_new_peer_messages() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "antes 1").await?;
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "antes 2").await?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{conversation_id}/read"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::NO_CONTENT, "read: {status} {body}");
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 0,
+            "reading must clear the existing unread count"
+        );
+
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "depois").await?;
+
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 1,
+            "only the message after the read mark must count"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 151)"]
+    async fn db_dm_read_forbidden_for_non_participant() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "privada").await?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{conversation_id}/read"),
+            &carol.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant read must be forbidden: {status} {body}"
+        );
+
+        let (alice_mark, bob_mark) = read_marks(&state, &conversation_id).await?;
+        anyhow::ensure!(
+            alice_mark.is_none() && bob_mark.is_none(),
+            "forbidden read must not mutate read timestamps"
+        );
+        anyhow::ensure!(
+            listed_unread(app.clone(), &bob.token, &conversation_id).await? == 1,
+            "bob's unread count must survive carol's forbidden read"
+        );
+        anyhow::ensure!(
+            listed_unread(app.clone(), &alice.token, &conversation_id).await? == 0,
+            "alice's unread count must survive carol's forbidden read"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 151)"]
+    async fn db_dm_read_not_found_cross_org_or_unknown() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let uniq = Uuid::now_v7().simple().to_string();
+        let (org, role) = seed_org(&state, &format!("acme-{uniq}")).await?;
+        let (other_org, other_role) = seed_org(&state, &format!("other-{uniq}")).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let dave = seed_member(&state, &config, &other_org, &other_role, "dave").await?;
+        let erin = seed_member(&state, &config, &other_org, &other_role, "erin").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create own: {status} {created}");
+        let own_conversation = conversation_id(&created)?;
+
+        let (status, foreign) = create_dm(app.clone(), &dave.token, erin.user.id).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "create foreign: {status} {foreign}"
+        );
+        let foreign_conversation = conversation_id(&foreign)?;
+        let _ = send_message(app.clone(), &dave.token, &foreign_conversation, "outra org").await?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{foreign_conversation}/read"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "cross-org read must be not found: {status} {body}"
+        );
+
+        let unknown = Uuid::now_v7();
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{unknown}/read"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "unknown conversation read must be not found: {status} {body}"
+        );
+
+        let (dave_mark, erin_mark) = read_marks(&state, &foreign_conversation).await?;
+        anyhow::ensure!(
+            dave_mark.is_none() && erin_mark.is_none(),
+            "cross-org read must not mutate the foreign conversation"
+        );
+        let (alice_mark, bob_mark) = read_marks(&state, &own_conversation).await?;
+        anyhow::ensure!(
+            alice_mark.is_none() && bob_mark.is_none(),
+            "not-found reads must not mutate the actor's conversation"
         );
 
         Ok(())

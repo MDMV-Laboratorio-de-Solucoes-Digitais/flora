@@ -8,6 +8,7 @@
 		sendDmMessage,
 		editDmMessage,
 		deleteDmMessage,
+		markDmRead,
 		type DmConversation,
 		type DmMessage
 	} from '$lib/api/dms';
@@ -194,23 +195,25 @@
 		}
 	}
 
-	async function loadMessages(id: string) {
+	async function didLoadMessages(id: string): Promise<boolean> {
 		const request = ++messageRequest;
 		messageError = '';
 		messages = [];
 		if (!id) {
 			isLoadingMessages = false;
-			return;
+			return false;
 		}
 		isLoadingMessages = true;
 		try {
 			const result = await listDmMessages(id);
-			if (request !== messageRequest) return;
+			if (request !== messageRequest) return false;
 			messages = result;
 			await scrollToLatest();
+			return true;
 		} catch (error) {
-			if (request !== messageRequest) return;
+			if (request !== messageRequest) return false;
 			messageError = apiErrorMessage(error, 'dms.loadError');
+			return false;
 		} finally {
 			if (request === messageRequest) isLoadingMessages = false;
 		}
@@ -235,7 +238,7 @@
 			if (conversations.every((conversation) => conversation.id !== selectedConversationId)) {
 				setSelectedConversation(conversations[0]?.id ?? '');
 			}
-			if (selectedConversationId) await loadMessages(selectedConversationId);
+			if (selectedConversationId) await didLoadMessages(selectedConversationId);
 		} catch (error) {
 			loadError = apiErrorMessage(error, 'dms.loadError');
 		} finally {
@@ -243,11 +246,25 @@
 		}
 	}
 
+	async function markConversationRead(id: string) {
+		try {
+			await markDmRead(id);
+			conversations = conversations.map((conversation) =>
+				conversation.id === id ? { ...conversation, unreadCount: 0 } : conversation
+			);
+		} catch {
+			// Leitura é best-effort: falha não bloqueia as mensagens nem mostra banner.
+		}
+	}
+
 	async function selectConversation(id: string) {
-		if (id === selectedConversationId) return;
+		if (id === selectedConversationId) {
+			await markConversationRead(id);
+			return;
+		}
 		setSelectedConversation(id);
 		sendError = '';
-		await loadMessages(id);
+		if (await didLoadMessages(id)) await markConversationRead(id);
 	}
 
 	async function openConversation() {
@@ -264,7 +281,8 @@
 				peerAvatarUrl: opened.peerAvatarUrl,
 				lastMessagePreview: null,
 				lastMessageAt: null,
-				updatedAt: opened.createdAt
+				updatedAt: opened.createdAt,
+				unreadCount: 0
 			};
 			conversations = [
 				item,
@@ -273,7 +291,7 @@
 			setSelectedConversation(opened.id);
 			selectedMemberId = '';
 			sendError = '';
-			await loadMessages(opened.id);
+			if (await didLoadMessages(opened.id)) await markConversationRead(opened.id);
 		} catch (error) {
 			loadError = apiErrorMessage(error, 'dms.loadError');
 		} finally {
@@ -397,7 +415,19 @@
 								</span>
 								<span class="min-w-0 flex-1">
 									<span class="flex items-baseline justify-between gap-2">
-										<span class="truncate font-medium">{conversation.peerName}</span>
+										<span class="flex min-w-0 items-center gap-2">
+											<span class="truncate font-medium">{conversation.peerName}</span>
+											{#if conversation.unreadCount > 0}
+												<span
+													class="shrink-0 rounded-full bg-primary px-2 text-xs font-medium text-primary-foreground"
+													aria-label={format('dms.unreadCount', {
+														count: conversation.unreadCount
+													})}
+												>
+													{conversation.unreadCount}
+												</span>
+											{/if}
+										</span>
 										<span class="shrink-0 text-xs text-muted-foreground">
 											{formatTimestamp(conversation.lastMessageAt ?? conversation.updatedAt)}
 										</span>
