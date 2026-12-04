@@ -42,3 +42,5 @@
 - O e2e estende o passo `7d` existente: `runSql` insere a mensagem do Bob (`33333333-…`) na conversa Alice/Bob da org Acme, eleva `dm_conversations.updated_at = clock_timestamp()` e usa conteúdo único `e2e unread <suffix>`; a limpeza inicial de `dm_*` mantém reexecuções determinísticas.
 - Sem migration: a entrega é somente leitura sobre o schema de 151 (`participant_*_last_read_at`, `idx_dm_messages_conversation_created`).
 - Nenhum arquivo fora do plano foi alterado; nenhuma dependência nova.
+
+- **CI `[EV]`**: head `b66a2968` — required + `e2e-browser` (9m03/8m39) verdes.

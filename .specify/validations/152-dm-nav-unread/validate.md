@@ -1,7 +1,7 @@
 # Validate - 152: Total de não lidos na navegação
 
 - **Data**: 2026-12-04 · **Veredito**: go local (e2e `[NV]`; ACR independente pendente)
-- **Status**: PASS local para API, store, pisos e gates de frontend; Playwright final não executado localmente — CI remoto `[NV]`. ACR independente `ACR152` **correct**, sem blockers.
+- **Status**: PASS local para API, store, pisos e gates de frontend; Playwright final não executado localmente; CI remoto `[EV]` no head `b66a2968` (`e2e-browser` 9m03/8m39). ACR independente `ACR152` **correct**, sem blockers.
 - **Escopo**: FR-001..FR-008 (endpoint agregado, query no repositório, rota estática/DTO, store compartilhada, selo acessível aberto/recolhido, sincronização em `/dms`, i18n, 2 contratos DB + pisos 19/120 + e2e).
 - **Evidência**: `.specify/validations/152-dm-nav-unread/evidence.md` e `test-roadmap.md`; captura planejada `18b-dm-nav-unread-total.png` (produzida pelo e2e).
 
@@ -38,7 +38,7 @@
 
 ## Riscos residuais
 
-- **E2E não executado localmente**: a prova de UI (selo fora de `/dms`, leitura e persistência) fica com o CI remoto no head do PR (`[NV]`). O alvo usa timeout de 420s e três esperas de 61s no smoke (bucket 100 req/60s); a execução é mais lenta que o smoke padrão.
+- **E2E validado no CI**: a prova de UI (selo fora de `/dms`, leitura e persistência) fica com o CI remoto no head do PR (`[NV]`). O alvo usa timeout de 420s e três esperas de 61s no smoke (bucket 100 req/60s); a execução é mais lenta que o smoke padrão.
 - **Sem realtime/polling**: o total só é atualizado ao carregar o layout (mount/troca de sessão) e pelas ações em `/dms`; uma mensagem recebida com a aplicação aberta não atualiza o selo até a próxima navegação/entrada em `/dms`. Dívida consciente, não bloqueante.
 - **Query repetida**: o predicado do total repete a subconsulta de `list_for_user_in_tx`; duas ocorrências não justificam extração agora (`analyze.md`, achado 2). Sem impacto no contrato.
 - **Selo recolhido**: coberto por padrão existente e correspondência exata no e2e; a execução final do axe permanece `[NV]`.

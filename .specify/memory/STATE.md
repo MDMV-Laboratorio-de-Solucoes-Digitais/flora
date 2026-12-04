@@ -2036,5 +2036,5 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 5 = 900/3125`. Fecha a lacuna de descoberta de DMs não lidas fora de `/dms`, com consumidor nomeado (membro autenticado) e badge na navegação. Fora: realtime, anexos, push, recibo ao par.
 - **DoD**: `GET /api/v1/dms/unread-count` retorna o total de mensagens do par não lidas do ator; `DmUnreadStore` alimenta badge acessível na sidebar; `/dms` atualiza o total ao carregar e ao marcar leitura; 2 contratos DB, floors `dms 17->19`/total `118->120`; e2e verifica badge na navegação; evidência/validate/release.
 - **Classificação**: `IMPLEMENTACAO` (sem migration).
-- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Gates remotos**: `[EV]` no head `b66a2968` — required + `e2e-browser` (9m03/8m39) verdes.
 - **Rollback**: revert do merge em `dev`; sem schema/dados.
