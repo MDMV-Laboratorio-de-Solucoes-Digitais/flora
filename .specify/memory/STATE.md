@@ -2038,3 +2038,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO` (sem migration).
 - **Gates remotos**: `[EV]` no head `b66a2968` — required + `e2e-browser` (9m03/8m39) verdes.
 - **Rollback**: revert do merge em `dev`; sem schema/dados.
+
+## Ciclo 153 - 2026-12-04 (naming ARIA do selo de não lidas)
+
+**session_title:** `flora - naming ARIA do selo de não lidas (153)` · **session_id:** `orch-20261204T-153-dm-unread-aria`.
+
+- **Decisão 80/20**: `CORRECAO` — `impacto 2 × confiança 5 × fechamento 2 × esforço⁻¹ 5 × risco⁻¹ 5 = 500/3125`. Fecha o P3 do ACR151: `aria-label` em span sem role, nome ARIA inválido para leitores de tela. Consumidor: usuário de leitor de tela.
+- **DoD**: selo por conversa com `role="status"` e nome acessível válido; e2e `getByLabel('Não lidas: N')` continua passando; axe `/dms (unread badge)` limpo; somente frontend, sem dados.
+- **Classificação**: `CORRECAO`.
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: remover `role="status"`; sem schema/dados.

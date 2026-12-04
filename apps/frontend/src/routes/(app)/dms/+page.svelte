@@ -423,6 +423,7 @@
 											<span class="truncate font-medium">{conversation.peerName}</span>
 											{#if conversation.unreadCount > 0}
 												<span
+													role="status"
 													class="shrink-0 rounded-full bg-primary px-2 text-xs font-medium text-primary-foreground"
 													aria-label={format('dms.unreadCount', {
 														count: conversation.unreadCount
