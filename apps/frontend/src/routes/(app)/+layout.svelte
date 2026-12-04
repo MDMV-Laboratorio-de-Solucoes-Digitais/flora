@@ -5,6 +5,7 @@
 	import { fetchOrganizationNotifications } from '$lib/api/notifications';
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { notificationStore } from '$lib/state/NotificationStore.svelte';
+	import { dmUnreadStore } from '$lib/state/DmUnreadStore.svelte';
 	import { wsClient } from '$lib/api/websocket';
 	import { logger } from '$lib/utils/logger';
 	import { buildNotificationContextKey } from '$lib/utils/notifications';
@@ -24,7 +25,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { t } from '$lib/i18n';
+	import { format, t } from '$lib/i18n';
 	import { emailFromToken } from '$lib/utils/jwt';
 
 	let { children } = $props();
@@ -38,6 +39,11 @@
 		notificationStore.unreadCount > 0
 			? `${t['nav.notifications']} (${notificationStore.unreadCount} ${unreadSrLabel})`
 			: t['nav.notifications']
+	);
+	const dmCollapsedAriaLabel = $derived(
+		dmUnreadStore.count > 0
+			? `${t['nav.directMessages']} (${format('dms.unreadCountTotal', { count: dmUnreadStore.count })})`
+			: t['nav.directMessages']
 	);
 
 	// App state
@@ -99,10 +105,14 @@
 		if (!key) {
 			wsKey = null;
 			wsClient.disconnect();
+			dmUnreadStore.clear();
 		} else if (key !== wsKey) {
 			wsClient.disconnect();
 			wsKey = key;
 			wsClient.connect();
+			void dmUnreadStore.refresh().then((ok) => {
+				if (!ok) logger.warn('dms', 'Failed to load unread total');
+			});
 		}
 
 		const nextNotifKey = buildNotificationContextKey(authState);
@@ -182,12 +192,21 @@
 					</Button>
 					<Button
 						variant="ghost"
-						class="w-full justify-start {isSidebarOpen ? 'px-3' : 'justify-center px-0'}"
+						class="relative w-full justify-start {isSidebarOpen ? 'px-3' : 'justify-center px-0'}"
 						href="/dms"
-						aria-label={isSidebarOpen ? undefined : t['nav.directMessages']}
+						aria-label={isSidebarOpen ? undefined : dmCollapsedAriaLabel}
 					>
 						<MessageCircle class="h-4 w-4 {isSidebarOpen ? 'mr-2' : ''}" />
 						{#if isSidebarOpen}<span>{t['nav.directMessages']}</span>{/if}
+						{#if dmUnreadStore.count > 0}
+							<span
+								role="status"
+								aria-label={format('dms.unreadCountTotal', { count: dmUnreadStore.count })}
+								class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground {isSidebarOpen
+									? 'ml-auto'
+									: 'absolute top-1 right-1'}">{dmUnreadStore.count}</span
+							>
+						{/if}
 					</Button>
 					<Button
 						variant="ghost"

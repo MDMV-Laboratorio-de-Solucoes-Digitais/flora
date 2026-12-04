@@ -149,6 +149,11 @@ export async function markDmRead(conversationId: string): Promise<void> {
 	});
 }
 
+export async function fetchDmUnreadCount(): Promise<number> {
+	const response = await ApiClient.request<{ unread_count: number }>('/api/v1/dms/unread-count');
+	return response.unread_count;
+}
+
 export async function deleteDmMessage(conversationId: string, messageId: string): Promise<void> {
 	await ApiClient.request<void>(
 		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,

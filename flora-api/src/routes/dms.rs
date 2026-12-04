@@ -83,6 +83,13 @@ pub struct DmConversationListResponse {
     pub conversations: Vec<DmConversationSummaryResponse>,
 }
 
+/// Response for the session user's total unread direct messages.
+#[derive(Debug, Serialize)]
+pub struct DmUnreadCountResponse {
+    /// Total peer messages newer than the user's last read, across conversations.
+    pub unread_count: i64,
+}
+
 /// Response for a get-or-created conversation.
 #[derive(Debug, Serialize)]
 pub struct DmConversationResponse {
@@ -233,11 +240,34 @@ async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Re
     }
 }
 
+/// `GET /api/v1/dms/unread-count` — Returns the session user's total unread
+/// direct messages across all conversations in the organization.
+async fn unread_count(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+) -> Result<Json<DmUnreadCountResponse>> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let total =
+            PgDmRepository::total_unread_for_user_in_tx(tenant.executor(), org_id, user_id).await?;
+        Ok(Json(DmUnreadCountResponse {
+            unread_count: total,
+        }))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
+}
+
 /// Creates the direct-message router.
 pub fn create_dms_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_conversations))
         .route("/", post(create_conversation))
+        .route("/unread-count", get(unread_count))
         .route("/{conversation_id}/messages", get(list_messages))
         .route("/{conversation_id}/messages", post(post_message))
         .route("/{conversation_id}/read", post(mark_read))

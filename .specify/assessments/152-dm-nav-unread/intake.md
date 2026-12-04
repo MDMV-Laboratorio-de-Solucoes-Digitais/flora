@@ -1,0 +1,34 @@
+# Intake - 152: Total de não lidos na navegação
+
+- **Slug**: `152-dm-nav-unread` · **Criado**: 2026-12-04 · **Classificação**: `IMPLEMENTACAO` (sem migration)
+- **Origem**: o ciclo 151 entregou `unread_count` por conversa em `GET /api/v1/dms` e `POST /api/v1/dms/{conversation_id}/read`. O sinal, porém, só existe dentro de `/dms`: um membro em `/channels`, `/tasks` ou `/files` não vê que há DMs novas sem abrir a tela. A sidebar já exibe contador de notificações, mas não de DMs.
+- **Demanda reformulada**: expor o total de mensagens do par ainda não lidas pelo ator, somando todas as conversas, e mostrar esse total como selo acessível no item "Mensagens diretas" da navegação lateral, aberto ou recolhido. A leitura de uma conversa deve atualizar o total imediatamente e de forma persistida.
+- **Contrato REST fixo**:
+  - `GET /api/v1/dms/unread-count` — exige sessão e organização (`require_org`); responde `200` com `{ "unread_count": <i64> }`.
+  - O valor é a soma, em todas as conversas do ator na organização, das mensagens cujo `sender_id` é o par e cujo `created_at` é posterior ao `last_read_at` do ator; `last_read_at` nulo conta todas as mensagens do par.
+  - Mensagens do próprio ator nunca entram; ator sem conversas ou sem mensagens do par recebe `0`. Nenhum outro campo é exposto.
+  - A rota é estática (`/unread-count`) e deve ser registrada antes das rotas `/{conversation_id}/...` para não depender de precedência de segmento dinâmico.
+- **Schema fixo**: nenhuma migration. A consulta reutiliza `dm_conversations.participant_a_last_read_at`/`participant_b_last_read_at` e `dm_messages`, criados no ciclo 151. Nenhuma coluna, índice, tabela ou política de RLS muda.
+- **Frontend fixo**:
+  - novo `apps/frontend/src/lib/state/DmUnreadStore.svelte.ts` com `count` (`$state`), `refresh()` e `setFromConversations(conversations)`;
+  - o layout `(app)` busca o total ao montar/ao trocar o contexto de sessão e renderiza um selo com `count` no item de DMs, tanto com a sidebar aberta quanto recolhida;
+  - a página `/dms` chama `setFromConversations` após `refresh` e após `markConversationRead`, mantendo o selo coerente sem uma segunda chamada;
+  - falha da busca ou da marcação é não fatal (o layout registra `warn`; a página mantém a contagem anterior).
+  - nova chave i18n `dms.unreadCountTotal` = `'Não lidas no total: {count}'`.
+- **Testes fixos**:
+  - 2 contratos de banco ignorados: `db_dm_total_unread_counts_peer_messages_only` e `db_dm_total_unread_after_read_is_zero`;
+  - pisos `dms 17 -> 19` e total `118 -> 120` em `.github/workflows/rust.yml`, `scripts/ci/check_gate_integrity.py`, `AGENTS.md` e `README.md`;
+  - e2e passa a observar o selo total `1` na sidebar (inclusive fora de `/dms`), a ausência após o clique/`markConversationRead` e a persistência após reload.
+- **Fora de escopo**: realtime/WebSocket, push/e-mail, notificação por som, badge por conversa (já entregue em 151), contagem por mensagem, recibo visível ao par, anexos, DMs em grupo, polling, mudanças de RBAC, redesign da sidebar e qualquer migration.
+- **Evidência de código**:
+  - `flora-core/src/repositories/dm_repository.rs:167-219` — `list_for_user_in_tx` já calcula `unread_count` por conversa com subconsulta correlacionada; o total pode somar a mesma expressão em uma única query.
+  - `flora-core/src/repositories/dm_repository.rs:133-166` — `mark_read_in_tx` atualiza só a coluna do ator com `clock_timestamp()`; não precisa mudar.
+  - `flora-core/src/models/dm.rs:32-53` — `DmConversationSummary` já tem `unread_count`; nenhum modelo novo é necessário para o total.
+  - `flora-api/src/routes/dms.rs:237-252` — router atual; `:60-77` — DTO de resumo; `:377-409` — handler `mark_read` já existente.
+  - `apps/frontend/src/lib/api/dms.ts:1-12,99-110` — tipos e listagem; não há função de total.
+  - `apps/frontend/src/routes/(app)/+layout.svelte:76-115` — `onMount` e `$effect` de contexto; `:183-191` — item de DMs sem selo.
+  - `apps/frontend/src/routes/(app)/dms/+page.svelte:232-296` — `refresh`, `markConversationRead`, `selectConversation`, `openConversation`.
+  - `apps/frontend/src/lib/i18n/pt-BR.ts:149` — chave por conversa `dms.unreadCount`; a chave do total ainda não existe.
+  - `apps/frontend/tests/e2e/seed-flow.e2e.ts:505-555` — passo `7d` já insere mensagem do Bob via SQL e valida o selo por conversa.
+  - `.github/workflows/rust.yml:113`, `scripts/ci/check_gate_integrity.py:45`, `AGENTS.md:143`, `README.md:72` — pisos atuais `dms 17` e total `118`.
+- **Aberto**: nenhum bloqueio. A única decisão de forma é registrar a rota estática antes das dinâmicas, explicitada para não depender da implementação do roteador.
