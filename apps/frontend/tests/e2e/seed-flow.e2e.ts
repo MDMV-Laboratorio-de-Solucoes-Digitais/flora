@@ -519,14 +519,26 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	`);
 	await page.getByRole('link', { name: t['nav.tasks'] }).click();
 	await page.waitForURL(/\/tasks$/);
+	// Keep the smoke under the general 100 req/60s bucket before the extra layout fetch.
+	await page.waitForTimeout(61_000);
+	// The sidebar total proves the badge is fetched without opening /dms and survives a reload.
+	await page.reload();
+	await page.waitForURL(/\/tasks$/);
+	const totalUnreadLabel = format('dms.unreadCountTotal', { count: 1 });
+	const sidebarTotal = page.getByLabel(totalUnreadLabel, { exact: true });
+	await expect(sidebarTotal).toBeVisible();
+	await expect(sidebarTotal).toHaveText('1');
 	await page.getByRole('link', { name: t['nav.directMessages'] }).click();
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 	const unreadBadge = page.getByLabel(unreadLabel);
 	await expect(unreadBadge).toBeVisible();
 	await expect(unreadBadge).toHaveText('1');
+	await expect(sidebarTotal).toBeVisible();
+	await expect(sidebarTotal).toHaveText('1');
 	await auditAccessibility(page, '/dms (unread badge)');
 	await capture(page, '18-dm-unread-badge.png');
+	await capture(page, '18b-dm-nav-unread-total.png');
 
 	const markReadPromise = page.waitForResponse(
 		(response) =>
@@ -537,6 +549,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	const markReadResponse = await markReadPromise;
 	expect(markReadResponse.status()).toBe(204);
 	await expect(unreadBadge).toHaveCount(0);
+	await expect(sidebarTotal).toHaveCount(0);
 
 	// The smoke makes more than the general 100 req/60s limit on a fast CI runner.
 	// Wait out one full window before the persistence reload and notification checks.
@@ -545,6 +558,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 	await expect(page.getByLabel(unreadLabel)).toHaveCount(0);
+	await expect(sidebarTotal).toHaveCount(0);
 
 	// 8. dark mode (.dark) — persistent dark theme across navigations, unread cards, and WCAG 2.2 AA audits.
 	await enableDarkMode(page);

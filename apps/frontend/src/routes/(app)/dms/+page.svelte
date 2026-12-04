@@ -14,6 +14,7 @@
 	} from '$lib/api/dms';
 	import { fetchOrganizationMembers } from '$lib/api/roles';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { dmUnreadStore } from '$lib/state/DmUnreadStore.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Label } from '$lib/components/ui/label';
 	import { apiErrorMessage, format, t } from '$lib/i18n';
@@ -235,6 +236,7 @@
 		try {
 			const [loadedConversations] = await Promise.all([listDms(), loadMembers()]);
 			conversations = loadedConversations;
+			dmUnreadStore.setFromConversations(conversations);
 			if (conversations.every((conversation) => conversation.id !== selectedConversationId)) {
 				setSelectedConversation(conversations[0]?.id ?? '');
 			}
@@ -252,6 +254,7 @@
 			conversations = conversations.map((conversation) =>
 				conversation.id === id ? { ...conversation, unreadCount: 0 } : conversation
 			);
+			dmUnreadStore.setFromConversations(conversations);
 		} catch {
 			// Leitura é best-effort: falha não bloqueia as mensagens nem mostra banner.
 		}
@@ -288,6 +291,7 @@
 				item,
 				...conversations.filter((conversation) => conversation.id !== opened.id)
 			];
+			dmUnreadStore.setFromConversations(conversations);
 			setSelectedConversation(opened.id);
 			selectedMemberId = '';
 			sendError = '';

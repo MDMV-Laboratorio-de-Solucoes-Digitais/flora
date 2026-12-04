@@ -157,6 +157,51 @@ impl PgDmRepository {
         Ok(result.rows_affected() == 1)
     }
 
+    /// Sums the actor's unread peer messages across all conversations in the
+    /// organization, through an already tenant-bound transaction executor.
+    ///
+    /// A conversation with no peer messages past the actor's last read
+    /// contributes `0`; a NULL last read counts every peer message. The
+    /// actor's own messages never count.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn total_unread_for_user_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<i64> {
+        let total = sqlx::query_scalar::<_, i64>(
+            "SELECT COALESCE(SUM((
+                 SELECT COUNT(*)
+                 FROM dm_messages m
+                 WHERE m.conversation_id = c.id
+                   AND m.organization_id = c.organization_id
+                   AND m.sender_id = CASE WHEN c.participant_a = $2
+                                          THEN c.participant_b
+                                          ELSE c.participant_a END
+                   AND (
+                       CASE WHEN c.participant_a = $2
+                            THEN c.participant_a_last_read_at
+                            ELSE c.participant_b_last_read_at END IS NULL
+                       OR m.created_at > CASE WHEN c.participant_a = $2
+                                              THEN c.participant_a_last_read_at
+                                              ELSE c.participant_b_last_read_at END
+                   )
+             )), 0)::bigint
+             FROM dm_conversations c
+             WHERE c.organization_id = $1
+               AND (c.participant_a = $2 OR c.participant_b = $2)",
+        )
+        .bind(org_id)
+        .bind(user_id)
+        .fetch_one(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(total)
+    }
+
     /// Lists a user's conversations with their peer and latest message,
     /// newest activity first, through an already tenant-bound transaction
     /// executor.
