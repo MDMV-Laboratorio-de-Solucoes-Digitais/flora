@@ -200,7 +200,6 @@
 
 	async function didLoadMessages(id: string): Promise<boolean> {
 		const request = ++messageRequest;
-		const pending = messages;
 		messageError = '';
 		messages = [];
 		if (!id) {
@@ -211,7 +210,7 @@
 		try {
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
-			const pendingForConversation = pending.filter((item) => item.conversationId === id);
+			const pendingForConversation = messages.filter((item) => item.conversationId === id);
 			messages = [
 				...result,
 				...pendingForConversation.filter((item) => result.every((loaded) => loaded.id !== item.id))
