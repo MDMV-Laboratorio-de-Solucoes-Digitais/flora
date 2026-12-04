@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { applyDmMessageBuffers, mergeDmMessages } from '../../src/lib/utils/dmMessages';
+import type { DmMessage } from '../../src/lib/api/dms';
+
+function message(id: string, content = id): DmMessage {
+	return {
+		id,
+		conversationId: 'c1',
+		senderId: 'u1',
+		senderName: 'Alice',
+		senderAvatarUrl: null,
+		content,
+		createdAt: '2026-01-01T00:00:00Z',
+		updatedAt: '2026-01-01T00:00:00Z'
+	};
+}
+
+describe('dmMessages', () => {
+	it('applies updates and deletes without mutating the input', () => {
+		const input = [message('a'), message('b')];
+		const updates = new Map([['a', message('a', 'edited')]]);
+		const deletes = new Set(['b']);
+
+		const output = applyDmMessageBuffers(input, updates, deletes);
+
+		expect(output).toEqual([message('a', 'edited')]);
+		expect(input).toEqual([message('a'), message('b')]);
+	});
+
+	it('merges pending messages, updates and deletes from an in-flight load', () => {
+		const result = [message('a'), message('b')];
+		const pending = [message('c'), message('a', 'stale')];
+		const updates = new Map([['a', message('a', 'edited')]]);
+		const deletes = new Set(['b']);
+
+		expect(mergeDmMessages(result, pending, updates, deletes)).toEqual([
+			message('a', 'edited'),
+			message('c')
+		]);
+	});
+});
