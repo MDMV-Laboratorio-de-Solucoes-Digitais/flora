@@ -558,6 +558,14 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
 		.toBe(true);
+	// The layout may hydrate the notification store before the SQL re-arm is visible;
+	// force one explicit refresh so the page does not assert against a cached list.
+	const rearmRefresh = page.waitForResponse(
+		(response) =>
+			response.url().includes('/api/v1/notifications') && response.request().method() === 'GET'
+	);
+	await page.getByRole('button', { name: t['notifications.refresh'], exact: true }).click();
+	await rearmRefresh;
 	await settleAnimations(page);
 	await expect(page.getByText(t['notifications.type.Mention'], { exact: true })).toBeVisible();
 	await expect(page.getByText(t['notifications.unread'], { exact: true })).toBeVisible();
