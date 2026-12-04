@@ -21,7 +21,7 @@
 | 12a | Passo `7d`: mensagem do Bob por SQL, reload em `/tasks`, selo, clique, reload final | o alvo cobre selo total `1` fora de `/dms`, presença em `/dms`, `204` no clique, ausência do selo total e por conversa, e persistência após reload; captura `18b-dm-nav-unread-total.png` | `[NV]` local | `18b-dm-nav-unread-total.png` |
 | 12b | `auditAccessibility(page, '/dms (unread badge)')` | mantido no fluxo; execução final `[NV]` | `[NV]` | — |
 
-**Notas de execução do e2e**: o alvo usa `test.setTimeout(420_000)` e o fluxo do selo total tem duas esperas de `61_000 ms` — uma antes do reload em `/tasks` (acrescentada) e outra antes do reload final de persistência (já existente) — para permanecer dentro do bucket geral de `100 req/60 s`. Nenhuma asserção foi removida.
+**Notas de execução do e2e**: o alvo usa `test.setTimeout(420_000)` e o smoke tem três esperas de `61_000 ms` — antes do passo 7c, antes do reload em `/tasks` e antes do reload final de persistência — para permanecer dentro do bucket geral de `100 req/60 s`. Nenhuma asserção foi removida.
 
 ## Cobertura por requisito
 

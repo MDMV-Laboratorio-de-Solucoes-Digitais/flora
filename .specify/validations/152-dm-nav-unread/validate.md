@@ -38,7 +38,7 @@
 
 ## Riscos residuais
 
-- **E2E não executado localmente**: a prova de UI (selo fora de `/dms`, leitura e persistência) fica com o CI remoto no head do PR (`[NV]`). O alvo usa timeout de 420s e duas esperas de 61s no fluxo do selo total (bucket 100 req/60s); a execução é mais lenta que o smoke padrão.
+- **E2E não executado localmente**: a prova de UI (selo fora de `/dms`, leitura e persistência) fica com o CI remoto no head do PR (`[NV]`). O alvo usa timeout de 420s e três esperas de 61s no smoke (bucket 100 req/60s); a execução é mais lenta que o smoke padrão.
 - **Sem realtime/polling**: o total só é atualizado ao carregar o layout (mount/troca de sessão) e pelas ações em `/dms`; uma mensagem recebida com a aplicação aberta não atualiza o selo até a próxima navegação/entrada em `/dms`. Dívida consciente, não bloqueante.
 - **Query repetida**: o predicado do total repete a subconsulta de `list_for_user_in_tx`; duas ocorrências não justificam extração agora (`analyze.md`, achado 2). Sem impacto no contrato.
 - **Selo recolhido**: coberto por padrão existente e correspondência exata no e2e; a execução final do axe permanece `[NV]`.

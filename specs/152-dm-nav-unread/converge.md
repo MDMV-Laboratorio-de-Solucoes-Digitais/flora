@@ -19,7 +19,7 @@
 
 - **Desvios**: nenhum. A entrega seguiu o plan em arquivos, nomes, semântica e pisos.
 - O total repete o predicado da listagem em vez de extrair SQL compartilhado; duas ocorrências não justificam abstração agora (`analyze.md`, achado 2).
-- O e2e reutiliza o passo `7d` e as esperas de 61s (bucket 100 req/60s), acrescentando uma antes do reload em `/tasks`; `test.setTimeout` permanece em 420s. Nenhuma asserção foi removida.
+- O e2e reutiliza o passo `7d` e as três esperas de 61s (bucket 100 req/60s), incluindo antes do 7c e do reload em `/tasks`; `test.setTimeout` permanece em 420s. Nenhuma asserção foi removida.
 - Sem migration, realtime, polling, recibo de leitura ao par, badge no menu ou dependência nova — dívida consciente registrada como advisory não bloqueante (dono: time de DMs; próximo passo: avaliar realtime quando houver canal de eventos de DM).
 
 ## Pendências

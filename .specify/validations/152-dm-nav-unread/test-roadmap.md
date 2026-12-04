@@ -50,7 +50,7 @@
 - **Selo fora de `/dms`**: clicar em tarefas, aguardar `/tasks`, `page.reload()`; assertiva de `page.getByLabel(format('dms.unreadCountTotal', { count: 1 }), { exact: true })` visível e com texto `1`.
 - **Selo em `/dms`**: clicar no link de DMs, validar título e linha do Bob; reafirmar o selo total e o selo por conversa (`dms.unreadCount`).
 - **Leitura**: clique na linha do Bob (já selecionada) dispara `selectConversation`/`markConversationRead`; aguardar `POST /dms/{id}/read` `204`; assertiva de que o selo total e o selo por conversa têm contagem `0`.
-- **Persistência**: manter a espera de 61 s por rate limit e recarregar `/dms`; assertiva de que ambos os selos continuam ausentes (layout refaz o fetch e recebe `0`).
+- **Persistência**: manter as esperas de 61 s por rate limit (7c, `/tasks` e reload final) e recarregar `/dms`; assertiva de que ambos os selos continuam ausentes (layout refaz o fetch e recebe `0`).
 - **Acessibilidade**: `auditAccessibility(page, '/dms (nav unread total)')` após o selo aparecer; captura `18b-dm-nav-unread-total.png` antes do clique.
 - **Limpeza**: a limpeza inicial de `dm_*` (`seed-flow.e2e.ts:65-67`) remove resíduos; a mensagem do passo `7d` some na execução seguinte.
 

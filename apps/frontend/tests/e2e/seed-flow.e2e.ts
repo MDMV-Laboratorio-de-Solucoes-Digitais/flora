@@ -480,6 +480,8 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await auditAccessibility(page, '/dms (conversation selected)');
 
 	// 7c. dm message author actions — send, edit with "editada" badge, delete with confirmation.
+	// The preceding smoke steps can exhaust the general 100 req/60s bucket on CI.
+	await page.waitForTimeout(61_000);
 	const dmMessage = `e2e dm ${suffix}`;
 	await composer.fill(dmMessage);
 	await page.getByRole('button', { name: t['dms.send'], exact: true }).click();
