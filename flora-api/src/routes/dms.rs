@@ -24,7 +24,9 @@ use sqlx::PgConnection;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::realtime::resolve_sender_name;
+use crate::realtime::{
+    self, DmMessageEventPayload, HubEnvelope, RealtimeEvent, resolve_sender_name,
+};
 use crate::tenant::ensure_user_in_org_in_tx;
 
 /// Query params for listing direct messages.
@@ -515,6 +517,28 @@ async fn post_message(
     .await;
 
     let resp = finish_tenant_tx(tenant, outcome).await?;
+
+    realtime::publish(
+        &state.realtime_hub,
+        HubEnvelope::for_conversation(
+            org_id,
+            conversation_id,
+            RealtimeEvent::NewDirectMessage {
+                conversation_id,
+                message: DmMessageEventPayload {
+                    id: resp.id.clone(),
+                    conversation_id: resp.conversation_id.clone(),
+                    sender_id: resp.sender_id.clone(),
+                    sender_name: resp.sender_name.clone(),
+                    sender_avatar_url: resp.sender_avatar_url.clone(),
+                    content: resp.content.clone(),
+                    created_at: resp.created_at.clone(),
+                    updated_at: resp.updated_at.clone(),
+                },
+            },
+        ),
+    );
+
     Ok((StatusCode::CREATED, Json(resp)))
 }
 

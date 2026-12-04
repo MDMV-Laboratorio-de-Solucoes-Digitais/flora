@@ -2,7 +2,9 @@
 //!
 //! Gated behind the `dev-mint` feature and excluded from default/release builds.
 //! It emits a complete Playwright `storageState` JSON so the very same token is
-//! injected on the frontend origin. Refuses `production` environments.
+//! injected on the frontend origin. Defaults to seeded Alice; `--user-id`,
+//! `--jti` and `--email` mint another seeded participant (for example Bob).
+//! Refuses `production` environments.
 
 #![expect(
     clippy::print_stdout,
@@ -42,6 +44,15 @@ struct Args {
     /// Frontend origin on which the auth state will be injected.
     #[arg(long, default_value = "http://127.0.0.1:4173")]
     frontend_origin: String,
+    /// Seeded user ID to mint for (defaults to Alice).
+    #[arg(long, default_value = ALICE)]
+    user_id: String,
+    /// jti of the matching pre-selection session (defaults to Alice's session).
+    #[arg(long, default_value = JTI)]
+    jti: String,
+    /// Email claim for the seeded user (defaults to Alice).
+    #[arg(long, default_value = EMAIL)]
+    email: String,
 }
 
 fn main() -> Result<()> {
@@ -57,10 +68,10 @@ fn main() -> Result<()> {
     let now = chrono::Utc::now().timestamp();
     let exp = i64::try_from(ttl).context("session TTL exceeds i64")?;
     let claims = FloraClaims {
-        sub: ALICE.to_owned(),
-        jti: JTI.to_owned(),
+        sub: args.user_id.clone(),
+        jti: args.jti.clone(),
         organization_id: NIL_ORG.to_owned(),
-        email: EMAIL.to_owned(),
+        email: args.email,
         iat: now,
         exp: now + exp,
         ver: 1,
@@ -70,10 +81,8 @@ fn main() -> Result<()> {
     let token = encode_token(&claims, &config.app.jwt_secret);
     let decoded = decode_token(&token, &config.app.jwt_secret)
         .context("minted token failed local validation")?;
-    anyhow::ensure!(
-        decoded.sub == ALICE && decoded.jti == JTI,
-        "round-trip claim mismatch"
-    );
+    anyhow::ensure!(decoded.sub == args.user_id, "round-trip subject mismatch");
+    anyhow::ensure!(decoded.jti == args.jti, "round-trip jti mismatch");
 
     let value = json!({
         "cookies": [],
@@ -83,7 +92,7 @@ fn main() -> Result<()> {
                 "name": AUTH_KEY,
                 "value": json!({
                     "token": token,
-                    "user": { "id": ALICE },
+                    "user": { "id": args.user_id },
                     "organizationId": null,
                     "workspaceId": null
                 }).to_string()

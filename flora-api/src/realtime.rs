@@ -36,6 +36,36 @@ pub enum RealtimeEvent {
         /// Canonical message payload.
         message: MessageEventPayload,
     },
+    /// A new direct message was persisted.
+    NewDirectMessage {
+        /// Conversation where the message was created.
+        conversation_id: Uuid,
+        /// Canonical direct-message payload.
+        message: DmMessageEventPayload,
+    },
+}
+
+/// Canonical direct-message payload carried by realtime events (aligned with REST).
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct DmMessageEventPayload {
+    /// Message ID.
+    pub id: String,
+    /// Conversation ID.
+    pub conversation_id: String,
+    /// Sender user ID.
+    pub sender_id: String,
+    /// Sender public display name (or email fallback).
+    #[serde(default)]
+    pub sender_name: Option<String>,
+    /// Sender avatar URL.
+    #[serde(default)]
+    pub sender_avatar_url: Option<String>,
+    /// Message content.
+    pub content: String,
+    /// RFC3339 creation timestamp.
+    pub created_at: String,
+    /// RFC3339 update timestamp.
+    pub updated_at: String,
 }
 
 /// Canonical message payload carried by realtime events (aligned with REST).
@@ -82,24 +112,47 @@ pub fn resolve_sender_name(display_name: &str, email: &str) -> Option<String> {
     None
 }
 
+/// Subscription target an envelope is addressed to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HubTarget {
+    /// A channel subscription.
+    Channel(Uuid),
+    /// A direct-message conversation subscription.
+    Conversation(Uuid),
+}
+
 /// Envelope published through the in-process hub.
 #[derive(Debug, Clone)]
 pub struct HubEnvelope {
     /// Organization scope for tenant isolation.
     pub organization_id: Uuid,
-    /// Channel scope.
-    pub channel_id: Uuid,
+    /// Subscription target.
+    pub target: HubTarget,
     /// Event payload.
     pub event: RealtimeEvent,
 }
 
 impl HubEnvelope {
-    /// Creates a new hub envelope.
+    /// Creates a new channel-scoped hub envelope.
     #[must_use]
     pub const fn new(organization_id: Uuid, channel_id: Uuid, event: RealtimeEvent) -> Self {
         Self {
             organization_id,
-            channel_id,
+            target: HubTarget::Channel(channel_id),
+            event,
+        }
+    }
+
+    /// Creates a new conversation-scoped hub envelope.
+    #[must_use]
+    pub const fn for_conversation(
+        organization_id: Uuid,
+        conversation_id: Uuid,
+        event: RealtimeEvent,
+    ) -> Self {
+        Self {
+            organization_id,
+            target: HubTarget::Conversation(conversation_id),
             event,
         }
     }

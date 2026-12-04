@@ -18,14 +18,19 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use flora_core::models::Message;
-use flora_core::repositories::{PgChannelRepository, PgMessageRepository, PgUserRepository};
+use flora_core::repositories::{
+    PgChannelRepository, PgDmRepository, PgMessageRepository, PgUserRepository,
+};
 use flora_core::rls::{TenantTx, begin_tenant};
 use flora_core::traits::UserRepository;
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::realtime::{self, HubEnvelope, MessageEventPayload, RealtimeEvent, resolve_sender_name};
+use crate::realtime::{
+    self, DmMessageEventPayload, HubEnvelope, HubTarget, MessageEventPayload, RealtimeEvent,
+    resolve_sender_name,
+};
 
 /// WebSocket message types for client-server communication.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -49,6 +54,16 @@ pub enum WsClientMessage {
         content: String,
         /// Optional thread ID for replies.
         thread_id: Option<Uuid>,
+    },
+    /// Subscribe to a direct-message conversation's real-time updates.
+    SubscribeDm {
+        /// The conversation ID to subscribe to.
+        conversation_id: Uuid,
+    },
+    /// Unsubscribe from a direct-message conversation.
+    UnsubscribeDm {
+        /// The conversation ID to unsubscribe from.
+        conversation_id: Uuid,
     },
     /// Ping to keep connection alive.
     Ping,
@@ -88,6 +103,23 @@ pub enum WsServerMessage {
         channel_id: Uuid,
         /// Canonical message payload.
         message: MessageEventPayload,
+    },
+    /// Confirmation of successful conversation subscription.
+    DmSubscribed {
+        /// The conversation ID that was subscribed to.
+        conversation_id: Uuid,
+    },
+    /// Confirmation of successful conversation unsubscription.
+    DmUnsubscribed {
+        /// The conversation ID that was unsubscribed from.
+        conversation_id: Uuid,
+    },
+    /// A new direct message received in a subscribed conversation.
+    NewDirectMessage {
+        /// The conversation ID where the message was sent.
+        conversation_id: Uuid,
+        /// Canonical direct-message payload.
+        message: DmMessageEventPayload,
     },
     /// Message sent confirmation.
     MessageSent {
@@ -296,6 +328,37 @@ async fn validate_channel_ownership(state: &AppState, channel_id: Uuid, org_id: 
     }
 }
 
+/// Validate that the user is a participant of the conversation in their organization
+/// inside a tenant transaction.
+async fn validate_dm_participant(
+    state: &AppState,
+    conversation_id: Uuid,
+    org_id: Uuid,
+    user_id: Uuid,
+) -> bool {
+    if org_id.is_nil() {
+        return false;
+    }
+    let mut tx = match begin_tenant(&state.db_pool, org_id).await {
+        Ok(tx) => tx,
+        Err(e) => {
+            tracing::warn!(%conversation_id, error = %e, "Failed to start tenant transaction for DM check");
+            return false;
+        }
+    };
+    let outcome =
+        PgDmRepository::find_for_participant_in_tx(tx.executor(), org_id, conversation_id, user_id)
+            .await;
+    match finish_tenant_tx(tx, outcome).await {
+        Ok(Some(_)) => true,
+        Ok(None) => false,
+        Err(e) => {
+            tracing::warn!(%conversation_id, error = %e, "Database error validating DM conversation");
+            false
+        }
+    }
+}
+
 enum PersistWsOutcome {
     Forbidden,
     Saved(Message),
@@ -374,6 +437,49 @@ async fn handle_unsubscribe(
     let _ = subscriptions.remove(&channel_id);
     tracing::info!(%user_id, %org_id, %channel_id, "Unsubscribed from channel");
     let response = WsServerMessage::Unsubscribed { channel_id };
+    let _ = send_ws_response(socket, response).await;
+}
+
+/// Handle subscription to a direct-message conversation.
+async fn handle_subscribe_dm(
+    socket: &mut WebSocket,
+    state: &AppState,
+    user_id: Uuid,
+    org_id: Uuid,
+    conversation_id: Uuid,
+    dm_subscriptions: &mut HashSet<Uuid>,
+) {
+    if !validate_dm_participant(state, conversation_id, org_id, user_id).await {
+        tracing::warn!(
+            %user_id,
+            %org_id,
+            %conversation_id,
+            "DM subscription rejected: not a participant"
+        );
+        let response = WsServerMessage::Error {
+            code: "FORBIDDEN".to_string(),
+            message: "Conversation is not accessible".to_string(),
+        };
+        let _ = send_ws_response(socket, response).await;
+        return;
+    }
+    let _ = dm_subscriptions.insert(conversation_id);
+    tracing::info!(%user_id, %org_id, %conversation_id, "Subscribed to DM conversation");
+    let response = WsServerMessage::DmSubscribed { conversation_id };
+    let _ = send_ws_response(socket, response).await;
+}
+
+/// Handle unsubscription from a direct-message conversation.
+async fn handle_unsubscribe_dm(
+    socket: &mut WebSocket,
+    user_id: Uuid,
+    org_id: Uuid,
+    conversation_id: Uuid,
+    dm_subscriptions: &mut HashSet<Uuid>,
+) {
+    let _ = dm_subscriptions.remove(&conversation_id);
+    tracing::info!(%user_id, %org_id, %conversation_id, "Unsubscribed from DM conversation");
+    let response = WsServerMessage::DmUnsubscribed { conversation_id };
     let _ = send_ws_response(socket, response).await;
 }
 
@@ -523,6 +629,7 @@ async fn handle_client_message(
     user_id: Uuid,
     org_id: Uuid,
     subscriptions: &mut HashSet<Uuid>,
+    dm_subscriptions: &mut HashSet<Uuid>,
     client_msg: WsClientMessage,
 ) {
     match client_msg {
@@ -542,6 +649,20 @@ async fn handle_client_message(
             )
             .await;
         }
+        WsClientMessage::SubscribeDm { conversation_id } => {
+            handle_subscribe_dm(
+                socket,
+                state,
+                user_id,
+                org_id,
+                conversation_id,
+                dm_subscriptions,
+            )
+            .await;
+        }
+        WsClientMessage::UnsubscribeDm { conversation_id } => {
+            handle_unsubscribe_dm(socket, user_id, org_id, conversation_id, dm_subscriptions).await;
+        }
         WsClientMessage::Ping => {
             handle_ping(socket).await;
         }
@@ -552,33 +673,47 @@ async fn forward_hub_event(
     socket: &mut WebSocket,
     org_id: Uuid,
     subscriptions: &HashSet<Uuid>,
+    dm_subscriptions: &HashSet<Uuid>,
     envelope: HubEnvelope,
 ) -> bool {
-    if envelope.organization_id != org_id || !subscriptions.contains(&envelope.channel_id) {
+    if envelope.organization_id != org_id {
         return true;
     }
-    let response = match envelope.event {
-        RealtimeEvent::NewMessage {
-            channel_id,
-            message,
-        } => WsServerMessage::NewMessage {
-            channel_id,
-            message,
-        },
-        RealtimeEvent::MessageUpdated {
-            channel_id,
-            message,
-        } => WsServerMessage::MessageUpdated {
-            channel_id,
-            message,
-        },
-        RealtimeEvent::MessageDeleted {
-            channel_id,
-            message,
-        } => WsServerMessage::MessageDeleted {
-            channel_id,
-            message,
-        },
+    let response = match envelope.target {
+        HubTarget::Channel(channel_id) => {
+            if !subscriptions.contains(&channel_id) {
+                return true;
+            }
+            match envelope.event {
+                RealtimeEvent::NewMessage { message, .. } => WsServerMessage::NewMessage {
+                    channel_id,
+                    message,
+                },
+                RealtimeEvent::MessageUpdated { message, .. } => WsServerMessage::MessageUpdated {
+                    channel_id,
+                    message,
+                },
+                RealtimeEvent::MessageDeleted { message, .. } => WsServerMessage::MessageDeleted {
+                    channel_id,
+                    message,
+                },
+                RealtimeEvent::NewDirectMessage { .. } => return true,
+            }
+        }
+        HubTarget::Conversation(conversation_id) => {
+            if !dm_subscriptions.contains(&conversation_id) {
+                return true;
+            }
+            match envelope.event {
+                RealtimeEvent::NewDirectMessage { message, .. } => {
+                    WsServerMessage::NewDirectMessage {
+                        conversation_id,
+                        message,
+                    }
+                }
+                _ => return true,
+            }
+        }
     };
     send_ws_response(socket, response).await.is_ok()
 }
@@ -642,6 +777,7 @@ async fn handle_socket(
     tracing::info!(%user_id, %org_id, "WebSocket connection handled");
 
     let mut subscriptions: HashSet<Uuid> = HashSet::new();
+    let mut dm_subscriptions: HashSet<Uuid> = HashSet::new();
     let mut hub_rx = state.realtime_hub.subscribe();
     let mut last_verified = Instant::now();
 
@@ -673,7 +809,8 @@ async fn handle_socket(
                         }
                         Ok(client_msg) => {
                             handle_client_message(
-                                &mut socket, &state, user_id, org_id, &mut subscriptions, client_msg,
+                                &mut socket, &state, user_id, org_id, &mut subscriptions,
+                                &mut dm_subscriptions, client_msg,
                             ).await;
                         }
                         Err(e) => {
@@ -690,7 +827,9 @@ async fn handle_socket(
                         ).await {
                             break;
                         }
-                        if !forward_hub_event(&mut socket, org_id, &subscriptions, envelope).await {
+                        if !forward_hub_event(
+                            &mut socket, org_id, &subscriptions, &dm_subscriptions, envelope,
+                        ).await {
                             break;
                         }
                     }
@@ -745,6 +884,100 @@ mod tests {
         };
         let err_json = serde_json::to_string(&err).unwrap_or_default();
         assert!(err_json.contains("FORBIDDEN"));
+    }
+
+    #[test]
+    fn test_ws_subscribe_dm_round_trip() {
+        let conversation_id = Uuid::now_v7();
+        let msg = WsClientMessage::SubscribeDm { conversation_id };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert!(json.contains("SubscribeDm"));
+        assert!(json.contains(&conversation_id.to_string()));
+
+        let parsed: WsClientMessage = match serde_json::from_str(&json) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        assert!(matches!(parsed, WsClientMessage::SubscribeDm { .. }));
+        let WsClientMessage::SubscribeDm {
+            conversation_id: parsed_id,
+        } = parsed
+        else {
+            return;
+        };
+        assert_eq!(parsed_id, conversation_id);
+    }
+
+    #[test]
+    fn test_ws_dm_subscribed_round_trip() {
+        let conversation_id = Uuid::now_v7();
+        let msg = WsServerMessage::DmSubscribed { conversation_id };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert!(json.contains("DmSubscribed"));
+
+        let parsed: WsServerMessage = match serde_json::from_str(&json) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        assert!(matches!(parsed, WsServerMessage::DmSubscribed { .. }));
+        let WsServerMessage::DmSubscribed {
+            conversation_id: parsed_id,
+        } = parsed
+        else {
+            return;
+        };
+        assert_eq!(parsed_id, conversation_id);
+    }
+
+    #[test]
+    fn test_ws_new_direct_message_round_trip() {
+        let conversation_id = Uuid::now_v7();
+        let message = DmMessageEventPayload {
+            id: Uuid::now_v7().to_string(),
+            conversation_id: conversation_id.to_string(),
+            sender_id: Uuid::now_v7().to_string(),
+            sender_name: Some("Bob".to_string()),
+            sender_avatar_url: Some("https://example.test/bob.png".to_string()),
+            content: "hello".to_string(),
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        let msg = WsServerMessage::NewDirectMessage {
+            conversation_id,
+            message: message.clone(),
+        };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert!(json.contains("NewDirectMessage"));
+        for field in [
+            "id",
+            "conversation_id",
+            "sender_id",
+            "sender_name",
+            "sender_avatar_url",
+            "content",
+            "created_at",
+            "updated_at",
+        ] {
+            assert!(json.contains(field), "missing {field} in {json}");
+        }
+
+        let parsed: WsServerMessage = match serde_json::from_str(&json) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        assert!(matches!(parsed, WsServerMessage::NewDirectMessage { .. }));
+        let WsServerMessage::NewDirectMessage {
+            conversation_id: parsed_id,
+            message: parsed_message,
+        } = parsed
+        else {
+            return;
+        };
+        assert_eq!(parsed_id, conversation_id);
+        assert_eq!(parsed_message.id, message.id);
+        assert_eq!(parsed_message.sender_name, message.sender_name);
+        assert_eq!(parsed_message.sender_avatar_url, message.sender_avatar_url);
+        assert_eq!(parsed_message.content, message.content);
     }
 
     #[test]

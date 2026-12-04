@@ -48,7 +48,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 vi.mock('$lib/state/MessageStore.svelte', () => ({
-	messageStore: { addMessage: vi.fn() }
+	messageStore: { addMessage: vi.fn(), upsertMessage: vi.fn(), removeMessage: vi.fn() }
 }));
 
 const authStateMock = {
@@ -122,5 +122,79 @@ describe('WsClient', () => {
 		expect(sockets).toHaveLength(1);
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(sockets.length).toBeGreaterThan(1);
+	});
+
+	it('sends SubscribeDm while open and resubscribes on reconnect', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		client.connect();
+		sockets[0].open();
+		client.subscribeDm('conv-1');
+		const subscribeEnvelope = JSON.stringify({
+			type: 'SubscribeDm',
+			payload: { conversation_id: 'conv-1' }
+		});
+		expect(sockets[0].sent).toContain(subscribeEnvelope);
+
+		sockets[0].close(1006, '');
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(sockets).toHaveLength(2);
+		sockets[1].open();
+		expect(sockets[1].sent).toContain(subscribeEnvelope);
+	});
+
+	it('delivers NewDirectMessage to listeners without touching channel message state', async () => {
+		const { messageStore } = await import('$lib/state/MessageStore.svelte');
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		client.onDmMessage(listener);
+		const message = {
+			id: 'dm-1',
+			conversation_id: 'conv-1',
+			sender_id: 'user-2',
+			sender_name: 'Bob',
+			sender_avatar_url: null,
+			content: 'oi',
+			created_at: '2026-01-01T00:00:00Z',
+			updated_at: '2026-01-01T00:00:00Z'
+		};
+
+		client.onEnvelope({
+			type: 'NewDirectMessage',
+			payload: { conversation_id: 'conv-1', message }
+		});
+
+		expect(listener).toHaveBeenCalledTimes(1);
+		expect(listener).toHaveBeenCalledWith('conv-1', message);
+		expect(messageStore.upsertMessage).not.toHaveBeenCalled();
+		expect(client.lastKnownMessageId).toBeNull();
+	});
+
+	it('stops DM delivery after the onDmMessage cleanup runs', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		const cleanup = client.onDmMessage(listener);
+		cleanup();
+
+		client.onEnvelope({
+			type: 'NewDirectMessage',
+			payload: {
+				conversation_id: 'conv-1',
+				message: {
+					id: 'dm-1',
+					conversation_id: 'conv-1',
+					sender_id: 'user-2',
+					sender_name: 'Bob',
+					sender_avatar_url: null,
+					content: 'oi',
+					created_at: '2026-01-01T00:00:00Z',
+					updated_at: '2026-01-01T00:00:00Z'
+				}
+			}
+		});
+
+		expect(listener).not.toHaveBeenCalled();
 	});
 });

@@ -2048,3 +2048,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `CORRECAO`.
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: remover `role="status"`; sem schema/dados.
+
+## Ciclo 154 - 2026-12-04 (realtime de mensagens diretas)
+
+**session_title:** `flora - realtime de mensagens diretas (154)` · **session_id:** `orch-20261204T-154-dm-realtime`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` - `impacto 5 × confiança 4 × fechamento 4 × esforço-¹ 2 × risco-¹ 4 = 640/3125`. Fecha o non-goal de realtime de DMs dos ciclos 151/152: mensagem do par aparece na conversa aberta sem reload. Consumidor: membro autenticado em `/dms`.
+- **DoD**: Alice com `/dms` na conversa com Bob; Bob (segundo contexto) envia via UI; Alice recebe `NewDirectMessage` e vê a linha sem reload; assinatura valida participante/organização; canais e REST sem regressão; sem migration/dependência.
+- **Classificação**: `IMPLEMENTACAO`.
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: rever o merge; sem schema/dados. Clientes antigos ignoram os novos tipos.

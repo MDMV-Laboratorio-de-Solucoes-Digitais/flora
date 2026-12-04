@@ -83,7 +83,7 @@ function toDmOpenedConversation(api: ApiDmOpenedConversation): DmOpenedConversat
 	};
 }
 
-function toDmMessage(api: ApiDmMessage): DmMessage {
+export function toDmMessage(api: ApiDmMessage): DmMessage {
 	return {
 		id: api.id,
 		conversationId: api.conversation_id,
