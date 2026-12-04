@@ -549,6 +549,10 @@ mod db_dms {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 150)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers edit, 10k boundary, invalid input and listing"
+    )]
     async fn db_dm_edit_message_by_author() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {
             return Ok(());
@@ -624,7 +628,7 @@ mod db_dms {
         anyhow::ensure!(
             edited["content"].as_str().map(str::len) == Some(10_000),
             "10000-char content must be preserved: {}",
-            edited["content"].as_str().map(str::len).unwrap_or(0)
+            edited["content"].as_str().map_or(0, str::len)
         );
 
         let (status, restored) = authed_json(
