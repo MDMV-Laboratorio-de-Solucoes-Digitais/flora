@@ -200,6 +200,7 @@
 
 	async function didLoadMessages(id: string): Promise<boolean> {
 		const request = ++messageRequest;
+		const pending = messages;
 		messageError = '';
 		messages = [];
 		if (!id) {
@@ -210,7 +211,11 @@
 		try {
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
-			messages = result;
+			const pendingForConversation = pending.filter((item) => item.conversationId === id);
+			messages = [
+				...result,
+				...pendingForConversation.filter((item) => result.every((loaded) => loaded.id !== item.id))
+			];
 			await scrollToLatest();
 			return true;
 		} catch (error) {
@@ -273,7 +278,10 @@
 				lastMessagePreview: message.content,
 				lastMessageAt: message.createdAt,
 				updatedAt: message.createdAt,
-				unreadCount: isSelected ? conversation.unreadCount : conversation.unreadCount + 1
+				unreadCount:
+					isSelected || message.senderId === currentUserId()
+						? conversation.unreadCount
+						: conversation.unreadCount + 1
 			};
 		});
 		if (!isSelected) {
