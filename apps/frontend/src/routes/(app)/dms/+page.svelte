@@ -9,9 +9,11 @@
 		editDmMessage,
 		deleteDmMessage,
 		markDmRead,
+		toDmMessage,
 		type DmConversation,
 		type DmMessage
 	} from '$lib/api/dms';
+	import { wsClient, type WsDmMessagePayload } from '$lib/api/websocket';
 	import { fetchOrganizationMembers } from '$lib/api/roles';
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { dmUnreadStore } from '$lib/state/DmUnreadStore.svelte';
@@ -260,6 +262,46 @@
 		}
 	}
 
+	function handleIncomingDm(conversationId: string, payload: WsDmMessagePayload) {
+		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		const message = toDmMessage(payload);
+		const isSelected = selectedConversationId === conversationId;
+		conversations = conversations.map((conversation) => {
+			if (conversation.id !== conversationId) return conversation;
+			return {
+				...conversation,
+				lastMessagePreview: message.content,
+				lastMessageAt: message.createdAt,
+				updatedAt: message.createdAt,
+				unreadCount: isSelected ? conversation.unreadCount : conversation.unreadCount + 1
+			};
+		});
+		if (!isSelected) {
+			dmUnreadStore.setFromConversations(conversations);
+			return;
+		}
+		if (messages.every((item) => item.id !== message.id)) {
+			messages = [...messages, message];
+			void scrollToLatest();
+		}
+		if (message.senderId !== currentUserId()) {
+			void markConversationRead(conversationId);
+		}
+	}
+
+	$effect(() => {
+		const conversationId = selectedConversationId;
+		if (!conversationId) return;
+		wsClient.subscribeDm(conversationId);
+		return () => {
+			wsClient.unsubscribeDm(conversationId);
+		};
+	});
+
+	$effect(() => {
+		return wsClient.onDmMessage(handleIncomingDm);
+	});
+
 	async function selectConversation(id: string) {
 		if (id === selectedConversationId) {
 			await markConversationRead(id);
@@ -324,7 +366,9 @@
 			if (selectedConversationId !== conversationId) return;
 			messageRequest += 1;
 			isLoadingMessages = false;
-			messages = [...messages, message];
+			if (messages.every((item) => item.id !== message.id)) {
+				messages = [...messages, message];
+			}
 			draft = '';
 			await scrollToLatest();
 		} catch (error) {
