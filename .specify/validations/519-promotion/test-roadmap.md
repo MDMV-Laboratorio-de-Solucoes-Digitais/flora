@@ -34,8 +34,10 @@ PGPASSWORD=postgres psql -h 127.0.0.1 -p 55432 -U postgres -d flora -c \
    VALUES ('$CONV','11111111-1111-1111-1111-111111111111','33333333-3333-3333-3333-333333333333',
            'Claro. Depois das 14h eu te aviso.', NOW()-INTERVAL '1 minute', NOW()-INTERVAL '1 minute');"
 
-# Carol: mesmo POST /dms com 44444444-4444-4444-4444-444444444444, depois
-# POST /api/v1/dms/$CAROL_CONV/messages com {"content":"Oi Alice, tudo bem?"}.
+CAROL_CONV=$(curl -fsS -X POST "$BASE/api/v1/dms" -H "$AUTH" -H "$JSON" \
+  -d '{"user_id":"44444444-4444-4444-4444-444444444444"}' | jq -r .id)
+curl -fsS -X POST "$BASE/api/v1/dms/$CAROL_CONV/messages" -H "$AUTH" -H "$JSON" \
+  -d '{"content":"Oi Alice, tudo bem?"}' >/dev/null
 ```
 ## Passos
 1. `/tasks`, sidebar expandida → capturar `01`.
