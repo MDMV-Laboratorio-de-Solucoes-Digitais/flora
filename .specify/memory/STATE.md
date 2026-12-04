@@ -2004,3 +2004,15 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `CORRECAO` (UI, sem contrato de backend).
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: revert do merge em `dev`.
+
+## Ciclo 150 - 2026-12-03 (edição/exclusão de DMs pelo autor)
+
+**session_title:** `flora - edição e exclusão de DMs pelo autor (150)` · **session_id:** `orch-20261203T-150-dm-edit-delete`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 4 × confiança 4 × fechamento 4 × esforço⁻¹ 2 × risco⁻¹ 3 = 384/3125`. Fecha B6.3 (paridade de edição/exclusão em DMs) com consumidor nomeado (autor da mensagem) e comportamento observável. Fora: realtime, não lidos, anexos, DMs em grupo, soft delete/tombstone.
+- **DoD**: `PATCH`/`DELETE /api/v1/dms/{conversation_id}/messages/{message_id}`; autor-only; não-participante 403; mensagem fora da conversa 404; edição 1..10000 com `updated_at`; hard delete 204; UI com ações do autor, edição inline, confirmação e selo “editada”; 5 contratos DB, floor `dms 6->11`/total `107->112`; e2e enviar→editar→selo→excluir.
+- **Provas**: `cargo fmt` 0; clippy 0; workspace 148 passed/113 ignored; dms 11/11; full DB 112/112; frontend check 0/0, lint limpo, unit 117, build ok; Playwright **4 passed (4.7m)**, `/dms (message actions)` sem achados; gate 12/112; deploy contract PASS.
+- **ACR**: r1 `needs_changes` (corrida de exclusão, verbos negativos/10.000 e estado vazio e2e); corrigido; r2 `correct`, sem blockers; P3 (preview stale após early return) aceito.
+- **Classificação**: `IMPLEMENTACAO` (backend + UI, sem migration).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.

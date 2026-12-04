@@ -1,0 +1,22 @@
+# Tasks - 150: Editar e excluir DMs do próprio autor
+
+- [x] **T001** `[150-dm-edit-delete]` **Métodos de repositório** — em `flora-core/src/repositories/dm_repository.rs`, adicionar em `impl PgDmRepository`: `find_message_in_tx(org_id, conversation_id, message_id)`, `update_message_in_tx(org_id, conversation_id, message_id, content)` (atualiza `content` e `updated_at = NOW()`, retorna a linha) e `delete_message_in_tx(org_id, conversation_id, message_id)` (remove a linha). Todas as queries MUST filtrar `organization_id` e `conversation_id`; zero linhas vira `Error::MessageNotFound`. Não alterar o trait nem o schema.
+  - **Aceitação**: T001-AC1 — uma mensagem de outra org/conversa não é encontrada; T001-AC2 — `update` devolve o conteúdo aparado e `updated_at` posterior; T001-AC3 — `delete` remove apenas a linha alvo e retorna erro de not-found quando ela não existe.
+
+- [x] **T002** `[150-dm-edit-delete]` **Rotas e DTO** — em `flora-api/src/routes/dms.rs`, adicionar `EditDmMessageRequest`, registrar `PATCH`/`DELETE` em `/{conversation_id}/messages/{message_id}` e implementar `edit_message`/`delete_message` com a ordem participante (`403`) → mensagem na conversa/org (`404`) → autor (`403`); edição valida `trim` 1..10000 (`422`), atualiza e responde `200` enriquecido; exclusão responde `204`. Usar `finish_tenant_tx`; sem realtime.
+  - **Aceitação**: FR-001/FR-002/FR-003/FR-004 — autor edita/exclui; não-autor e não-participante recebem `403`; mensagem fora da conversa e ID inexistente recebem `404`; conteúdo inválido recebe `422` sem mutação.
+
+- [x] **T003** `[150-dm-edit-delete]` **Contratos DB e pisos** — em `flora-tests/src/contract/dms.rs`, adicionar os 5 testes ignorados `db_dm_edit_message_by_author`, `db_dm_delete_message_by_author`, `db_dm_edit_forbidden_for_non_author`, `db_dm_delete_forbidden_for_non_participant` e `db_dm_edit_delete_reject_message_from_other_conversation`. Em `.github/workflows/rust.yml`, mudar `run_leg dms` de 6 para 11; em `scripts/ci/check_gate_integrity.py`, mudar `FLOORS["dms"]` de 6 para 11. Atualizar a linha de pisos em `AGENTS.md` para `dms 11` / `112` total.
+  - **Aceitação**: FR-006 — `cargo test -p flora-tests 'contract::dms::db_' -- --ignored --test-threads=1` passa 11/11; `check_gate_integrity.py` relata 12 legs / 112 contratos; nenhum piso de outro leg muda.
+
+- [x] **T004** `[150-dm-edit-delete]` **Cliente e UI** — em `apps/frontend/src/lib/api/dms.ts`, adicionar `editDmMessage`/`deleteDmMessage` com IDs codificados. Em `apps/frontend/src/routes/(app)/dms/+page.svelte`, adicionar estados de edição/exclusão, `isOwnMessage`, `isEdited`, editor inline (Salvar/Cancelar), confirmação de exclusão, selo `chat.edited`, atualização local de `messages` e da prévia, erros acessíveis e limpeza de estado em `setSelectedConversation`.
+  - **Aceitação**: FR-005 — somente mensagens do usuário atual exibem ações; editar atualiza o texto e o selo; excluir remove e mostra estado vazio; trocar de conversa não mantém editor/confirmação de outra thread; `check`/`lint` limpos.
+
+- [x] **T005** `[150-dm-edit-delete]` **E2E** — em `apps/frontend/tests/e2e/seed-flow.e2e.ts`, adicionar o passo `7c` após o `7b`: enviar uma DM única para Bob, editar pelo botão do autor, verificar texto novo + selo "editada", excluir com confirmação e verificar a remoção/estado vazio. Reutilizar a limpeza inicial de `dm_*` e manter a auditoria axe.
+  - **Aceitação**: FR-006 — o smoke alvo cobre enviar → editar → selo → excluir em banco isolado, sem resíduos quebrando o passo 7 em reexecuções.
+
+- [x] **T006** `[150-dm-edit-delete]` **Evidência, validação e release** — preencher `.specify/validations/150-dm-edit-delete/evidence.md` com as saídas reais, concluir `.specify/validations/150-dm-edit-delete/validate.md` e `.specify/releases/150-dm-edit-delete/release.md` com veredito, escopo, riscos residuais, changelog `feat(dms)` e versão `0.26.6 -> 0.27.0`. Bump/tag ficam com o SWE.
+  - **Aceitação**: cada gate com PASS/FAIL observado; validate sem pendências de execução; release coerente com a evidência e rollback por revert.
+
+- [x] **T007** `[150-dm-edit-delete]` **Follow-up ACR** — registrar no ACR do ciclo o contrato de edição/exclusão, a ordem de checagem e a cobertura de 5 contratos + e2e; abrir advisory somente para dívida não bloqueante (ex.: ausência de realtime ou de tombstone) com dono e próximo passo.
+  - **Aceitação**: nenhum bloqueante aberto; achados não bloqueantes documentados com justificativa de escopo.
