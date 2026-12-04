@@ -2028,3 +2028,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Rollback**: revert do merge em `dev`; a migração é aditiva e pode ser revertida com a versão anterior sem perda de mensagens.
 - **Provas locais**: fmt 0; clippy 0; workspace 148/119; dms 17/17; full DB 118/118; gate 12/118; deploy contract PASS; frontend check 0/0, lint, unit 117, build; Playwright 2 passed (9.8m), axe `/dms (unread badge)` sem achados.
 - **ACR**: `ACR151` r1 `correct`, sem blockers; advisory P3 de `aria-label` em span sem role e risco de watermark em corrida, aceitos como não bloqueantes.
+
+## Ciclo 152 - 2026-12-04 (total de não lidos na navegação)
+
+**session_title:** `flora - total de não lidos na navegação (152)` · **session_id:** `orch-20261204T-152-dm-nav-unread`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 5 = 900/3125`. Fecha a lacuna de descoberta de DMs não lidas fora de `/dms`, com consumidor nomeado (membro autenticado) e badge na navegação. Fora: realtime, anexos, push, recibo ao par.
+- **DoD**: `GET /api/v1/dms/unread-count` retorna o total de mensagens do par não lidas do ator; `DmUnreadStore` alimenta badge acessível na sidebar; `/dms` atualiza o total ao carregar e ao marcar leitura; 2 contratos DB, floors `dms 17->19`/total `118->120`; e2e verifica badge na navegação; evidência/validate/release.
+- **Classificação**: `IMPLEMENTACAO` (sem migration).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`; sem schema/dados.
