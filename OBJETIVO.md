@@ -443,3 +443,43 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 - `[EV]` Contagens por `find`: assessments=117, specs=124, validations=134, releases=120.
 - `[NV]` CI remoto no head do PR, ACR independente e promoção `dev -> main`.
 - Release proposta `0.24.0 -> 0.25.0` (documental; bump/tag ficam com o SWE).
+
+### Estado verificado — 2026-12-02 (auditoria de completude; append-only)
+
+**Escopo:** código, CI remoto, produção e gates locais em `dev@7b975f2b9a`. Rust local `1.100.0` (pin `1.98.1`); PostgreSQL `18.6`.
+
+- `[EV]` Ciclos 140–147 entregues e mesclados: 140 (task board), 141 (autoria/edição/exclusão de mensagens), 142 (landing pública e `/login`), 143 (respostas órfãs), 144 (títulos por rota), 145 (guarda de pai de thread), 146 (DMs 1:1 REST) e 147 (polish de DMs). O 147 é polish sobre o 146, sem `spec/validate/release` próprios.
+- `[EV]` Artefatos: `specs/` 131 diretórios (até 147), `.specify/assessments/` 124, `.specify/validations/` 141, `.specify/releases/` 127, `docs/adr/` 8.
+- `[EV]` Verificação local: `cargo test --workspace` 148 passed / 108 ignored; 107/107 contratos DB em PG18 novo; `check_gate_integrity.py` PASS (12 legs/107); `check_deploy_workflows.py` + self-test PASS; frontend `check` 0/0, ESLint/Prettier-fonte limpos, Vitest server 117 testes, build ok.
+- `[EV]` Produção: `check_endpoints.py` `ok=true` com todos os probes `200` e CORS/`apiBaseUrl` exatos. CI remoto e deploy staging/produção verdes em `dev`/`main` no dia.
+- `[NV]` E2E Playwright autenticado, IdP real, ACR independente, Valkey/Meilisearch em runtime e teste de carga/OOM.
+
+#### P0 (MVP 80/20) — estado por pilar
+
+| Pilar | Estado | Evidência / limite |
+|---|---|---|
+| Identidade/tenancy | Implementado | OIDC PKCE S256 + ID token/JWKS + sessões DB com `jti` revalidado; Argon2id local; RBAC; guards de tenant. RLS sem policies ativas. |
+| Comunicação | Implementado (DMs parcial) | Canais, threads, edição/exclusão, WS com Origin/sessão/revalidação; DMs 1:1 REST, sem realtime/sidebar/não lidos/anexos. |
+| Tarefas | Implementado | CRUD, listagem por workspace, assignee tri-state, status, notificação de atribuição. |
+| Arquivos | Implementado | Upload/download streaming, SHA-256, MIME/tamanho/quota, storage local e `TenantTx`. |
+| Busca | Implementado (PG FTS) | Mensagens/tarefas/arquivos; `source: "postgres"`; Meilisearch dormente sem indexação. |
+| Notificações | Implementado | In-app, dedup DB, marcar lida/todas. |
+| Operabilidade | Parcial | Compose profiles, health/ready/live, `/metrics` estático, backup/restore documentado; sem métricas reais/OTLP nem carga 2 vCPU/4 GB. |
+
+#### P1 e P2
+
+- **P1:** RBAC administrativo, tema e settings já existem; continuam ausentes notas/documentos markdown, permissões finas/compartilhamento, import/export, digest/email e observabilidade real. Estimativa: ~25% dos itens declarados.
+- **P2:** inalterado e adiado por decisão: cliente de email completo, calls/transcrição, CRM/databases, canvas, agentes/IA com memória/rotinas, integrações profundas e paridade Macro.
+
+#### O que falta para o Seed estar completo
+
+1. Release real: bump lockstep dos 6 manifestos (hoje `0.1.0`), tag `vX.Y.Z` e release; docs citam `0.26.4` sem tag.
+2. Fechar decisões Tier 4: policies RLS (`BF-05`), expiração do bootstrap wildcard (`BF-06`), rate limiting por IP/proxy e política 403-vs-404 cross-org.
+3. DMs: navegação, realtime, não lidos, edição/exclusão e anexos.
+4. Reconciliar README/ROADMAP/OBJETIVO (contagens antigas, fases e cabeçalhos).
+5. Ampliar verificação: E2E autenticado em produção/staging, IdP real, carga/OOM e observabilidade.
+
+#### Não-objetivos (inalterados)
+
+Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stack pesada/microsserviços para VPS barata; sem reuso incompatível com AGPL ou engenharia reversa; sem declarar verde sem evidência; deploy/produção, tag/release, segredos e serviços pagos exigem autorização explícita. Tauri é **futuro/deferido** (ADR-0002), não um “nunca”.
+

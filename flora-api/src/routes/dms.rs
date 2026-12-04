@@ -11,7 +11,7 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
     response::Json,
-    routing::{get, post},
+    routing::{delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -45,6 +45,13 @@ pub struct CreateDmRequest {
 #[derive(Debug, Deserialize)]
 pub struct CreateDmMessageRequest {
     /// The message content.
+    pub content: String,
+}
+
+/// Request body for editing a direct message.
+#[derive(Debug, Deserialize)]
+pub struct UpdateDmMessageRequest {
+    /// The new message content.
     pub content: String,
 }
 
@@ -231,6 +238,14 @@ pub fn create_dms_router() -> Router<AppState> {
         .route("/", post(create_conversation))
         .route("/{conversation_id}/messages", get(list_messages))
         .route("/{conversation_id}/messages", post(post_message))
+        .route(
+            "/{conversation_id}/messages/{message_id}",
+            patch(edit_message),
+        )
+        .route(
+            "/{conversation_id}/messages/{message_id}",
+            delete(delete_message),
+        )
 }
 
 /// `GET /api/v1/dms` — Lists the session user's direct-message conversations.
@@ -427,4 +442,119 @@ async fn post_message(
 
     let resp = finish_tenant_tx(tenant, outcome).await?;
     Ok((StatusCode::CREATED, Json(resp)))
+}
+
+/// `PATCH /api/v1/dms/{conversation_id}/messages/{message_id}` — Edits an
+/// authored direct message.
+async fn edit_message(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path((conversation_id, message_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateDmMessageRequest>,
+) -> Result<Json<DmMessageResponse>> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let _conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+
+        let message = PgDmRepository::find_message_by_id_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+        )
+        .await?
+        .ok_or_else(|| Error::MessageNotFound(message_id.to_string()))?;
+
+        if message.sender_id != user_id {
+            return Err(Error::Forbidden("Not the message author".to_string()));
+        }
+
+        let content = req.content.trim();
+        if content.is_empty() {
+            return Err(Error::Validation {
+                field: "content".to_string(),
+                message: "message content cannot be empty".to_string(),
+            });
+        }
+        if content.chars().count() > 10_000 {
+            return Err(Error::Validation {
+                field: "content".to_string(),
+                message: "message content exceeds 10000 characters".to_string(),
+            });
+        }
+
+        let updated = PgDmRepository::update_message_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+            content,
+        )
+        .await?;
+        let author = find_member_user(&state, tenant.executor(), org_id, updated.sender_id).await?;
+        Ok(DmMessageResponse::with_author(updated, author.as_ref()))
+    }
+    .await;
+
+    let resp = finish_tenant_tx(tenant, outcome).await?;
+    Ok(Json(resp))
+}
+
+/// `DELETE /api/v1/dms/{conversation_id}/messages/{message_id}` — Deletes an
+/// authored direct message.
+async fn delete_message(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path((conversation_id, message_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let _conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+
+        let message = PgDmRepository::find_message_by_id_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+        )
+        .await?
+        .ok_or_else(|| Error::MessageNotFound(message_id.to_string()))?;
+
+        if message.sender_id != user_id {
+            return Err(Error::Forbidden("Not the message author".to_string()));
+        }
+
+        PgDmRepository::delete_message_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+        )
+        .await?;
+        Ok(())
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

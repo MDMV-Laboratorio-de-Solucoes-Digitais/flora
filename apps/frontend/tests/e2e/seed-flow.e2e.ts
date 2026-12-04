@@ -63,7 +63,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	test.setTimeout(180_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
-		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test';`
+		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test'; DELETE FROM dm_messages WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM dm_conversations WHERE organization_id = '${ACME_ID}'::uuid;`
 	);
 
 	// 1. select-org proves the auth state was read on the frontend origin with a
@@ -86,6 +86,32 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(page.getByRole('heading', { name: t['tasks.title'], level: 1 })).toBeVisible();
 
 	await auditAccessibility(page, '/tasks');
+
+	// 1b. direct messages — sidebar link, navigation, heading, axe, and collapsed accessible name.
+	const dmsLink = page.getByRole('link', { name: t['nav.directMessages'] });
+	await expect(dmsLink).toBeVisible();
+	await expect(dmsLink).toHaveAttribute('href', '/dms');
+	await expect(dmsLink).not.toHaveAttribute('aria-label', t['nav.directMessages']);
+	await capture(page, '04-dms-sidebar.png');
+	await dmsLink.click();
+	await expect(page).toHaveURL(/\/dms$/);
+	await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
+	await capture(page, '05-dms-page.png');
+	await auditAccessibility(page, '/dms');
+
+	// 1c. collapsed sidebar keeps an accessible name and stays navigable.
+	await page.getByRole('button', { name: t['nav.closeSidebar'] }).click();
+	const collapsedDmsLink = page.getByRole('link', { name: t['nav.directMessages'] });
+	await expect(collapsedDmsLink).toBeVisible();
+	await expect(collapsedDmsLink).toHaveAttribute('href', '/dms');
+	await capture(page, '04b-dms-sidebar-collapsed.png');
+	await page.getByRole('link', { name: t['nav.tasks'] }).click();
+	await expect(page).toHaveURL(/\/tasks$/);
+	await collapsedDmsLink.click();
+	await expect(page).toHaveURL(/\/dms$/);
+	const openSidebar = page.getByRole('button', { name: t['nav.openSidebar'] });
+	await expect(openSidebar).toBeVisible();
+	await openSidebar.click();
 
 	// 2. workspace/channel — one selection only (the jti was rotated above).
 	await page.goto('/channels');
@@ -301,8 +327,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await auditAccessibility(page, '/files after delete');
 	await capture(page, '08-files-deleted.png');
 
-	// 6. notifications — honest navigation (no /dms sidebar link or fake AI drawer) and org-scoped /notifications.
-	await expect(page.getByRole('link', { name: t['nav.directMessages'] })).toHaveCount(0);
+	// 6. notifications — honest navigation (no fake AI drawer) and org-scoped /notifications.
 	await expect(page.getByRole('button', { name: t['nav.openAiPanel'] })).toHaveCount(0);
 
 	const notificationsListPromise = page.waitForResponse(
@@ -426,6 +451,56 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await auditAccessibility(page, '/dms');
 	await capture(page, '14-dms-empty-state.png');
+
+	// 7b. draft reset — typing in one conversation then switching must clear the composer.
+	const dmMemberSelect = page.getByLabel(t['dms.selectMember']);
+	await dmMemberSelect.selectOption({ label: 'Bob Builder' });
+	await page.getByRole('button', { name: t['dms.open'], exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
+	const composer = page.getByLabel(t['dms.placeholder']);
+	await expect(composer).toBeEnabled();
+	await composer.fill('rascunho bob');
+	await dmMemberSelect.selectOption({ label: 'Carol Viewer' });
+	await page.getByRole('button', { name: t['dms.open'], exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Carol Viewer', level: 2 })).toBeVisible();
+	await expect(composer).toHaveValue('');
+	await expect(page.getByRole('button', { name: t['dms.send'] })).toBeDisabled();
+	await capture(page, '16-dms-draft-reset.png');
+	const conversationList = page
+		.locator('section')
+		.filter({ has: page.getByLabel(t['dms.selectMember']) });
+	await composer.fill('rascunho carol');
+	await conversationList.getByRole('button', { name: /Bob Builder/ }).click();
+	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
+	await expect(composer).toHaveValue('');
+	await composer.fill('rascunho bob');
+	await conversationList.getByRole('button', { name: /Bob Builder/ }).click();
+	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
+	await expect(composer).toHaveValue('rascunho bob');
+	await auditAccessibility(page, '/dms (conversation selected)');
+
+	// 7c. dm message author actions — send, edit with "editada" badge, delete with confirmation.
+	const dmMessage = `e2e dm ${suffix}`;
+	await composer.fill(dmMessage);
+	await page.getByRole('button', { name: t['dms.send'], exact: true }).click();
+	const dmRow = page.locator('article[data-message-id]', { hasText: dmMessage });
+	await expect(dmRow).toHaveCount(1);
+	await expect(dmRow).toContainText(dmMessage);
+	await dmRow.getByRole('button', { name: /Editar mensagem/ }).click();
+	const editBox = page.getByRole('textbox', { name: t['chat.editPlaceholder'] });
+	await editBox.fill(`${dmMessage} editada`);
+	await page.getByRole('button', { name: t['chat.save'], exact: true }).click();
+	const editedDmRow = page.locator('article[data-message-id]', {
+		hasText: `${dmMessage} editada`
+	});
+	await expect(editedDmRow).toHaveCount(1);
+	await expect(editedDmRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
+	await auditAccessibility(page, '/dms (message actions)');
+	await capture(page, '17-dm-message-actions.png');
+	await editedDmRow.getByRole('button', { name: /Excluir mensagem/ }).click();
+	await editedDmRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
+	await expect(page.getByText(`${dmMessage} editada`, { exact: true })).toHaveCount(0);
+	await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
 
 	// 8. dark mode (.dark) — persistent dark theme across navigations, unread cards, and WCAG 2.2 AA audits.
 	await enableDarkMode(page);

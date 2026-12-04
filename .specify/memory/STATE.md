@@ -1981,3 +1981,38 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO` (funcionalidade nova com isolamento multi-tenant e UI).
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: revert do merge em `dev`.
+
+## Ciclo 148 - 2026-12-03 (navegação de DMs)
+
+**session_title:** `flora - mensagens diretas na navegação (148)` · **session_id:** `orch-20261203T-148-dms-navigation`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = 1125/3125`. Candidato escolhido: expor `/dms` na sidebar autenticada. Consumidor nomeado: membro autenticado da organização que usa o shell. Fecha o item B6.1 do backlog de fechamento (descoberta de DMs); realtime/não lidos/edição/exclusão/anexos permanecem fora.
+- **DoD**: sidebar expandida mostra "Mensagens diretas" com `href="/dms"` após Arquivos e antes de Notificações; colapsada mantém nome acessível; clique navega para `/dms` e o heading nível 1 aparece; smoke e2e + axe WCAG 2.2 AA em `/dms` sem achados novos; nenhum arquivo Rust/API/migration/i18n alterado.
+- **Provas**: `bun run check`, `bun run lint`, `bun run test:unit -- --run --project server`, `bun run build`, Playwright alvo com Postgres 18 limpo, `check_gate_integrity.py` e required checks remotos no head exato.
+- **Classificação**: `IMPLEMENTACAO` (UI aditiva, sem contrato de backend).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.
+
+## Ciclo 149 - 2026-12-03 (rascunho de DM entre conversas)
+
+**session_title:** `flora - rascunho de DM não vaza entre conversas (149)` · **session_id:** `orch-20261203T-149-dm-draft-reset`.
+
+- **Decisão 80/20**: `CORRECAO` — `impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = 1125/3125`. Bug: `draft` sobrevivia a `selectConversation`/`openConversation`/auto-select de `refresh`, permitindo enviar texto digitado para o peer A ao peer B. Consumidor: membro autenticado que usa DMs. Fecha o item B6.4 (rascunho vazando entre conversas); realtime/não lidos/edição/exclusão seguem fora.
+- **DoD**: trocar ou abrir outra conversa limpa o composer; no-op da mesma conversa e envio falho preservam o rascunho; e2e cobre open path (Bob→Carol), click path (Carol→Bob) e same-conversation (Bob re-click); axe no estado selecionado sem achados; sem backend.
+- **Provas**: `check` 4920/0, `lint` limpo, unit 117, build ok, Playwright **4 passed (3.1m)**, `WCAG 2.2 AA em /dms (conversation selected): sem achados`, gate 12/107, deploy contract e `cargo fmt` exit 0.
+- **ACR**: r1 `needs_changes` (click/same-conversation não exercitados); corrigido com fills antes dos cliques; r2 `correct`, sem blockers; falha de envio permanece verificada por inspeção.
+- **Classificação**: `CORRECAO` (UI, sem contrato de backend).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.
+
+## Ciclo 150 - 2026-12-03 (edição/exclusão de DMs pelo autor)
+
+**session_title:** `flora - edição e exclusão de DMs pelo autor (150)` · **session_id:** `orch-20261203T-150-dm-edit-delete`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 4 × confiança 4 × fechamento 4 × esforço⁻¹ 2 × risco⁻¹ 3 = 384/3125`. Fecha B6.3 (paridade de edição/exclusão em DMs) com consumidor nomeado (autor da mensagem) e comportamento observável. Fora: realtime, não lidos, anexos, DMs em grupo, soft delete/tombstone.
+- **DoD**: `PATCH`/`DELETE /api/v1/dms/{conversation_id}/messages/{message_id}`; autor-only; não-participante 403; mensagem fora da conversa 404; edição 1..10000 com `updated_at`; hard delete 204; UI com ações do autor, edição inline, confirmação e selo “editada”; 5 contratos DB, floor `dms 6->11`/total `107->112`; e2e enviar→editar→selo→excluir.
+- **Provas**: `cargo fmt` 0; clippy 0; workspace 148 passed/113 ignored; dms 11/11; full DB 112/112; frontend check 0/0, lint limpo, unit 117, build ok; Playwright **4 passed (4.7m)**, `/dms (message actions)` sem achados; gate 12/112; deploy contract PASS.
+- **ACR**: r1 `needs_changes` (corrida de exclusão, verbos negativos/10.000 e estado vazio e2e); corrigido; r2 `correct`, sem blockers; P3 (preview stale após early return) aceito.
+- **Classificação**: `IMPLEMENTACAO` (backend + UI, sem migration).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`.
