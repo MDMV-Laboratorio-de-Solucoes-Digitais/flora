@@ -81,10 +81,8 @@ fn main() -> Result<()> {
     let token = encode_token(&claims, &config.app.jwt_secret);
     let decoded = decode_token(&token, &config.app.jwt_secret)
         .context("minted token failed local validation")?;
-    anyhow::ensure!(
-        decoded.sub == args.user_id && decoded.jti == args.jti,
-        "round-trip claim mismatch"
-    );
+    anyhow::ensure!(decoded.sub == args.user_id, "round-trip subject mismatch");
+    anyhow::ensure!(decoded.jti == args.jti, "round-trip jti mismatch");
 
     let value = json!({
         "cookies": [],
