@@ -18,6 +18,17 @@ export interface WsMessagePayload {
 	updated_at?: string | null;
 }
 
+export interface WsDmMessagePayload {
+	id: string;
+	conversation_id: string;
+	sender_id: string;
+	sender_name: string | null;
+	sender_avatar_url: string | null;
+	content: string;
+	created_at: string;
+	updated_at: string;
+}
+
 export type WsEnvelope =
 	| { type: 'Subscribed'; payload?: { channel_id?: string } }
 	| { type: 'Unsubscribed'; payload?: { channel_id?: string } }
@@ -25,6 +36,12 @@ export type WsEnvelope =
 	| { type: 'MessageUpdated'; payload?: { channel_id?: string; message?: WsMessagePayload } }
 	| { type: 'MessageDeleted'; payload?: { channel_id?: string; message?: WsMessagePayload } }
 	| { type: 'MessageSent'; payload?: { message_id?: string; channel_id?: string } }
+	| { type: 'DmSubscribed'; payload?: { conversation_id?: string } }
+	| { type: 'DmUnsubscribed'; payload?: { conversation_id?: string } }
+	| {
+			type: 'NewDirectMessage';
+			payload?: { conversation_id?: string; message?: WsDmMessagePayload };
+	  }
 	| { type: 'Pong'; payload?: Record<string, unknown> }
 	| { type: 'Error'; payload?: { code?: string; message?: string } & Record<string, unknown> }
 	| { type: string; payload?: unknown };
@@ -80,6 +97,8 @@ export class WsClient {
 	private manualClose = false;
 	private authFailureHandled = false;
 	private activeChannelId: string | null = null;
+	private dmSubscriptions = new Set<string>();
+	private dmListeners = new Set<(conversationId: string, message: WsDmMessagePayload) => void>();
 
 	isConnected = false;
 	lastKnownMessageId: string | null = null;
@@ -105,6 +124,22 @@ export class WsClient {
 		if (authState.isAuthenticated) {
 			authState.lockSession();
 		}
+	}
+
+	private sendDmSubscribe(conversationId: string) {
+		if (!conversationId || !this.socket || this.socket.readyState !== WebSocket.OPEN) return false;
+		this.socket.send(
+			JSON.stringify({ type: 'SubscribeDm', payload: { conversation_id: conversationId } })
+		);
+		return true;
+	}
+
+	private sendDmUnsubscribe(conversationId: string) {
+		if (!conversationId || !this.socket || this.socket.readyState !== WebSocket.OPEN) return false;
+		this.socket.send(
+			JSON.stringify({ type: 'UnsubscribeDm', payload: { conversation_id: conversationId } })
+		);
+		return true;
 	}
 
 	connect() {
@@ -138,6 +173,9 @@ export class WsClient {
 			if (this.activeChannelId) {
 				this.sendSubscribe(this.activeChannelId);
 				void this.syncMissedMessages(this.activeChannelId);
+			}
+			for (const conversationId of this.dmSubscriptions) {
+				this.sendDmSubscribe(conversationId);
 			}
 		});
 
@@ -266,6 +304,21 @@ export class WsClient {
 				}
 				return;
 			}
+			case 'DmSubscribed':
+			case 'DmUnsubscribed': {
+				return;
+			}
+			case 'NewDirectMessage': {
+				const message = payload?.message as WsDmMessagePayload | undefined;
+				if (!message || typeof message.id !== 'string') return;
+				const conversationId =
+					(payload?.conversation_id as string | undefined) ?? message.conversation_id;
+				if (!conversationId) return;
+				for (const listener of this.dmListeners) {
+					listener(conversationId, message);
+				}
+				return;
+			}
 			case 'Error': {
 				if (isAuthFailureEnvelope(envelope)) {
 					this.handleAuthFailure();
@@ -288,6 +341,25 @@ export class WsClient {
 		if (!channelId || !this.socket || this.socket.readyState !== WebSocket.OPEN) return false;
 		this.socket.send(JSON.stringify({ type: 'Unsubscribe', payload: { channel_id: channelId } }));
 		return true;
+	}
+
+	subscribeDm(conversationId: string) {
+		if (!conversationId) return;
+		this.dmSubscriptions.add(conversationId);
+		this.sendDmSubscribe(conversationId);
+	}
+
+	unsubscribeDm(conversationId: string) {
+		if (!conversationId) return;
+		this.dmSubscriptions.delete(conversationId);
+		this.sendDmUnsubscribe(conversationId);
+	}
+
+	onDmMessage(listener: (conversationId: string, message: WsDmMessagePayload) => void) {
+		this.dmListeners.add(listener);
+		return () => {
+			this.dmListeners.delete(listener);
+		};
 	}
 
 	onMessage(event: { type: string; payload?: unknown }) {

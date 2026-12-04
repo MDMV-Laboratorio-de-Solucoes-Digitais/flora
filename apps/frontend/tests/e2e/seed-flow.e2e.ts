@@ -59,7 +59,7 @@ async function auditAccessibility(page: Page, route: string): Promise<void> {
 	expect(findings, summary).toEqual([]);
 }
 
-test('smoke: select-org -> workspace/channel -> message -> task', async ({ page }) => {
+test('smoke: select-org -> workspace/channel -> message -> task', async ({ page, browser }) => {
 	test.setTimeout(420_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
@@ -503,6 +503,52 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await editedDmRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
 	await expect(page.getByText(`${dmMessage} editada`, { exact: true })).toHaveCount(0);
 	await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
+
+	// 7c-2. realtime peer delivery — a second authenticated context (Bob) sends a DM through
+	// the UI while Alice keeps this conversation open; Alice must append it without reloading.
+	const bobContext = await browser.newContext({
+		storageState: path.resolve(import.meta.dirname, '../../playwright/.auth/bob.json'),
+		baseURL: process.env.E2E_FRONTEND_ORIGIN ?? 'http://127.0.0.1:4173'
+	});
+	try {
+		const bobPage = await bobContext.newPage();
+		await bobPage.goto('/select-org');
+		await bobPage
+			.getByText('Acme Corporation')
+			.locator('xpath=../..')
+			.getByRole('button', { name: t['org.select'] })
+			.click();
+		await expect(bobPage).toHaveURL(/\/tasks$/);
+		await bobPage.goto('/dms');
+		await expect(bobPage.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
+		await bobPage.getByLabel(t['dms.selectMember']).selectOption({ label: 'Alice Admin' });
+		await bobPage.getByRole('button', { name: t['dms.open'], exact: true }).click();
+		await expect(bobPage.getByRole('heading', { name: 'Alice Admin', level: 2 })).toBeVisible();
+		const bobComposer = bobPage.getByLabel(t['dms.placeholder']);
+		await expect(bobComposer).toBeEnabled();
+
+		const realtimeMessage = `e2e rt ${suffix}`;
+		const incomingMarkRead = page.waitForResponse(
+			(response) =>
+				/\/api\/v1\/dms\/[^/]+\/read$/.test(new URL(response.url()).pathname) &&
+				response.request().method() === 'POST'
+		);
+		await bobComposer.fill(realtimeMessage);
+		await bobPage.getByRole('button', { name: t['dms.send'], exact: true }).click();
+		await expect(
+			bobPage.locator('article[data-message-id]', { hasText: realtimeMessage })
+		).toHaveCount(1);
+
+		const realtimeRow = page.locator('article[data-message-id]', { hasText: realtimeMessage });
+		await expect(realtimeRow).toHaveCount(1);
+		await expect(realtimeRow).toContainText(realtimeMessage);
+		// The selected conversation marks the incoming peer message read as it arrives.
+		const markReadResponse = await incomingMarkRead;
+		expect(markReadResponse.status()).toBe(204);
+		await capture(page, '19-dm-realtime.png');
+	} finally {
+		await bobContext.close();
+	}
 
 	// 7d. unread badge — a peer message seeded by SQL survives reload, disappears on click, and stays read.
 	const unreadLabel = format('dms.unreadCount', { count: 1 });
