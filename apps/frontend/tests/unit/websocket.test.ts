@@ -197,4 +197,72 @@ describe('WsClient', () => {
 
 		expect(listener).not.toHaveBeenCalled();
 	});
+
+	it('delivers DirectMessageUpdated/Deleted to listeners without touching channel message state', async () => {
+		const { messageStore } = await import('$lib/state/MessageStore.svelte');
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const onUpdate = vi.fn();
+		const onDelete = vi.fn();
+		client.onDmUpdate(onUpdate);
+		client.onDmDelete(onDelete);
+		const message = {
+			id: 'dm-1',
+			conversation_id: 'conv-1',
+			sender_id: 'user-2',
+			sender_name: 'Bob',
+			sender_avatar_url: null,
+			content: 'editado',
+			created_at: '2026-01-01T00:00:00Z',
+			updated_at: '2026-01-01T01:00:00Z'
+		};
+
+		client.onEnvelope({
+			type: 'DirectMessageUpdated',
+			payload: { conversation_id: 'conv-1', message }
+		});
+		client.onEnvelope({
+			type: 'DirectMessageDeleted',
+			payload: { conversation_id: 'conv-1', message }
+		});
+
+		expect(onUpdate).toHaveBeenCalledWith('conv-1', message);
+		expect(onDelete).toHaveBeenCalledWith('conv-1', message);
+		expect(messageStore.upsertMessage).not.toHaveBeenCalled();
+		expect(messageStore.removeMessage).not.toHaveBeenCalled();
+		expect(client.lastKnownMessageId).toBeNull();
+	});
+
+	it('stops update/delete delivery after their cleanups run', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const onUpdate = vi.fn();
+		const onDelete = vi.fn();
+		const stopUpdate = client.onDmUpdate(onUpdate);
+		const stopDelete = client.onDmDelete(onDelete);
+		stopUpdate();
+		stopDelete();
+		const message = {
+			id: 'dm-1',
+			conversation_id: 'conv-1',
+			sender_id: 'user-2',
+			sender_name: 'Bob',
+			sender_avatar_url: null,
+			content: 'editado',
+			created_at: '2026-01-01T00:00:00Z',
+			updated_at: '2026-01-01T01:00:00Z'
+		};
+
+		client.onEnvelope({
+			type: 'DirectMessageUpdated',
+			payload: { conversation_id: 'conv-1', message }
+		});
+		client.onEnvelope({
+			type: 'DirectMessageDeleted',
+			payload: { conversation_id: 'conv-1', message }
+		});
+
+		expect(onUpdate).not.toHaveBeenCalled();
+		expect(onDelete).not.toHaveBeenCalled();
+	});
 });

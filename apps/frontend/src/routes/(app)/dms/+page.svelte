@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import {
 		listDms,
@@ -44,6 +45,8 @@
 	let messageActionError = $state('');
 	let messagesPanel = $state<HTMLElement | null>(null);
 	let messageRequest = 0;
+	let pendingDmUpdates = new SvelteMap<string, DmMessage>();
+	let pendingDmDeletes = new SvelteSet<string>();
 
 	const selectedConversation = $derived(
 		conversations.find((conversation) => conversation.id === selectedConversationId) ?? null
@@ -201,6 +204,8 @@
 	async function didLoadMessages(id: string): Promise<boolean> {
 		const request = ++messageRequest;
 		messageError = '';
+		pendingDmUpdates = new SvelteMap();
+		pendingDmDeletes = new SvelteSet();
 		messages = [];
 		if (!id) {
 			isLoadingMessages = false;
@@ -211,10 +216,30 @@
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
 			const pendingForConversation = messages.filter((item) => item.conversationId === id);
-			messages = [
-				...result,
-				...pendingForConversation.filter((item) => result.every((loaded) => loaded.id !== item.id))
-			];
+			const pendingUpdates = pendingDmUpdates;
+			const pendingDeletes = pendingDmDeletes;
+			pendingDmUpdates = new SvelteMap();
+			pendingDmDeletes = new SvelteSet();
+			const merged = [
+				...result.filter((item) => !pendingDeletes.has(item.id)),
+				...pendingForConversation.filter(
+					(item) => !pendingDeletes.has(item.id) && result.every((loaded) => loaded.id !== item.id)
+				)
+			].map((item) => pendingUpdates.get(item.id) ?? item);
+			messages = merged;
+			if (pendingUpdates.size > 0 || pendingDeletes.size > 0) {
+				const last = merged.at(-1) ?? null;
+				conversations = conversations.map((conversation) =>
+					conversation.id === id
+						? {
+								...conversation,
+								lastMessagePreview: last?.content ?? null,
+								lastMessageAt: last?.updatedAt ?? null,
+								updatedAt: last?.updatedAt ?? conversation.updatedAt
+							}
+						: conversation
+				);
+			}
 			await scrollToLatest();
 			return true;
 		} catch (error) {
@@ -296,6 +321,54 @@
 		}
 	}
 
+	function handleUpdatedDm(conversationId: string, payload: WsDmMessagePayload) {
+		if (selectedConversationId !== conversationId) return;
+		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		const message = toDmMessage(payload);
+		if (isLoadingMessages) {
+			pendingDmUpdates.set(message.id, message);
+			return;
+		}
+		messages = messages.map((item) => (item.id === message.id ? message : item));
+		const isLatest = messages.at(-1)?.id === message.id;
+		if (isLatest) {
+			conversations = conversations.map((conversation) =>
+				conversation.id === conversationId
+					? {
+							...conversation,
+							lastMessagePreview: message.content,
+							lastMessageAt: message.updatedAt,
+							updatedAt: message.updatedAt
+						}
+					: conversation
+			);
+		}
+	}
+
+	function handleDeletedDm(conversationId: string, payload: WsDmMessagePayload) {
+		if (selectedConversationId !== conversationId) return;
+		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		const message = toDmMessage(payload);
+		if (isLoadingMessages) {
+			pendingDmDeletes.add(message.id);
+			return;
+		}
+		const remaining = messages.filter((item) => item.id !== message.id);
+		if (remaining.length === messages.length) return;
+		messages = remaining;
+		const last = remaining.at(-1) ?? null;
+		conversations = conversations.map((conversation) =>
+			conversation.id === conversationId
+				? {
+						...conversation,
+						lastMessagePreview: last?.content ?? null,
+						lastMessageAt: last?.updatedAt ?? null,
+						updatedAt: last?.updatedAt ?? conversation.updatedAt
+					}
+				: conversation
+		);
+	}
+
 	$effect(() => {
 		const conversationId = selectedConversationId;
 		if (!conversationId) return;
@@ -307,6 +380,14 @@
 
 	$effect(() => {
 		return wsClient.onDmMessage(handleIncomingDm);
+	});
+
+	$effect(() => {
+		return wsClient.onDmUpdate(handleUpdatedDm);
+	});
+
+	$effect(() => {
+		return wsClient.onDmDelete(handleDeletedDm);
 	});
 
 	async function selectConversation(id: string) {

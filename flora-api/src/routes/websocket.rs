@@ -121,6 +121,20 @@ pub enum WsServerMessage {
         /// Canonical direct-message payload.
         message: DmMessageEventPayload,
     },
+    /// A direct message was edited in a subscribed conversation.
+    DirectMessageUpdated {
+        /// The conversation ID where the message was edited.
+        conversation_id: Uuid,
+        /// Canonical direct-message payload.
+        message: DmMessageEventPayload,
+    },
+    /// A direct message was deleted in a subscribed conversation.
+    DirectMessageDeleted {
+        /// The conversation ID where the message was deleted.
+        conversation_id: Uuid,
+        /// Canonical direct-message payload.
+        message: DmMessageEventPayload,
+    },
     /// Message sent confirmation.
     MessageSent {
         /// The unique message ID.
@@ -697,7 +711,9 @@ async fn forward_hub_event(
                     channel_id,
                     message,
                 },
-                RealtimeEvent::NewDirectMessage { .. } => return true,
+                RealtimeEvent::NewDirectMessage { .. }
+                | RealtimeEvent::DirectMessageUpdated { .. }
+                | RealtimeEvent::DirectMessageDeleted { .. } => return true,
             }
         }
         HubTarget::Conversation(conversation_id) => {
@@ -707,6 +723,18 @@ async fn forward_hub_event(
             match envelope.event {
                 RealtimeEvent::NewDirectMessage { message, .. } => {
                     WsServerMessage::NewDirectMessage {
+                        conversation_id,
+                        message,
+                    }
+                }
+                RealtimeEvent::DirectMessageUpdated { message, .. } => {
+                    WsServerMessage::DirectMessageUpdated {
+                        conversation_id,
+                        message,
+                    }
+                }
+                RealtimeEvent::DirectMessageDeleted { message, .. } => {
+                    WsServerMessage::DirectMessageDeleted {
                         conversation_id,
                         message,
                     }
@@ -977,6 +1005,87 @@ mod tests {
         assert_eq!(parsed_message.id, message.id);
         assert_eq!(parsed_message.sender_name, message.sender_name);
         assert_eq!(parsed_message.sender_avatar_url, message.sender_avatar_url);
+        assert_eq!(parsed_message.content, message.content);
+    }
+
+    #[test]
+    fn test_ws_direct_message_updated_round_trip() {
+        let conversation_id = Uuid::now_v7();
+        let message = DmMessageEventPayload {
+            id: Uuid::now_v7().to_string(),
+            conversation_id: conversation_id.to_string(),
+            sender_id: Uuid::now_v7().to_string(),
+            sender_name: Some("Bob".to_string()),
+            sender_avatar_url: None,
+            content: "edited".to_string(),
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-02T00:00:00Z".to_string(),
+        };
+        let msg = WsServerMessage::DirectMessageUpdated {
+            conversation_id,
+            message: message.clone(),
+        };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert!(json.contains("DirectMessageUpdated"));
+
+        let parsed: WsServerMessage = match serde_json::from_str(&json) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        assert!(matches!(
+            parsed,
+            WsServerMessage::DirectMessageUpdated { .. }
+        ));
+        let WsServerMessage::DirectMessageUpdated {
+            conversation_id: parsed_id,
+            message: parsed_message,
+        } = parsed
+        else {
+            return;
+        };
+        assert_eq!(parsed_id, conversation_id);
+        assert_eq!(parsed_message.id, message.id);
+        assert_eq!(parsed_message.content, message.content);
+        assert_eq!(parsed_message.updated_at, message.updated_at);
+    }
+
+    #[test]
+    fn test_ws_direct_message_deleted_round_trip() {
+        let conversation_id = Uuid::now_v7();
+        let message = DmMessageEventPayload {
+            id: Uuid::now_v7().to_string(),
+            conversation_id: conversation_id.to_string(),
+            sender_id: Uuid::now_v7().to_string(),
+            sender_name: None,
+            sender_avatar_url: None,
+            content: "to delete".to_string(),
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        let msg = WsServerMessage::DirectMessageDeleted {
+            conversation_id,
+            message: message.clone(),
+        };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert!(json.contains("DirectMessageDeleted"));
+
+        let parsed: WsServerMessage = match serde_json::from_str(&json) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        assert!(matches!(
+            parsed,
+            WsServerMessage::DirectMessageDeleted { .. }
+        ));
+        let WsServerMessage::DirectMessageDeleted {
+            conversation_id: parsed_id,
+            message: parsed_message,
+        } = parsed
+        else {
+            return;
+        };
+        assert_eq!(parsed_id, conversation_id);
+        assert_eq!(parsed_message.id, message.id);
         assert_eq!(parsed_message.content, message.content);
     }
 
