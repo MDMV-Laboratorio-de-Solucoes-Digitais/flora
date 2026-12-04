@@ -2,7 +2,7 @@
 
 **Feature Branch**: `151-dm-unread`
 **Created**: 2026-12-03
-**Status**: Planned (artefatos de planejamento; implementação pendente)
+**Status**: Implemented (local validation passed; remote CI pending)
 **Input**: Expor `unread_count` por conversa em `GET /api/v1/dms`, contando somente mensagens do par após a última leitura do ator, e permitir marcar a conversa como lida com `POST /api/v1/dms/{conversation_id}/read` (`204`), com migration aditiva e selo na UI.
 
 ## User Scenarios & Testing *(mandatory)*
