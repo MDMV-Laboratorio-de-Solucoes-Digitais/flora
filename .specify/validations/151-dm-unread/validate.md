@@ -1,7 +1,7 @@
 # Validate - 151: Contagem de não lidos em DMs
 
 - **Data**: 2026-12-04 · **Veredito**: go
-- **Status**: PASS local; `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` e deploy.
+- **Status**: PASS local; ACR independente `correct`; `[NV]` CI remoto no head do PR, promoção `dev -> main` e deploy.
 - **Escopo**: FR-001..FR-006 (migration/backfill, contagem por par, `POST /read`, autorização `404`/`403`, selo e marcação na UI, 6 contratos DB + e2e).
 - **Evidência**: `.specify/validations/151-dm-unread/evidence.md`, `test-roadmap.md` e `captures/18-dm-unread-badge.png`.
 
@@ -42,7 +42,8 @@
 - A migration faz backfill com `NOW()`; mensagens anteriores à migration não aparecem como não lidas (intencional).
 - `POST /read` não é idempotente por desenho de dados além do instante de leitura: repetições atualizam `last_read_at` para o novo `clock_timestamp()`, o que não altera a contagem na prática.
 - A contagem é calculada na listagem com o índice existente; adequada ao volume 1:1 atual, sem contador denormalizado.
-- **[NV]**: CI remoto, ACR, promoção e deploy.
+- **ACR (independente)**: `ACR151` revisou o commit `3390ad47df` em contexto limpo; veredito **correct**, sem blockers. Dois riscos residuais não bloqueantes: watermark `created_at` × `clock_timestamp()` em corrida de commit e `aria-label` em span sem role (axe/Chromium aceitam; P3 de acessibilidade). O segundo permanece como dívida visual/acessível registrada, sem bloquear a fatia.
+- **[NV]**: CI remoto, promoção e deploy.
 
 ## Rollback
 

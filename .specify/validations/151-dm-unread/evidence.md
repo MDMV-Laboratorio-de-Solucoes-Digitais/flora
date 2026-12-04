@@ -40,4 +40,5 @@
 - A marcação usa `clock_timestamp()` (não `NOW()` transacional) para que uma mensagem inserida na mesma transação não fique indevidamente não lida.
 - `test.setTimeout` do alvo foi elevado de 180s para 300s porque o passo `7d` + axe excederam 180s localmente; nenhuma asserção foi removida.
 - Sem realtime, sem recibo ao par, sem dependência nova; `unread_count` é campo aditivo da listagem.
-- **[NV]**: CI remoto no head do PR, ACR independente, promoção `dev -> main` e deploy.
+- **ACR independente**: `ACR151` revisou `3390ad47df` em contexto limpo; **correct**, sem blockers. Advisory P3: `aria-label` em span sem role e watermark em corrida de commit; não bloqueiam.
+- **[NV]**: CI remoto no head do PR, promoção `dev -> main` e deploy.

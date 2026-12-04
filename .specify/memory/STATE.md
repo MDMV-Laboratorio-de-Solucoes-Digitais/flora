@@ -2026,3 +2026,5 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO` (migração aditiva + backend + UI).
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: revert do merge em `dev`; a migração é aditiva e pode ser revertida com a versão anterior sem perda de mensagens.
+- **Provas locais**: fmt 0; clippy 0; workspace 148/119; dms 17/17; full DB 118/118; gate 12/118; deploy contract PASS; frontend check 0/0, lint, unit 117, build; Playwright 2 passed (9.8m), axe `/dms (unread badge)` sem achados.
+- **ACR**: `ACR151` r1 `correct`, sem blockers; advisory P3 de `aria-label` em span sem role e risco de watermark em corrida, aceitos como não bloqueantes.

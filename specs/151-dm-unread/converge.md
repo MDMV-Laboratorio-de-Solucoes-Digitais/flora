@@ -22,5 +22,5 @@
 
 ## Pendências
 
-- **T007** permanece aberto até o ACR independente registrar o contrato de unread/read e emitir o veredito.
-- CI remoto no head do PR, ACR, promoção `dev -> main` e deploy são `[NV]` nesta validação local.
+- **T007** concluído: ACR independente `correct`, sem blockers; dívida P3 (aria-label em span sem role) registrada.
+- CI remoto no head do PR, promoção `dev -> main` e deploy são `[NV]` nesta validação local.
