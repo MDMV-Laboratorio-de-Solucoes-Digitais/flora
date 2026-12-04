@@ -296,6 +296,49 @@
 		}
 	}
 
+	function handleUpdatedDm(conversationId: string, payload: WsDmMessagePayload) {
+		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		const message = toDmMessage(payload);
+		const isSelected = selectedConversationId === conversationId;
+		if (isSelected) {
+			messages = messages.map((item) => (item.id === message.id ? message : item));
+		}
+		const isLatest = messages.at(-1)?.id === message.id;
+		if (isLatest) {
+			conversations = conversations.map((conversation) =>
+				conversation.id === conversationId
+					? {
+							...conversation,
+							lastMessagePreview: message.content,
+							lastMessageAt: message.updatedAt,
+							updatedAt: message.updatedAt
+						}
+					: conversation
+			);
+		}
+	}
+
+	function handleDeletedDm(conversationId: string, payload: WsDmMessagePayload) {
+		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		const message = toDmMessage(payload);
+		if (selectedConversationId === conversationId) {
+			const remaining = messages.filter((item) => item.id !== message.id);
+			if (remaining.length === messages.length) return;
+			messages = remaining;
+		}
+		const last = messages.at(-1) ?? null;
+		conversations = conversations.map((conversation) =>
+			conversation.id === conversationId
+				? {
+						...conversation,
+						lastMessagePreview: last?.content ?? null,
+						lastMessageAt: last?.updatedAt ?? null,
+						updatedAt: last?.updatedAt ?? conversation.updatedAt
+					}
+				: conversation
+		);
+	}
+
 	$effect(() => {
 		const conversationId = selectedConversationId;
 		if (!conversationId) return;
@@ -307,6 +350,14 @@
 
 	$effect(() => {
 		return wsClient.onDmMessage(handleIncomingDm);
+	});
+
+	$effect(() => {
+		return wsClient.onDmUpdate(handleUpdatedDm);
+	});
+
+	$effect(() => {
+		return wsClient.onDmDelete(handleDeletedDm);
 	});
 
 	async function selectConversation(id: string) {
