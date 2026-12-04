@@ -14,3 +14,5 @@ Capturas reais do app Flora, não mockups. Mesmo Postgres/API, mesma conta (`ali
 **Antes:** `github/main@dc72b38`, frontend em `127.0.0.1:4181`.
 **Depois:** `github/dev@eb098a9`, frontend em `127.0.0.1:4180`.
 **Viewport:** 1366×900, Chromium headless via Playwright; API real e PostgreSQL 18 isolado.
+
+**Política:** capturas de runtime continuam em `captures/` e são git-ignored. Estas 10 imagens são evidência curada de promoção, versionada em `screenshots/` por solicitação para o PR #519; ver a exceção explícita no `.gitignore`.

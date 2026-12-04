@@ -177,3 +177,5 @@ apps/frontend/playwright-report/
 apps/frontend/test-results/
 # runtime validation captures (attach to the PR, never commit binaries)
 .specify/validations/*/captures/
+# Curated before/after evidence for a promotion PR may be versioned under
+# .specify/validations/<slug>/screenshots/; runtime captures above stay ignored.
