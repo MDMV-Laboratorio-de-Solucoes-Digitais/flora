@@ -15,7 +15,7 @@ export class DmUnreadStore {
 		const sequence = ++this.sequence;
 		try {
 			const count = await fetcher();
-			if (sequence !== this.sequence) return false;
+			if (sequence !== this.sequence) return true;
 			this.count = Math.max(0, count);
 			return true;
 		} catch {

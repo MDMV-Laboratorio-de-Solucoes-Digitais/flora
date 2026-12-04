@@ -2,7 +2,7 @@
 
 **Feature Branch**: `152-dm-nav-unread`
 **Created**: 2026-12-04
-**Status**: Draft (planning; implementation pending)
+**Status**: Implemented (local PASS; CI remoto `[NV]` e ACR pendentes)
 **Input**: Expor o total de mensagens de DM não lidas pelo ator em `GET /api/v1/dms/unread-count` e mostrar esse total em um selo acessível no item "Mensagens diretas" da navegação, sem migration e reutilizando o estado de leitura do ciclo 151.
 
 ## User Scenarios & Testing *(mandatory)*
