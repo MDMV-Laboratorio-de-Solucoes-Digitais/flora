@@ -517,7 +517,9 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 			AND participant_a = LEAST('${ALICE_ID}'::uuid, '${bobId}'::uuid)
 			AND participant_b = GREATEST('${ALICE_ID}'::uuid, '${bobId}'::uuid);
 	`);
-	await page.reload();
+	await page.getByRole('link', { name: t['nav.tasks'] }).click();
+	await page.waitForURL(/\/tasks$/);
+	await page.getByRole('link', { name: t['nav.directMessages'] }).click();
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 	const unreadBadge = page.getByLabel(unreadLabel);
@@ -536,7 +538,9 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	expect(markReadResponse.status()).toBe(204);
 	await expect(unreadBadge).toHaveCount(0);
 
-	await page.reload();
+	await page.getByRole('link', { name: t['nav.tasks'] }).click();
+	await page.waitForURL(/\/tasks$/);
+	await page.getByRole('link', { name: t['nav.directMessages'] }).click();
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 	await expect(page.getByLabel(unreadLabel)).toHaveCount(0);
@@ -558,14 +562,6 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
 		.toBe(true);
-	// The layout may hydrate the notification store before the SQL re-arm is visible;
-	// force one explicit refresh so the page does not assert against a cached list.
-	const rearmRefresh = page.waitForResponse(
-		(response) =>
-			response.url().includes('/api/v1/notifications') && response.request().method() === 'GET'
-	);
-	await page.getByRole('button', { name: t['notifications.refresh'], exact: true }).click();
-	await rearmRefresh;
 	await settleAnimations(page);
 	await expect(page.getByText(t['notifications.type.Mention'], { exact: true })).toBeVisible();
 	await expect(page.getByText(t['notifications.unread'], { exact: true })).toBeVisible();
