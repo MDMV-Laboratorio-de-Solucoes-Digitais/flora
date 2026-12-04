@@ -22,3 +22,5 @@
 | 6 | Digitar "rascunho para o Bob", trocar para Carol | Antes mantém o texto no composer; depois limpa | `06-draft-switch-{before,after}.png` |
 
 Todas as capturas foram geradas por Playwright contra o app real; nenhum DOM foi alterado para simular estado. Dados pessoais são fictícios do seed.
+
+**Inspeção:** as 10 capturas foram abertas e comparadas com o código de `main` e `dev`; ver README para os pares.
