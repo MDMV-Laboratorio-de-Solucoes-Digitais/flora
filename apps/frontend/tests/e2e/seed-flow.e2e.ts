@@ -60,7 +60,7 @@ async function auditAccessibility(page: Page, route: string): Promise<void> {
 }
 
 test('smoke: select-org -> workspace/channel -> message -> task', async ({ page }) => {
-	test.setTimeout(300_000);
+	test.setTimeout(420_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
 		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test'; DELETE FROM dm_messages WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM dm_conversations WHERE organization_id = '${ACME_ID}'::uuid;`
@@ -538,9 +538,10 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	expect(markReadResponse.status()).toBe(204);
 	await expect(unreadBadge).toHaveCount(0);
 
-	await page.getByRole('link', { name: t['nav.tasks'] }).click();
-	await page.waitForURL(/\/tasks$/);
-	await page.getByRole('link', { name: t['nav.directMessages'] }).click();
+	// The smoke makes more than the general 100 req/60s limit on a fast CI runner.
+	// Wait out one full window before the persistence reload and notification checks.
+	await page.waitForTimeout(61_000);
+	await page.reload();
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 	await expect(page.getByLabel(unreadLabel)).toHaveCount(0);
