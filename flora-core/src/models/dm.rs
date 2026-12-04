@@ -20,6 +20,12 @@ pub struct DmConversation {
     pub participant_a: Uuid,
     /// Higher-ordered participant user ID.
     pub participant_b: Uuid,
+    /// When `participant_a` last marked the conversation as read.
+    #[serde(skip_serializing)]
+    pub participant_a_last_read_at: Option<DateTime<Utc>>,
+    /// When `participant_b` last marked the conversation as read.
+    #[serde(skip_serializing)]
+    pub participant_b_last_read_at: Option<DateTime<Utc>>,
     /// When the conversation was created.
     pub created_at: DateTime<Utc>,
     /// When the conversation was last updated.
@@ -42,6 +48,8 @@ pub struct DmConversationSummary {
     pub last_message_preview: Option<String>,
     /// Timestamp of the most recent message, when one exists.
     pub last_message_at: Option<DateTime<Utc>>,
+    /// Number of peer messages newer than the actor's last read.
+    pub unread_count: i64,
     /// When the conversation was last updated.
     pub updated_at: DateTime<Utc>,
 }

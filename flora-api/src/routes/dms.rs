@@ -70,6 +70,8 @@ pub struct DmConversationSummaryResponse {
     pub last_message_preview: Option<String>,
     /// Timestamp of the latest message, if any.
     pub last_message_at: Option<String>,
+    /// Number of peer messages newer than the session user's last read.
+    pub unread_count: i64,
     /// When the conversation was last updated.
     pub updated_at: String,
 }
@@ -79,6 +81,13 @@ pub struct DmConversationSummaryResponse {
 pub struct DmConversationListResponse {
     /// The user's conversations.
     pub conversations: Vec<DmConversationSummaryResponse>,
+}
+
+/// Response for the session user's total unread direct messages.
+#[derive(Debug, Serialize)]
+pub struct DmUnreadCountResponse {
+    /// Total peer messages newer than the user's last read, across conversations.
+    pub unread_count: i64,
 }
 
 /// Response for a get-or-created conversation.
@@ -231,13 +240,37 @@ async fn finish_tenant_tx<T>(mut tenant: TenantTx<'_>, outcome: Result<T>) -> Re
     }
 }
 
+/// `GET /api/v1/dms/unread-count` — Returns the session user's total unread
+/// direct messages across all conversations in the organization.
+async fn unread_count(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+) -> Result<Json<DmUnreadCountResponse>> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let total =
+            PgDmRepository::total_unread_for_user_in_tx(tenant.executor(), org_id, user_id).await?;
+        Ok(Json(DmUnreadCountResponse {
+            unread_count: total,
+        }))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
+}
+
 /// Creates the direct-message router.
 pub fn create_dms_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_conversations))
         .route("/", post(create_conversation))
+        .route("/unread-count", get(unread_count))
         .route("/{conversation_id}/messages", get(list_messages))
         .route("/{conversation_id}/messages", post(post_message))
+        .route("/{conversation_id}/read", post(mark_read))
         .route(
             "/{conversation_id}/messages/{message_id}",
             patch(edit_message),
@@ -305,6 +338,7 @@ fn summary_response(
         peer_avatar_url,
         last_message_preview: summary.last_message_preview,
         last_message_at: summary.last_message_at.map(|at| at.to_rfc3339()),
+        unread_count: summary.unread_count,
         updated_at: summary.updated_at.to_rfc3339(),
     }
 }
@@ -363,6 +397,46 @@ fn map_peer_validation(err: Error) -> Error {
         },
         other => other,
     }
+}
+
+/// `POST /api/v1/dms/{conversation_id}/read` — Marks the conversation as read
+/// for the session user.
+///
+/// Looks the conversation up by `(organization_id, id)` first so a missing or
+/// cross-tenant conversation is `404` before the participant check (`403`).
+async fn mark_read(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path(conversation_id): Path<Uuid>,
+) -> Result<StatusCode> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let conversation =
+            PgDmRepository::find_in_org_in_tx(tenant.executor(), org_id, conversation_id)
+                .await?
+                .ok_or_else(|| Error::MessageNotFound(conversation_id.to_string()))?;
+
+        if conversation.participant_a != user_id && conversation.participant_b != user_id {
+            return Err(Error::Forbidden(
+                "Not a conversation participant".to_string(),
+            ));
+        }
+
+        let marked =
+            PgDmRepository::mark_read_in_tx(tenant.executor(), org_id, conversation_id, user_id)
+                .await?;
+        if !marked {
+            return Err(Error::MessageNotFound(conversation_id.to_string()));
+        }
+        Ok(())
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /api/v1/dms/{conversation_id}/messages` — Lists a conversation's messages.

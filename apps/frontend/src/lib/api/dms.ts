@@ -8,6 +8,7 @@ export interface ApiDmConversation {
 	last_message_preview: string | null;
 	last_message_at: string | null;
 	updated_at: string;
+	unread_count: number;
 }
 
 export interface ApiDmOpenedConversation {
@@ -37,6 +38,7 @@ export interface DmConversation {
 	lastMessagePreview: string | null;
 	lastMessageAt: string | null;
 	updatedAt: string;
+	unreadCount: number;
 }
 
 export interface DmOpenedConversation {
@@ -66,7 +68,8 @@ function toDmConversation(api: ApiDmConversation): DmConversation {
 		peerAvatarUrl: api.peer_avatar_url,
 		lastMessagePreview: api.last_message_preview,
 		lastMessageAt: api.last_message_at,
-		updatedAt: api.updated_at
+		updatedAt: api.updated_at,
+		unreadCount: api.unread_count
 	};
 }
 
@@ -138,6 +141,17 @@ export async function editDmMessage(
 		}
 	);
 	return toDmMessage(response);
+}
+
+export async function markDmRead(conversationId: string): Promise<void> {
+	await ApiClient.request<void>(`/api/v1/dms/${encodeURIComponent(conversationId)}/read`, {
+		method: 'POST'
+	});
+}
+
+export async function fetchDmUnreadCount(): Promise<number> {
+	const response = await ApiClient.request<{ unread_count: number }>('/api/v1/dms/unread-count');
+	return response.unread_count;
 }
 
 export async function deleteDmMessage(conversationId: string, messageId: string): Promise<void> {

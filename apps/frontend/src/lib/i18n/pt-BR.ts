@@ -146,6 +146,8 @@ export const t = {
 	'dms.loadError': 'Falha ao carregar conversas',
 	'dms.sendError': 'Falha ao enviar mensagem',
 	'dms.chooseConversation': 'Selecione uma conversa para ver as mensagens.',
+	'dms.unreadCount': 'Não lidas: {count}',
+	'dms.unreadCountTotal': 'Não lidas no total: {count}',
 	'chat.selectChannel': 'Selecione um canal para ver as mensagens.',
 	'chat.loading': 'Carregando mensagens…',
 	'chat.author': 'Usuário {id}',

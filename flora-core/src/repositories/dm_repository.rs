@@ -40,7 +40,9 @@ impl PgDmRepository {
              VALUES ($1, $2, LEAST($3::uuid, $4::uuid), GREATEST($3::uuid, $4::uuid))
              ON CONFLICT (organization_id, participant_a, participant_b)
              DO UPDATE SET updated_at = dm_conversations.updated_at
-             RETURNING id, organization_id, participant_a, participant_b, created_at, updated_at,
+             RETURNING id, organization_id, participant_a, participant_b,
+                       participant_a_last_read_at, participant_b_last_read_at,
+                       created_at, updated_at,
                        (xmax = 0) AS inserted",
         )
         .bind(Uuid::now_v7())
@@ -71,7 +73,9 @@ impl PgDmRepository {
         user_id: Uuid,
     ) -> Result<Option<DmConversation>> {
         let conversation = sqlx::query_as::<_, DmConversation>(
-            "SELECT id, organization_id, participant_a, participant_b, created_at, updated_at
+            "SELECT id, organization_id, participant_a, participant_b,
+                    participant_a_last_read_at, participant_b_last_read_at,
+                    created_at, updated_at
              FROM dm_conversations
              WHERE organization_id = $1
                AND id = $2
@@ -84,6 +88,118 @@ impl PgDmRepository {
         .await
         .map_err(Error::from_sqlx)?;
         Ok(conversation)
+    }
+
+    /// Finds a conversation by `(organization_id, id)` without a participant
+    /// filter, through an already tenant-bound transaction executor.
+    ///
+    /// Used by the read route to distinguish a missing/cross-tenant
+    /// conversation (`404`) from a same-tenant non-participant (`403`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_in_org_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+    ) -> Result<Option<DmConversation>> {
+        let conversation = sqlx::query_as::<_, DmConversation>(
+            "SELECT id, organization_id, participant_a, participant_b,
+                    participant_a_last_read_at, participant_b_last_read_at,
+                    created_at, updated_at
+             FROM dm_conversations
+             WHERE organization_id = $1
+               AND id = $2",
+        )
+        .bind(org_id)
+        .bind(conversation_id)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(conversation)
+    }
+
+    /// Marks the conversation as read for `user_id`, updating only that
+    /// actor's column with `clock_timestamp()`, through an already
+    /// tenant-bound transaction executor.
+    ///
+    /// Returns `true` when the row was updated. `false` means the conversation
+    /// does not exist in the organization or the actor is not a participant.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the update fails.
+    pub async fn mark_read_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE dm_conversations
+                SET participant_a_last_read_at =
+                      CASE WHEN participant_a = $3 THEN clock_timestamp()
+                           ELSE participant_a_last_read_at END,
+                    participant_b_last_read_at =
+                      CASE WHEN participant_b = $3 THEN clock_timestamp()
+                           ELSE participant_b_last_read_at END
+              WHERE organization_id = $1
+                AND id = $2
+                AND (participant_a = $3 OR participant_b = $3)",
+        )
+        .bind(org_id)
+        .bind(conversation_id)
+        .bind(user_id)
+        .execute(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// Sums the actor's unread peer messages across all conversations in the
+    /// organization, through an already tenant-bound transaction executor.
+    ///
+    /// A conversation with no peer messages past the actor's last read
+    /// contributes `0`; a NULL last read counts every peer message. The
+    /// actor's own messages never count.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn total_unread_for_user_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<i64> {
+        let total = sqlx::query_scalar::<_, i64>(
+            "SELECT COALESCE(SUM((
+                 SELECT COUNT(*)
+                 FROM dm_messages m
+                 WHERE m.conversation_id = c.id
+                   AND m.organization_id = c.organization_id
+                   AND m.sender_id = CASE WHEN c.participant_a = $2
+                                          THEN c.participant_b
+                                          ELSE c.participant_a END
+                   AND (
+                       CASE WHEN c.participant_a = $2
+                            THEN c.participant_a_last_read_at
+                            ELSE c.participant_b_last_read_at END IS NULL
+                       OR m.created_at > CASE WHEN c.participant_a = $2
+                                              THEN c.participant_a_last_read_at
+                                              ELSE c.participant_b_last_read_at END
+                   )
+             )), 0)::bigint
+             FROM dm_conversations c
+             WHERE c.organization_id = $1
+               AND (c.participant_a = $2 OR c.participant_b = $2)",
+        )
+        .bind(org_id)
+        .bind(user_id)
+        .fetch_one(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(total)
     }
 
     /// Lists a user's conversations with their peer and latest message,
@@ -106,6 +222,23 @@ impl PgDmRepository {
                     u.avatar_url AS peer_avatar_url,
                     latest.content AS last_message_preview,
                     latest.created_at AS last_message_at,
+                    COALESCE((
+                        SELECT COUNT(*)
+                        FROM dm_messages m
+                        WHERE m.conversation_id = c.id
+                          AND m.organization_id = c.organization_id
+                          AND m.sender_id = CASE WHEN c.participant_a = $2
+                                                 THEN c.participant_b
+                                                 ELSE c.participant_a END
+                          AND (
+                              CASE WHEN c.participant_a = $2
+                                   THEN c.participant_a_last_read_at
+                                   ELSE c.participant_b_last_read_at END IS NULL
+                              OR m.created_at > CASE WHEN c.participant_a = $2
+                                                     THEN c.participant_a_last_read_at
+                                                     ELSE c.participant_b_last_read_at END
+                          )
+                    ), 0)::bigint AS unread_count,
                     c.updated_at
              FROM dm_conversations c
              JOIN users u
