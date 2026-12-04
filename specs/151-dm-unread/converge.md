@@ -17,7 +17,7 @@
 
 - **Desvios**: nenhum. A entrega seguiu o plan em arquivos, nomes, semântica e pisos.
 - A mensagem `404` reutiliza `Error::MessageNotFound` (não há variante própria de conversa), conforme apontado no `analyze.md`; não altera o contrato observável.
-- `test.setTimeout` do alvo Playwright foi elevado de 180s para 300s por causa do passo `7d` + axe no ambiente local; nenhuma asserção foi removida.
+- `test.setTimeout` do alvo Playwright foi elevado para 420s; o smoke rápido excede 100 req/60s, então há espera de 61s antes do reload final. Nenhuma asserção foi removida.
 - Sem realtime, sem recibo ao par, sem badge no menu, sem dependência nova — dívida consciente registrada como advisory não bloqueante.
 
 ## Pendências

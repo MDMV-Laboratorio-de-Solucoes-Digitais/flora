@@ -38,7 +38,8 @@
 - 6 contratos DB novos: contagem só do par, `NULL`/conversa vazia, leitura só do ator + idempotência, nova mensagem após leitura, `403` de não-participante e `404` cross-org/inexistente. Piso `dms 11 -> 17`; total `112 -> 118`.
 - O e2e insere a mensagem do Bob (`33333333-…`) por `runSql` na conversa Alice/Bob da org Acme via subselect por `LEAST/GREATEST(participant_a, participant_b)`, eleva `dm_conversations.updated_at = clock_timestamp()` e usa conteúdo único `e2e unread <suffix>`; a limpeza inicial de `dm_*` mantém reexecuções determinísticas.
 - A marcação usa `clock_timestamp()` (não `NOW()` transacional) para que uma mensagem inserida na mesma transação não fique indevidamente não lida.
-- `test.setTimeout` do alvo foi elevado de 180s para 300s porque o passo `7d` + axe excederam 180s localmente; nenhuma asserção foi removida.
+- `test.setTimeout` do alvo foi elevado de 180s para 420s; o passo `7d`, o reload final e o axe excedem 180s. O smoke rápido também excede o limite geral de 100 req/60s, então há uma espera de 61s antes do reload final; nenhuma asserção foi removida.
+- `[EV]` no head `be4e2a04`: CI `e2e-browser` pass (7m0/7m11), incluindo `/dms (unread badge)` e o reload persistido. O commit de docs seguinte é `[NV]` até o novo run.
 - Sem realtime, sem recibo ao par, sem dependência nova; `unread_count` é campo aditivo da listagem.
 - **ACR independente**: `ACR151` revisou `3390ad47df` em contexto limpo; **correct**, sem blockers. Advisory P3: `aria-label` em span sem role e watermark em corrida de commit; não bloqueiam.
 - **[NV]**: CI remoto no head do PR, promoção `dev -> main` e deploy.
