@@ -60,7 +60,7 @@ async function auditAccessibility(page: Page, route: string): Promise<void> {
 }
 
 test('smoke: select-org -> workspace/channel -> message -> task', async ({ page }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(420_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
 		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test'; DELETE FROM dm_messages WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM dm_conversations WHERE organization_id = '${ACME_ID}'::uuid;`
@@ -501,6 +501,50 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page 
 	await editedDmRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
 	await expect(page.getByText(`${dmMessage} editada`, { exact: true })).toHaveCount(0);
 	await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
+
+	// 7d. unread badge — a peer message seeded by SQL survives reload, disappears on click, and stays read.
+	const unreadLabel = format('dms.unreadCount', { count: 1 });
+	runSql(`
+		INSERT INTO dm_messages (organization_id, conversation_id, sender_id, content, created_at, updated_at)
+		SELECT '${ACME_ID}'::uuid, c.id, '${bobId}'::uuid, 'e2e unread ${suffix}', clock_timestamp(), clock_timestamp()
+		FROM dm_conversations c
+		WHERE c.organization_id = '${ACME_ID}'::uuid
+			AND c.participant_a = LEAST('${ALICE_ID}'::uuid, '${bobId}'::uuid)
+			AND c.participant_b = GREATEST('${ALICE_ID}'::uuid, '${bobId}'::uuid);
+		UPDATE dm_conversations
+		SET updated_at = clock_timestamp()
+		WHERE organization_id = '${ACME_ID}'::uuid
+			AND participant_a = LEAST('${ALICE_ID}'::uuid, '${bobId}'::uuid)
+			AND participant_b = GREATEST('${ALICE_ID}'::uuid, '${bobId}'::uuid);
+	`);
+	await page.getByRole('link', { name: t['nav.tasks'] }).click();
+	await page.waitForURL(/\/tasks$/);
+	await page.getByRole('link', { name: t['nav.directMessages'] }).click();
+	await expect(page).toHaveTitle('Mensagens diretas · Flora');
+	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
+	const unreadBadge = page.getByLabel(unreadLabel);
+	await expect(unreadBadge).toBeVisible();
+	await expect(unreadBadge).toHaveText('1');
+	await auditAccessibility(page, '/dms (unread badge)');
+	await capture(page, '18-dm-unread-badge.png');
+
+	const markReadPromise = page.waitForResponse(
+		(response) =>
+			/\/api\/v1\/dms\/[^/]+\/read$/.test(new URL(response.url()).pathname) &&
+			response.request().method() === 'POST'
+	);
+	await conversationList.getByRole('button', { name: /Bob Builder/ }).click();
+	const markReadResponse = await markReadPromise;
+	expect(markReadResponse.status()).toBe(204);
+	await expect(unreadBadge).toHaveCount(0);
+
+	// The smoke makes more than the general 100 req/60s limit on a fast CI runner.
+	// Wait out one full window before the persistence reload and notification checks.
+	await page.waitForTimeout(61_000);
+	await page.reload();
+	await expect(page).toHaveTitle('Mensagens diretas · Flora');
+	await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
+	await expect(page.getByLabel(unreadLabel)).toHaveCount(0);
 
 	// 8. dark mode (.dark) — persistent dark theme across navigations, unread cards, and WCAG 2.2 AA audits.
 	await enableDarkMode(page);

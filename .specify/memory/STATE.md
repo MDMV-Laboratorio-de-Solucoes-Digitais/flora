@@ -2016,3 +2016,15 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO` (backend + UI, sem migration).
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: revert do merge em `dev`.
+
+## Ciclo 151 - 2026-12-04 (não lidos em DMs)
+
+**session_title:** `flora - não lidos em DMs (151)` · **session_id:** `orch-20261204T-151-dm-unread`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` — `impacto 3 × confiança 4 × fechamento 3 × esforço⁻¹ 3 × risco⁻¹ 3 = 324/3125`. Fecha o item “não lidos” do ROADMAP para DMs 1:1, com consumidor nomeado (membro autenticado com mensagens não lidas) e comportamento observável no badge e na marcação de leitura. Fora: realtime, anexos, DMs em grupo, push/e-mail.
+- **DoD**: migração aditiva de leitura por participante; `GET /api/v1/dms` retorna `unread_count` por conversa (apenas mensagens do peer, nunca as próprias); `POST /api/v1/dms/{id}/read` marca leitura só para o ator e zera o contador dele; não-participante 403 e conversa fora da org 404; UI mostra badge por conversa e o remove ao abrir; e2e com mensagem do Bob comprova 1 -> 0; contratos DB novos e floors `dms 11->17`/total `112->118`; evidência/validate/release.
+- **Classificação**: `IMPLEMENTACAO` (migração aditiva + backend + UI).
+- **Gates remotos**: `[NV]` até observação ao vivo no PR.
+- **Rollback**: revert do merge em `dev`; a migração é aditiva e pode ser revertida com a versão anterior sem perda de mensagens.
+- **Provas locais**: fmt 0; clippy 0; workspace 148/119; dms 17/17; full DB 118/118; gate 12/118; deploy contract PASS; frontend check 0/0, lint, unit 117, build; Playwright 2 passed (9.8m), axe `/dms (unread badge)` sem achados.
+- **ACR**: `ACR151` r1 `correct`, sem blockers; advisory P3 de `aria-label` em span sem role e risco de watermark em corrida, aceitos como não bloqueantes.
