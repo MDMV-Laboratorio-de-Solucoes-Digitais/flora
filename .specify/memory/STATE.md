@@ -2087,3 +2087,12 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO`.
 - **Gates remotos**: `[NV]` até o PR.
 - **Rollback**: reverter merge; sem dados.
+
+## Ciclo 158 - 2026-12-05 (catch-up paginado)
+
+**session_title:** `flora - catch-up paginado (158)` · **session_id:** `orch-20261205T-158-catchup-pages`.
+- **Decisão 80/20**: `CORRECAO` - `impacto 3 × confiança 5 × fechamento 3 × esforço-¹ 4 × risco-¹ 5 = 900/3125`. Fecha P3 do ACR157 (gap >100).
+- **DoD**: fetch pagina até 2000; merge idempotente; unit 100+1; check/lint/build; sem backend.
+- **Classificação**: `CORRECAO`.
+- **Gates remotos**: `[NV]` até PR.
+- **Rollback**: reverter commit; sem dados.

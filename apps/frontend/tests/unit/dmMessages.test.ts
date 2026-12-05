@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyDmMessageBuffers, mergeDmMessages } from '../../src/lib/utils/dmMessages';
+import {
+	applyDmMessageBuffers,
+	fetchDmCatchUp,
+	mergeDmMessages
+} from '../../src/lib/utils/dmMessages';
 import type { DmMessage } from '../../src/lib/api/dms';
 
 function message(id: string, content = id): DmMessage {
@@ -37,5 +41,29 @@ describe('dmMessages', () => {
 			message('a', 'edited'),
 			message('c')
 		]);
+	});
+
+	it('fetches additional pages until a short page', async () => {
+		const anchor = message('anchor');
+		const first = Array.from({ length: 100 }, (_, index) => message(`p${index + 1}`));
+		const second = [message('p101')];
+		const cursors: string[] = [];
+
+		const merged = await fetchDmCatchUp(
+			'anchor',
+			async (after) => {
+				cursors.push(after);
+				if (after === 'anchor') return first;
+				if (after === 'p100') return second;
+				return [];
+			},
+			() => [anchor],
+			() => ({ updates: new Map(), deletes: new Set() }),
+			() => true
+		);
+
+		expect(cursors).toEqual(['anchor', 'p100']);
+		expect(merged).toHaveLength(102);
+		expect(merged.at(-1)).toEqual(message('p101'));
 	});
 });
