@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { applyDmMessageBuffers, mergeDmMessages } from '$lib/utils/dmMessages';
+	import { applyDmMessageBuffers, fetchDmCatchUp, mergeDmMessages } from '$lib/utils/dmMessages';
 	import { goto } from '$app/navigation';
 	import {
 		listDms,
@@ -395,9 +395,10 @@
 		const lastId = messages.at(-1)?.id;
 		if (!lastId || isLoadingMessages) return;
 		try {
-			const missed = await listDmMessages(conversationId, lastId, 100);
-			if (selectedConversationId !== conversationId || missed.length === 0) return;
-			const merged = mergeDmMessages(messages, missed, new SvelteMap(), new SvelteSet());
+			const merged = await fetchDmCatchUp(messages, lastId, (after) =>
+				listDmMessages(conversationId, after, 100)
+			);
+			if (selectedConversationId !== conversationId) return;
 			if (merged.length === messages.length) return;
 			messages = merged;
 			const last = merged.at(-1) ?? null;
