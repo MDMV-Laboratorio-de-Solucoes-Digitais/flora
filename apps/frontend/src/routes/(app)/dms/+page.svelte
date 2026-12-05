@@ -11,6 +11,7 @@
 		editDmMessage,
 		deleteDmMessage,
 		markDmRead,
+		getDmPresence,
 		toDmMessage,
 		type DmConversation,
 		type DmMessage
@@ -252,6 +253,19 @@
 		}
 	}
 
+	async function refreshPresence(conversationId: string) {
+		const peerId = conversations.find((conversation) => conversation.id === conversationId)?.peerId;
+		if (!peerId) return;
+		try {
+			const snapshot = await getDmPresence(conversationId);
+			if (selectedConversationId === conversationId && selectedConversation?.peerId === peerId) {
+				peerOnline = snapshot.online;
+			}
+		} catch {
+			// Best-effort snapshot: real-time edge events may still arrive.
+		}
+	}
+
 	function setSelectedConversation(nextId: string) {
 		if (nextId === selectedConversationId) return;
 		selectedConversationId = nextId;
@@ -261,6 +275,7 @@
 		editDraft = '';
 		confirmingDeleteId = null;
 		messageActionError = '';
+		if (nextId) void refreshPresence(nextId);
 	}
 
 	async function refresh() {
@@ -272,6 +287,8 @@
 			dmUnreadStore.setFromConversations(conversations);
 			if (conversations.every((conversation) => conversation.id !== selectedConversationId)) {
 				setSelectedConversation(conversations[0]?.id ?? '');
+			} else if (selectedConversationId) {
+				void refreshPresence(selectedConversationId);
 			}
 			if (selectedConversationId) await didLoadMessages(selectedConversationId);
 		} catch (error) {

@@ -94,6 +94,15 @@ pub struct DmUnreadCountResponse {
     pub unread_count: i64,
 }
 
+/// Response for a conversation peer's current presence snapshot.
+#[derive(Debug, Serialize)]
+pub struct DmPresenceResponse {
+    /// The other participant's user ID.
+    pub user_id: String,
+    /// Whether the peer is currently online (best-effort, in-process).
+    pub online: bool,
+}
+
 /// Response for a get-or-created conversation.
 #[derive(Debug, Serialize)]
 pub struct DmConversationResponse {
@@ -266,12 +275,46 @@ async fn unread_count(
     finish_tenant_tx(tenant, outcome).await
 }
 
+/// `GET /api/v1/dms/{conversation_id}/presence` — Returns the other participant's
+/// current online presence (best-effort, in-process snapshot).
+async fn conversation_presence(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path(conversation_id): Path<Uuid>,
+) -> Result<Json<DmPresenceResponse>> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+
+        let peer_id = other_participant(&conversation, user_id);
+        let online = state.presence.is_online(peer_id);
+        Ok(Json(DmPresenceResponse {
+            user_id: peer_id.to_string(),
+            online,
+        }))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
+}
+
 /// Creates the direct-message router.
 pub fn create_dms_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_conversations))
         .route("/", post(create_conversation))
         .route("/unread-count", get(unread_count))
+        .route("/{conversation_id}/presence", get(conversation_presence))
         .route("/{conversation_id}/messages", get(list_messages))
         .route("/{conversation_id}/messages", post(post_message))
         .route("/{conversation_id}/read", post(mark_read))

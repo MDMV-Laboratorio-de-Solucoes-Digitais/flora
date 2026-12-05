@@ -576,6 +576,81 @@ mod db_dms {
     }
 
     #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 160)"]
+    async fn db_dm_presence_reports_online_peer_and_forbids_non_participant() -> anyhow::Result<()>
+    {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/presence"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "presence: {status} {body}");
+        anyhow::ensure!(
+            body["user_id"] == bob.user.id.to_string(),
+            "peer id: {body}"
+        );
+        anyhow::ensure!(body["online"] == false, "offline before connect: {body}");
+
+        let _ = state.presence.enter(bob.user.id);
+        let (status, body) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/presence"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "presence online: {status} {body}");
+        anyhow::ensure!(body["online"] == true, "online after enter: {body}");
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/presence"),
+            &carol.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant presence must be forbidden: {status} {body}"
+        );
+
+        let _ = state.presence.leave(bob.user.id);
+        let (status, body) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/presence"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "presence offline: {status} {body}"
+        );
+        anyhow::ensure!(body["online"] == false, "offline after leave: {body}");
+
+        Ok(())
+    }
+
+    #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
     async fn db_dm_rejects_oversized_content() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {
