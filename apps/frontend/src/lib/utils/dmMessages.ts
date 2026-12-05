@@ -27,20 +27,23 @@ export function mergeDmMessages(
 	return applyDmMessageBuffers(merged, updates, deletes);
 }
 
-/** Fetches up to 20 pages (2000 messages) after a cursor, merging idempotently. */
+/** Fetches up to 20 pages (2000 messages) after a cursor, merging against live state. */
 export async function fetchDmCatchUp(
-	existing: DmMessage[],
 	lastId: string,
-	fetchPage: (after: string) => Promise<DmMessage[]>
+	fetchPage: (after: string) => Promise<DmMessage[]>,
+	readCurrent: () => DmMessage[],
+	shouldContinue: () => boolean
 ): Promise<DmMessage[]> {
-	let combined = existing;
+	let combined = readCurrent();
 	let cursor = lastId;
 	for (let page = 0; page < 20; page += 1) {
+		if (!shouldContinue()) return readCurrent();
 		const missed = await fetchPage(cursor);
-		if (missed.length === 0) break;
-		combined = mergeDmMessages(combined, missed, new Map(), new Set());
+		if (!shouldContinue()) return readCurrent();
+		combined = mergeDmMessages(combined, [...readCurrent(), ...missed], new Map(), new Set());
+		if (missed.length === 0) return combined;
 		const next = missed.at(-1)?.id;
-		if (!next || missed.length < 100) break;
+		if (!next || missed.length < 100) return combined;
 		cursor = next;
 	}
 	return combined;

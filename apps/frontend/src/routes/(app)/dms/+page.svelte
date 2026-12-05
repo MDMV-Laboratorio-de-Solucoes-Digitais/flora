@@ -395,8 +395,11 @@
 		const lastId = messages.at(-1)?.id;
 		if (!lastId || isLoadingMessages) return;
 		try {
-			const merged = await fetchDmCatchUp(messages, lastId, (after) =>
-				listDmMessages(conversationId, after, 100)
+			const merged = await fetchDmCatchUp(
+				lastId,
+				(after) => listDmMessages(conversationId, after, 100),
+				() => messages,
+				() => selectedConversationId === conversationId
 			);
 			if (selectedConversationId !== conversationId) return;
 			if (merged.length === messages.length) return;

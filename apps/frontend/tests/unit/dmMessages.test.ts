@@ -49,12 +49,17 @@ describe('dmMessages', () => {
 		const second = [message('p101')];
 		const cursors: string[] = [];
 
-		const merged = await fetchDmCatchUp([anchor], 'anchor', async (after) => {
-			cursors.push(after);
-			if (after === 'anchor') return first;
-			if (after === 'p100') return second;
-			return [];
-		});
+		const merged = await fetchDmCatchUp(
+			'anchor',
+			async (after) => {
+				cursors.push(after);
+				if (after === 'anchor') return first;
+				if (after === 'p100') return second;
+				return [];
+			},
+			() => [anchor],
+			() => true
+		);
 
 		expect(cursors).toEqual(['anchor', 'p100']);
 		expect(merged).toHaveLength(102);
