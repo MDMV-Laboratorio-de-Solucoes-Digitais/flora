@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { applyDmMessageBuffers, mergeDmMessages } from '$lib/utils/dmMessages';
+	import { applyDmMessageBuffers, fetchDmCatchUp, mergeDmMessages } from '$lib/utils/dmMessages';
 	import { goto } from '$app/navigation';
 	import {
 		listDms,
@@ -394,10 +394,16 @@
 		if (!conversationId || selectedConversationId !== conversationId) return;
 		const lastId = messages.at(-1)?.id;
 		if (!lastId || isLoadingMessages) return;
+		isLoadingMessages = true;
 		try {
-			const missed = await listDmMessages(conversationId, lastId, 100);
-			if (selectedConversationId !== conversationId || missed.length === 0) return;
-			const merged = mergeDmMessages(messages, missed, new SvelteMap(), new SvelteSet());
+			const merged = await fetchDmCatchUp(
+				lastId,
+				(after) => listDmMessages(conversationId, after, 100),
+				() => messages,
+				() => ({ updates: pendingDmUpdates, deletes: pendingDmDeletes }),
+				() => selectedConversationId === conversationId
+			);
+			if (selectedConversationId !== conversationId) return;
 			if (merged.length === messages.length) return;
 			messages = merged;
 			const last = merged.at(-1) ?? null;
@@ -417,6 +423,12 @@
 			void scrollToLatest();
 		} catch {
 			// Catch-up é best-effort: falha não bloqueia a conversa.
+		} finally {
+			if (selectedConversationId === conversationId) {
+				pendingDmUpdates.clear();
+				pendingDmDeletes.clear();
+				isLoadingMessages = false;
+			}
 		}
 	}
 
