@@ -41,8 +41,11 @@ class FakeWebSocket {
 
 let sockets: FakeWebSocket[] = [];
 
+const requestMock = vi.fn();
+
 vi.mock('$lib/api/client', () => ({
 	API_BASE_URL: 'http://localhost:3000',
+	ApiClient: { request: requestMock },
 	resolveWsBaseUrl: (ws: string | null | undefined, api: string) =>
 		typeof ws === 'string' && ws.trim().length > 0 ? ws.trim() : api
 }));
@@ -264,5 +267,47 @@ describe('WsClient', () => {
 
 		expect(onUpdate).not.toHaveBeenCalled();
 		expect(onDelete).not.toHaveBeenCalled();
+	});
+
+	it('notifies dm catchup listeners with each subscribed conversation on open', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		client.onDmCatchup(listener);
+		client.connect();
+		client.subscribeDm('conv-1');
+		client.subscribeDm('conv-2');
+		sockets[0].open();
+
+		expect(listener.mock.calls).toEqual([['conv-1'], ['conv-2']]);
+	});
+
+	it('stops dm catchup delivery after cleanup and on later opens', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		const cleanup = client.onDmCatchup(listener);
+		client.connect();
+		client.subscribeDm('conv-1');
+		sockets[0].open();
+		expect(listener).toHaveBeenCalledTimes(1);
+
+		cleanup();
+		sockets[0].close(1006, '');
+		await vi.advanceTimersByTimeAsync(20_000);
+		sockets[1].open();
+		expect(listener).toHaveBeenCalledTimes(1);
+	});
+
+	it('listDmMessages appends the after query param and keeps limit', async () => {
+		requestMock.mockReset();
+		requestMock.mockResolvedValue({ messages: [] });
+		const { listDmMessages } = await import('../../src/lib/api/dms');
+
+		await listDmMessages('conv-1', 'dm-9');
+		expect(requestMock).toHaveBeenCalledWith('/api/v1/dms/conv-1/messages?limit=50&after=dm-9');
+
+		await listDmMessages('conv-1');
+		expect(requestMock).toHaveBeenLastCalledWith('/api/v1/dms/conv-1/messages?limit=50');
 	});
 });
