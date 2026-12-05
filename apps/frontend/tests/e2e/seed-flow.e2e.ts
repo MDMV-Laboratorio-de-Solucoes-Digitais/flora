@@ -510,7 +510,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 		storageState: path.resolve(import.meta.dirname, '../../playwright/.auth/bob.json'),
 		baseURL: process.env.E2E_FRONTEND_ORIGIN ?? 'http://127.0.0.1:4173'
 	});
-	let bobClosed = false;
+	let isBobClosed = false;
 	try {
 		const bobPage = await bobContext.newPage();
 		await bobPage.goto('/select-org');
@@ -587,11 +587,11 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 
 		// Closing Bob's context drops his socket; Alice flips to Offline without reloading.
 		await bobContext.close();
-		bobClosed = true;
-		await expect(dmHeader.getByText('Offline', { exact: true })).toBeVisible({ timeout: 15000 });
+		isBobClosed = true;
+		await expect(dmHeader.getByText('Offline', { exact: true })).toBeVisible({ timeout: 15_000 });
 		await capture(page, '20-dm-presence.png');
 	} finally {
-		if (!bobClosed) await bobContext.close();
+		if (!isBobClosed) await bobContext.close();
 	}
 
 	// 7d. unread badge — a peer message seeded by SQL survives reload, disappears on click, and stays read.
