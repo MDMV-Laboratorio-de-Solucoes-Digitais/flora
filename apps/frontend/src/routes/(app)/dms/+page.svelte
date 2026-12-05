@@ -424,9 +424,11 @@
 		} catch {
 			// Catch-up é best-effort: falha não bloqueia a conversa.
 		} finally {
-			pendingDmUpdates.clear();
-			pendingDmDeletes.clear();
-			isLoadingMessages = false;
+			if (selectedConversationId === conversationId) {
+				pendingDmUpdates.clear();
+				pendingDmDeletes.clear();
+				isLoadingMessages = false;
+			}
 		}
 	}
 
