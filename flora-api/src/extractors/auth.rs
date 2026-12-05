@@ -268,89 +268,87 @@ mod tests {
     use axum::http::Request;
     use flora_core::config::Config;
     use flora_core::utils::jwt::{FloraClaims, encode_token};
+    use std::sync::Arc;
 
     fn make_test_app_state(config: &Config) -> AppState {
         let pool = sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
             .unwrap_or_else(|_| panic!("pool creation failed"));
         AppState {
-            db_pool: std::sync::Arc::new(pool),
-            config: std::sync::Arc::new(config.clone()),
-            rbac_service: std::sync::Arc::new(flora_core::services::RbacService::new(
-                std::sync::Arc::new(flora_core::repositories::PgRoleRepository::new(
+            db_pool: Arc::new(pool),
+            config: Arc::new(config.clone()),
+            rbac_service: Arc::new(flora_core::services::RbacService::new(
+                Arc::new(flora_core::repositories::PgRoleRepository::new(
                     sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
                         .unwrap_or_else(|_| panic!("pool")),
                 )),
-                std::sync::Arc::new(flora_core::repositories::PgMembershipRepository::new(
-                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                        .unwrap_or_else(|_| panic!("pool")),
-                )),
-            )),
-            session_service: std::sync::Arc::new(flora_core::services::SessionService::new(
-                std::sync::Arc::new(flora_core::repositories::PgSessionRepository::new(
+                Arc::new(flora_core::repositories::PgMembershipRepository::new(
                     sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
                         .unwrap_or_else(|_| panic!("pool")),
                 )),
             )),
-            organization_service: std::sync::Arc::new(
-                flora_core::services::OrganizationService::new(
-                    std::sync::Arc::new(flora_core::repositories::PgOrganizationRepository::new(
-                        sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                            .unwrap_or_else(|_| panic!("pool")),
-                    )),
-                    std::sync::Arc::new(flora_core::repositories::PgMembershipRepository::new(
-                        sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                            .unwrap_or_else(|_| panic!("pool")),
-                    )),
-                    std::sync::Arc::new(flora_core::repositories::PgRoleRepository::new(
-                        sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                            .unwrap_or_else(|_| panic!("pool")),
-                    )),
+            session_service: Arc::new(flora_core::services::SessionService::new(Arc::new(
+                flora_core::repositories::PgSessionRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
                 ),
-            ),
-            workspace_service: std::sync::Arc::new(flora_core::services::WorkspaceService::new(
-                std::sync::Arc::new(flora_core::repositories::PgWorkspaceRepository::new(
+            ))),
+            organization_service: Arc::new(flora_core::services::OrganizationService::new(
+                Arc::new(flora_core::repositories::PgOrganizationRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                )),
+                Arc::new(flora_core::repositories::PgMembershipRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                )),
+                Arc::new(flora_core::repositories::PgRoleRepository::new(
                     sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
                         .unwrap_or_else(|_| panic!("pool")),
                 )),
             )),
-            channel_service: std::sync::Arc::new(flora_core::services::ChannelService::new(
-                std::sync::Arc::new(flora_core::repositories::PgChannelRepository::new(
+            workspace_service: Arc::new(flora_core::services::WorkspaceService::new(Arc::new(
+                flora_core::repositories::PgWorkspaceRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                ),
+            ))),
+            channel_service: Arc::new(flora_core::services::ChannelService::new(Arc::new(
+                flora_core::repositories::PgChannelRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                ),
+            ))),
+            message_service: Arc::new(flora_core::services::MessageService::new(Arc::new(
+                flora_core::repositories::PgMessageRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                ),
+            ))),
+            task_service: Arc::new(flora_core::services::TaskService::new(Arc::new(
+                flora_core::repositories::PgTaskRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                ),
+            ))),
+            file_service: Arc::new(flora_core::services::FileService::new(
+                Arc::new(flora_core::repositories::PgFileRepository::new(
+                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
+                        .unwrap_or_else(|_| panic!("pool")),
+                )),
+                Arc::new(flora_core::config::storage::StorageConfig::default()),
+            )),
+            notification_service: Arc::new(flora_core::services::NotificationService::new(
+                Arc::new(flora_core::repositories::PgNotificationRepository::new(
                     sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
                         .unwrap_or_else(|_| panic!("pool")),
                 )),
             )),
-            message_service: std::sync::Arc::new(flora_core::services::MessageService::new(
-                std::sync::Arc::new(flora_core::repositories::PgMessageRepository::new(
-                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                        .unwrap_or_else(|_| panic!("pool")),
-                )),
-            )),
-            task_service: std::sync::Arc::new(flora_core::services::TaskService::new(
-                std::sync::Arc::new(flora_core::repositories::PgTaskRepository::new(
-                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                        .unwrap_or_else(|_| panic!("pool")),
-                )),
-            )),
-            file_service: std::sync::Arc::new(flora_core::services::FileService::new(
-                std::sync::Arc::new(flora_core::repositories::PgFileRepository::new(
-                    sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                        .unwrap_or_else(|_| panic!("pool")),
-                )),
-                std::sync::Arc::new(flora_core::config::storage::StorageConfig::default()),
-            )),
-            notification_service: std::sync::Arc::new(
-                flora_core::services::NotificationService::new(std::sync::Arc::new(
-                    flora_core::repositories::PgNotificationRepository::new(
-                        sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test")
-                            .unwrap_or_else(|_| panic!("pool")),
-                    ),
-                )),
-            ),
             search_service: None,
             messaging_service: None,
             valkey: None,
             oidc_transactions: crate::state::oidc_transactions::OidcTransactionStore::new(None),
             realtime_hub: crate::realtime::create_hub(),
+            presence: Arc::new(crate::realtime::PresenceTracker::default()),
         }
     }
 

@@ -2096,3 +2096,20 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `CORRECAO`.
 - **Gates remotos**: `[NV]` até PR.
 - **Rollback**: reverter commit; sem dados.
+
+## Ciclo 159 - 2026-12-04 (presença em DMs)
+
+**session_title:** `flora - presença em DMs (159)` · **session_id:** `orch-20261204T-159-dm-presence`.
+- **Decisão 80/20**: `IMPLEMENTACAO` - `impacto 4 × confiança 4 × fechamento 3 × esforço-¹ 3 × risco-¹ 4 = 576/3125`. Indicador Online/Offline no header.
+- **DoD**: Bob conecta -> Alice Online; fecha -> Offline; sem schema; canais/DMs unaffected.
+- **Classificação**: `IMPLEMENTACAO`.
+- **Gates remotos**: `[NV]` até PR.
+- **Rollback**: reverter merge; sem dados.
+
+## Ciclo 159 - 2026-12-05 (presença em DMs) — fechamento
+
+**session_title:** `flora - presença em DMs (159)` · **session_id:** `orch-20261204T-159-dm-presence`.
+- **Merge 159**: #554 `024f8ad676`; reconciliação #555 `cd2bf520c7`; dev `cd2bf520c7`, main `f81e444e83` (0.32.1).
+- **Evidência**: `[EV]` local fmt/clippy/129 unit/frontend check/lint/19 unit/build; E2E 2 passed (6.8m), `20-dm-presence.png`; remoto #554 e2e 8m23/8m25 verdes; ACR159B correct.
+- **Promoção 0.32.2**: PR #556 CLEAN, escalado ao SWE; merge/deploy humanos.
+- **Rollback**: reverter merge; sem schema.
