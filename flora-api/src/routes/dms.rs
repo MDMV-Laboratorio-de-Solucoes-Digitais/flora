@@ -34,6 +34,8 @@ use crate::tenant::ensure_user_in_org_in_tx;
 pub struct ListDmMessagesQuery {
     /// Maximum number of messages to return (default 50, clamped to 1..=100).
     pub limit: Option<i64>,
+    /// When set, only messages with an id greater than this UUID are returned.
+    pub after: Option<String>,
 }
 
 /// Request body for opening a conversation.
@@ -450,6 +452,15 @@ async fn list_messages(
 ) -> Result<Json<DmMessageListResponse>> {
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
+    let after = params
+        .after
+        .as_deref()
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|_| Error::Validation {
+            field: "after".to_string(),
+            message: "invalid message cursor".to_string(),
+        })?;
     let limit = params.limit.unwrap_or(50).clamp(1, 100);
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
@@ -463,9 +474,27 @@ async fn list_messages(
         .await?
         .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
 
-        let messages =
-            PgDmRepository::list_messages_in_tx(tenant.executor(), org_id, conversation_id, limit)
-                .await?;
+        let messages = match after {
+            Some(after) => {
+                PgDmRepository::list_messages_after_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    conversation_id,
+                    after,
+                    limit,
+                )
+                .await?
+            }
+            None => {
+                PgDmRepository::list_messages_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    conversation_id,
+                    limit,
+                )
+                .await?
+            }
+        };
         let messages = enrich_messages(&state, tenant.executor(), org_id, messages).await?;
         Ok(Json(DmMessageListResponse { messages }))
     }

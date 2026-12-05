@@ -459,6 +459,36 @@ mod db_dms {
                 && messages[1]["content"].as_str() == Some("segunda mensagem"),
             "expected ascending order: {listed}"
         );
+        let first_message_id = message_id(&messages[0])?;
+
+        let (status, after) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?after={first_message_id}"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "after list: {status} {after}");
+        let after_messages = listed_messages(&after)?;
+        anyhow::ensure!(
+            after_messages.len() == 1
+                && after_messages[0]["content"].as_str() == Some("segunda mensagem"),
+            "expected only the message after the cursor: {after}"
+        );
+
+        let (status, invalid) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?after=not-a-uuid"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid after cursor must be 422: {status} {invalid}"
+        );
 
         Ok(())
     }

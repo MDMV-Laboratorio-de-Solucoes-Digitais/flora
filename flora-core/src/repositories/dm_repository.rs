@@ -297,6 +297,38 @@ impl PgDmRepository {
         Ok(messages)
     }
 
+    /// Lists up to `limit` messages of a conversation ordered ascending by
+    /// `created_at`, starting strictly after `after`, through an already
+    /// tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_messages_after_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        after: Uuid,
+        limit: i64,
+    ) -> Result<Vec<DmMessage>> {
+        let limit = limit.clamp(1, 100);
+        let messages = sqlx::query_as::<_, DmMessage>(
+            "SELECT id, conversation_id, organization_id, sender_id, content, created_at, updated_at
+             FROM dm_messages
+             WHERE conversation_id = $1 AND organization_id = $2 AND id > $3
+             ORDER BY created_at ASC, id ASC
+             LIMIT $4",
+        )
+        .bind(conversation_id)
+        .bind(org_id)
+        .bind(after)
+        .bind(limit)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(messages)
+    }
+
     /// Persists a direct message and bumps its conversation's `updated_at`
     /// through an already tenant-bound transaction executor.
     ///
