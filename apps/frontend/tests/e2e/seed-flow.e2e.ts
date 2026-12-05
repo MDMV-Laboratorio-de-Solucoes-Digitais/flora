@@ -587,7 +587,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 		await expect(page.getByRole('heading', { name: t['projects.title'], level: 1 })).toBeVisible();
 		await page.goto('/dms');
 		await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
-		await page.getByRole('button', { name: bobDisplayName, exact: true }).click();
+		await page.getByRole('button', { name: 'Bob Builder', exact: true }).click();
 		await expect(page.locator('article[data-message-id]')).toHaveCount(0);
 		const dmHeader = page.getByRole('heading', { name: 'Bob Builder', level: 2 }).locator('..');
 		await expect(dmHeader.getByText('Online', { exact: true })).toBeVisible();
