@@ -156,6 +156,23 @@ export async function fetchDmUnreadCount(): Promise<number> {
 	return response.unread_count;
 }
 
+export interface ApiDmPresence {
+	user_id: string;
+	online: boolean;
+}
+
+export interface DmPresence {
+	userId: string;
+	online: boolean;
+}
+
+export async function getDmPresence(conversationId: string): Promise<DmPresence> {
+	const response = await ApiClient.request<ApiDmPresence>(
+		`/api/v1/dms/${encodeURIComponent(conversationId)}/presence`
+	);
+	return { userId: response.user_id, online: response.online };
+}
+
 export async function deleteDmMessage(conversationId: string, messageId: string): Promise<void> {
 	await ApiClient.request<void>(
 		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
