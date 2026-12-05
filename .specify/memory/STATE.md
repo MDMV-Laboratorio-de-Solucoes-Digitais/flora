@@ -2113,3 +2113,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Evidência**: `[EV]` local fmt/clippy/129 unit/frontend check/lint/19 unit/build; E2E 2 passed (6.8m), `20-dm-presence.png`; remoto #554 e2e 8m23/8m25 verdes; ACR159B correct.
 - **Promoção 0.32.2**: PR #556 CLEAN, escalado ao SWE; merge/deploy humanos.
 - **Rollback**: reverter merge; sem schema.
+
+## Ciclo 160 - 2026-12-05 (snapshot de presença em DM)
+
+**session_title:** `flora - snapshot presença DM (160)` · **session_id:** `orch-20261205T-160-dm-presence-snapshot`.
+- **Decisão 80/20**: `IMPLEMENTACAO` - snapshot REST de presença ao abrir DM (gap do ciclo 159: sem estado inicial). `impacto 4 × confiança 4 × fechamento 4 × esforço-¹ 4 × risco-¹ 4 = 1024/3125`.
+- **DoD**: abrir DM com par já online mostra Online imediatamente (snapshot); fechar socket do par mostra Offline (regressão realtime); endpoint guardado (tenant/participant); sem schema.
+- **Evidência local**: `[EV]` fmt/clippy (`-D warnings`) PASS; `cargo test -p flora-api --lib realtime::tests` 4 passed; contrato DB `db_dm_presence_reports_online_peer_and_forbids_non_participant` 1 passed (postgres 127.0.0.1:5432/flora); frontend lint/check/unit(27 files,130 tests)/build PASS.
+- **Promoção 0.32.2**: PR #556 merged por SWE (merge `ab92b94ed5`); reconciliação `main->dev` PR #558 merged (`c7e267dd53`).
+- **Gates remotos**: `[NV]` até PR/CI.
+- **Rollback**: reverter merge; sem migration.

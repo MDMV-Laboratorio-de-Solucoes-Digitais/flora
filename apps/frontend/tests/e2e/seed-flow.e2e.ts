@@ -581,7 +581,11 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 		await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
 		await capture(page, '20-dm-realtime-edit-delete.png');
 
-		// Presence: while Bob's socket is live, Alice sees him Online in the DM header.
+		// Presence snapshot: Alice reloads /dms while Bob's socket is live;
+		// remount resets local presence state, so Online must come from the REST snapshot.
+		await page.reload();
+		await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 		const dmHeader = page.getByRole('heading', { name: 'Bob Builder', level: 2 }).locator('..');
 		await expect(dmHeader.getByText('Online', { exact: true })).toBeVisible();
 

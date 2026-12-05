@@ -251,6 +251,15 @@ impl PresenceTracker {
         drop(counts);
         changed
     }
+
+    /// Returns whether `user` currently has at least one live connection.
+    #[must_use]
+    pub fn is_online(&self, user: Uuid) -> bool {
+        let counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
+        let online = counts.get(&user).is_some_and(|count| *count > 0);
+        drop(counts);
+        online
+    }
 }
 
 #[cfg(test)]
@@ -284,5 +293,24 @@ mod tests {
         assert!(!tracker.leave(user));
         assert!(tracker.leave(user));
         assert!(!tracker.leave(user));
+    }
+
+    #[test]
+    fn presence_is_online_reflects_active_connections() {
+        let tracker = PresenceTracker::default();
+        let user = Uuid::now_v7();
+        let other = Uuid::now_v7();
+
+        assert!(!tracker.is_online(user));
+        assert!(tracker.enter(user));
+        assert!(tracker.is_online(user));
+        assert!(!tracker.enter(user));
+        assert!(tracker.is_online(user));
+
+        assert!(!tracker.leave(user));
+        assert!(tracker.is_online(user));
+        assert!(tracker.leave(user));
+        assert!(!tracker.is_online(user));
+        assert!(!tracker.is_online(other));
     }
 }
