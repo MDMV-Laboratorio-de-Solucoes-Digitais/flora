@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { applyDmMessageBuffers, mergeDmMessages } from '$lib/utils/dmMessages';
 	import { goto } from '$app/navigation';
 	import {
 		listDms,
@@ -216,18 +217,17 @@
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
 			const pendingForConversation = messages.filter((item) => item.conversationId === id);
-			const pendingUpdates = pendingDmUpdates;
-			const pendingDeletes = pendingDmDeletes;
+			const merged = mergeDmMessages(
+				result,
+				pendingForConversation,
+				pendingDmUpdates,
+				pendingDmDeletes
+			);
+			const hasPending = pendingDmUpdates.size > 0 || pendingDmDeletes.size > 0;
 			pendingDmUpdates = new SvelteMap();
 			pendingDmDeletes = new SvelteSet();
-			const merged = [
-				...result.filter((item) => !pendingDeletes.has(item.id)),
-				...pendingForConversation.filter(
-					(item) => !pendingDeletes.has(item.id) && result.every((loaded) => loaded.id !== item.id)
-				)
-			].map((item) => pendingUpdates.get(item.id) ?? item);
 			messages = merged;
-			if (pendingUpdates.size > 0 || pendingDeletes.size > 0) {
+			if (hasPending) {
 				const last = merged.at(-1) ?? null;
 				conversations = conversations.map((conversation) =>
 					conversation.id === id
@@ -452,6 +452,11 @@
 					: conversation
 			);
 			if (selectedConversationId !== conversationId) return;
+			if (isLoadingMessages) {
+				messages = applyDmMessageBuffers(messages, pendingDmUpdates, pendingDmDeletes);
+				pendingDmUpdates.clear();
+				pendingDmDeletes.clear();
+			}
 			messageRequest += 1;
 			isLoadingMessages = false;
 			if (messages.every((item) => item.id !== message.id)) {

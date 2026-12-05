@@ -2068,3 +2068,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO`.
 - **Gates remotos**: `[NV]` até o PR.
 - **Rollback**: reverter merge; sem schema/dados.
+
+## Ciclo 156 - 2026-12-04 (buffer de DM ao enviar durante listagem)
+
+**session_title:** `flora - buffer de DM ao enviar durante listagem (156)` · **session_id:** `orch-20261204T-156-dm-load-buffer`.
+
+- **Decisão 80/20**: `CORRECAO` - `impacto 2 × confiança 5 × fechamento 2 × esforço-¹ 5 × risco-¹ 5 = 500/3125`. Fecha o resíduo P3 do ACR155: envio durante fetch descartava update/delete bufferizados.
+- **DoD**: `sendMessage` aplica buffers antes de invalidar o fetch; helpers puros testados; check/lint/unit/build verdes; sem backend/schema.
+- **Classificação**: `CORRECAO`.
+- **Gates remotos**: `[NV]` até o PR.
+- **Rollback**: reverter commit; sem dados.
