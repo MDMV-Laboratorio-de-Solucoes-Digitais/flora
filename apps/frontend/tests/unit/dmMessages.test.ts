@@ -58,6 +58,7 @@ describe('dmMessages', () => {
 				return [];
 			},
 			() => [anchor],
+			() => ({ updates: new Map(), deletes: new Set() }),
 			() => true
 		);
 

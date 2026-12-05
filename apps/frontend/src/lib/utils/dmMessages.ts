@@ -32,6 +32,7 @@ export async function fetchDmCatchUp(
 	lastId: string,
 	fetchPage: (after: string) => Promise<DmMessage[]>,
 	readCurrent: () => DmMessage[],
+	readBuffers: () => { updates: Map<string, DmMessage>; deletes: Set<string> },
 	shouldContinue: () => boolean
 ): Promise<DmMessage[]> {
 	let combined = readCurrent();
@@ -40,6 +41,8 @@ export async function fetchDmCatchUp(
 		if (!shouldContinue()) return readCurrent();
 		const missed = await fetchPage(cursor);
 		if (!shouldContinue()) return readCurrent();
+		const buffers = readBuffers();
+		combined = applyDmMessageBuffers(combined, buffers.updates, buffers.deletes);
 		combined = mergeDmMessages(combined, [...readCurrent(), ...missed], new Map(), new Set());
 		if (missed.length === 0) return combined;
 		const next = missed.at(-1)?.id;

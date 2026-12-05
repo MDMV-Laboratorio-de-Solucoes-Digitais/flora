@@ -394,11 +394,13 @@
 		if (!conversationId || selectedConversationId !== conversationId) return;
 		const lastId = messages.at(-1)?.id;
 		if (!lastId || isLoadingMessages) return;
+		isLoadingMessages = true;
 		try {
 			const merged = await fetchDmCatchUp(
 				lastId,
 				(after) => listDmMessages(conversationId, after, 100),
 				() => messages,
+				() => ({ updates: pendingDmUpdates, deletes: pendingDmDeletes }),
 				() => selectedConversationId === conversationId
 			);
 			if (selectedConversationId !== conversationId) return;
@@ -421,6 +423,10 @@
 			void scrollToLatest();
 		} catch {
 			// Catch-up é best-effort: falha não bloqueia a conversa.
+		} finally {
+			pendingDmUpdates.clear();
+			pendingDmDeletes.clear();
+			isLoadingMessages = false;
 		}
 	}
 
