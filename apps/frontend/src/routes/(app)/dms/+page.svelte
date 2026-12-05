@@ -223,10 +223,11 @@
 				pendingDmUpdates,
 				pendingDmDeletes
 			);
+			const hasPending = pendingDmUpdates.size > 0 || pendingDmDeletes.size > 0;
 			pendingDmUpdates = new SvelteMap();
 			pendingDmDeletes = new SvelteSet();
 			messages = merged;
-			if (pendingDmUpdates.size > 0 || pendingDmDeletes.size > 0) {
+			if (hasPending) {
 				const last = merged.at(-1) ?? null;
 				conversations = conversations.map((conversation) =>
 					conversation.id === id
