@@ -97,6 +97,7 @@ mod db_notifications {
             valkey: None,
             oidc_transactions: OidcTransactionStore::new(None),
             realtime_hub: flora_api::realtime::create_hub(),
+            presence: Arc::new(flora_api::realtime::PresenceTracker::default()),
         }
     }
 

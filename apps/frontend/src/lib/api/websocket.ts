@@ -50,6 +50,7 @@ export type WsEnvelope =
 			type: 'DirectMessageDeleted';
 			payload?: { conversation_id?: string; message?: WsDmMessagePayload };
 	  }
+	| { type: 'PresenceChanged'; payload?: { user_id?: string; online?: boolean } }
 	| { type: 'Pong'; payload?: Record<string, unknown> }
 	| { type: 'Error'; payload?: { code?: string; message?: string } & Record<string, unknown> }
 	| { type: string; payload?: unknown };
@@ -114,6 +115,7 @@ export class WsClient {
 	private dmDeleteListeners = new Set<
 		(conversationId: string, message: WsDmMessagePayload) => void
 	>();
+	private presenceListeners = new Set<(userId: string, isOnline: boolean) => void>();
 
 	isConnected = false;
 	lastKnownMessageId: string | null = null;
@@ -355,6 +357,15 @@ export class WsClient {
 				}
 				return;
 			}
+			case 'PresenceChanged': {
+				const userId = payload?.user_id;
+				const isOnline = payload?.online;
+				if (typeof userId !== 'string' || typeof isOnline !== 'boolean') return;
+				for (const listener of this.presenceListeners) {
+					listener(userId, isOnline);
+				}
+				return;
+			}
 			case 'Error': {
 				if (isAuthFailureEnvelope(envelope)) {
 					this.handleAuthFailure();
@@ -416,6 +427,12 @@ export class WsClient {
 		this.dmCatchupListeners.add(listener);
 		return () => {
 			this.dmCatchupListeners.delete(listener);
+		};
+	}
+	onPresence(listener: (userId: string, isOnline: boolean) => void) {
+		this.presenceListeners.add(listener);
+		return () => {
+			this.presenceListeners.delete(listener);
 		};
 	}
 

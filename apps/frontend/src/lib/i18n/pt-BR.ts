@@ -148,6 +148,8 @@ export const t = {
 	'dms.chooseConversation': 'Selecione uma conversa para ver as mensagens.',
 	'dms.unreadCount': 'Não lidas: {count}',
 	'dms.unreadCountTotal': 'Não lidas no total: {count}',
+	'dms.online': 'Online',
+	'dms.offline': 'Offline',
 	'chat.selectChannel': 'Selecione um canal para ver as mensagens.',
 	'chat.loading': 'Carregando mensagens…',
 	'chat.author': 'Usuário {id}',

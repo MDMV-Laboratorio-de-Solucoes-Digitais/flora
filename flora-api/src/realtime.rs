@@ -3,6 +3,9 @@
 //! Postgres remains authoritative; this hub provides best-effort fanout to
 //! connected WebSocket clients on the same node.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+
 use serde::Serialize;
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -56,6 +59,17 @@ pub enum RealtimeEvent {
         conversation_id: Uuid,
         /// Canonical direct-message payload.
         message: DmMessageEventPayload,
+    },
+    /// A user's presence changed (best-effort, in-process only).
+    ///
+    /// Published when a user's first WebSocket connection opens (`online = true`)
+    /// and when their last connection closes (`online = false`). Counts are
+    /// per-node and best-effort; Postgres is not authoritative for presence.
+    PresenceChanged {
+        /// User whose presence changed.
+        user_id: Uuid,
+        /// Whether the user is now online.
+        online: bool,
     },
 }
 
@@ -133,6 +147,8 @@ pub enum HubTarget {
     Channel(Uuid),
     /// A direct-message conversation subscription.
     Conversation(Uuid),
+    /// An organization-wide broadcast (delivered to every socket in the org).
+    Organization,
 }
 
 /// Envelope published through the in-process hub.
@@ -170,6 +186,16 @@ impl HubEnvelope {
             event,
         }
     }
+
+    /// Creates a new organization-scoped hub envelope.
+    #[must_use]
+    pub const fn for_org(organization_id: Uuid, event: RealtimeEvent) -> Self {
+        Self {
+            organization_id,
+            target: HubTarget::Organization,
+            event,
+        }
+    }
 }
 
 /// Creates a new realtime hub sender.
@@ -184,9 +210,52 @@ pub fn publish(tx: &broadcast::Sender<HubEnvelope>, envelope: HubEnvelope) {
     let _ = tx.send(envelope);
 }
 
+/// Tracks live WebSocket connections per user for best-effort presence.
+///
+/// Counts are in-process and per-node: a restart clears them, and Postgres is
+/// never authoritative for presence. `enter` and `leave` report only the 0->1
+/// and 1->0 transitions so callers publish at most one event per transition.
+#[derive(Debug, Default)]
+pub struct PresenceTracker {
+    counts: Mutex<HashMap<Uuid, usize>>,
+}
+
+impl PresenceTracker {
+    /// Records a new connection for `user`.
+    ///
+    /// Returns `true` only on the 0->1 transition.
+    #[must_use]
+    pub fn enter(&self, user: Uuid) -> bool {
+        let mut counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = counts.entry(user).or_insert(0);
+        *count += 1;
+        let changed = *count == 1;
+        drop(counts);
+        changed
+    }
+
+    /// Records a closed connection for `user`.
+    ///
+    /// Returns `true` only on the 1->0 transition.
+    #[must_use]
+    pub fn leave(&self, user: Uuid) -> bool {
+        let mut counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(count) = counts.get_mut(&user) else {
+            return false;
+        };
+        *count -= 1;
+        let changed = *count == 0;
+        if changed {
+            let _ = counts.remove(&user);
+        }
+        drop(counts);
+        changed
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::resolve_sender_name;
+    use super::{PresenceTracker, Uuid, resolve_sender_name};
 
     #[test]
     fn resolve_sender_name_prefers_trimmed_display_name() {
@@ -203,5 +272,17 @@ mod tests {
             Some("bob@acme.test".to_string())
         );
         assert_eq!(resolve_sender_name("   ", "  "), None);
+    }
+
+    #[test]
+    fn presence_reports_only_first_and_last_connection() {
+        let tracker = PresenceTracker::default();
+        let user = Uuid::now_v7();
+
+        assert!(tracker.enter(user));
+        assert!(!tracker.enter(user));
+        assert!(!tracker.leave(user));
+        assert!(tracker.leave(user));
+        assert!(!tracker.leave(user));
     }
 }
