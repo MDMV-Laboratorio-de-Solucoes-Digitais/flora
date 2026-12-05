@@ -486,8 +486,8 @@ mod db_dms {
         )
         .await?;
         anyhow::ensure!(
-            status == StatusCode::UNPROCESSABLE_ENTITY || !status.is_success(),
-            "invalid after cursor must be rejected: {status} {invalid}"
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid after cursor must be 422: {status} {invalid}"
         );
 
         Ok(())
