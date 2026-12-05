@@ -2058,3 +2058,23 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `IMPLEMENTACAO`.
 - **Gates remotos**: `[NV]` até observação ao vivo no PR.
 - **Rollback**: rever o merge; sem schema/dados. Clientes antigos ignoram os novos tipos.
+
+## Ciclo 155 - 2026-12-04 (realtime de edição/exclusão)
+
+**session_title:** `flora - realtime de edição/exclusão (155)` · **session_id:** `orch-20261204T-155-dm-realtime-edit-delete`.
+
+- **Decisão 80/20**: `IMPLEMENTACAO` - `impacto 4 × confiança 5 × fechamento 4 × esforço-¹ 3 × risco-¹ 4 = 960/3125`. Completa create/update/delete de DMs em tempo real; consumidor: participante com conversa aberta.
+- **DoD**: Bob edita -> Alice vê conteúdo/badge; Bob exclui -> Alice vê remoção/preview; REST 200/204 inalterado; canais sem regressão; sem migration.
+- **Classificação**: `IMPLEMENTACAO`.
+- **Gates remotos**: `[NV]` até o PR.
+- **Rollback**: reverter merge; sem schema/dados.
+
+## Ciclo 156 - 2026-12-04 (buffer de DM ao enviar durante listagem)
+
+**session_title:** `flora - buffer de DM ao enviar durante listagem (156)` · **session_id:** `orch-20261204T-156-dm-load-buffer`.
+
+- **Decisão 80/20**: `CORRECAO` - `impacto 2 × confiança 5 × fechamento 2 × esforço-¹ 5 × risco-¹ 5 = 500/3125`. Fecha o resíduo P3 do ACR155: envio durante fetch descartava update/delete bufferizados.
+- **DoD**: `sendMessage` aplica buffers antes de invalidar o fetch; helpers puros testados; check/lint/unit/build verdes; sem backend/schema.
+- **Classificação**: `CORRECAO`.
+- **Gates remotos**: `[NV]` até o PR.
+- **Rollback**: reverter commit; sem dados.

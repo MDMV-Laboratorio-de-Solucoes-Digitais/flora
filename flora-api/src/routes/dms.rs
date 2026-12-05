@@ -605,6 +605,27 @@ async fn edit_message(
     .await;
 
     let resp = finish_tenant_tx(tenant, outcome).await?;
+
+    realtime::publish(
+        &state.realtime_hub,
+        HubEnvelope::for_conversation(
+            org_id,
+            conversation_id,
+            RealtimeEvent::DirectMessageUpdated {
+                conversation_id,
+                message: DmMessageEventPayload {
+                    id: resp.id.clone(),
+                    conversation_id: resp.conversation_id.clone(),
+                    sender_id: resp.sender_id.clone(),
+                    sender_name: resp.sender_name.clone(),
+                    sender_avatar_url: resp.sender_avatar_url.clone(),
+                    content: resp.content.clone(),
+                    created_at: resp.created_at.clone(),
+                    updated_at: resp.updated_at.clone(),
+                },
+            },
+        ),
+    );
     Ok(Json(resp))
 }
 
@@ -649,10 +670,31 @@ async fn delete_message(
             message_id,
         )
         .await?;
-        Ok(())
+        Ok(message)
     }
     .await;
 
-    finish_tenant_tx(tenant, outcome).await?;
+    let message = finish_tenant_tx(tenant, outcome).await?;
+
+    realtime::publish(
+        &state.realtime_hub,
+        HubEnvelope::for_conversation(
+            org_id,
+            conversation_id,
+            RealtimeEvent::DirectMessageDeleted {
+                conversation_id,
+                message: DmMessageEventPayload {
+                    id: message.id.to_string(),
+                    conversation_id: message.conversation_id.to_string(),
+                    sender_id: message.sender_id.to_string(),
+                    sender_name: None,
+                    sender_avatar_url: None,
+                    content: message.content,
+                    created_at: message.created_at.to_rfc3339(),
+                    updated_at: message.updated_at.to_rfc3339(),
+                },
+            },
+        ),
+    );
     Ok(StatusCode::NO_CONTENT)
 }

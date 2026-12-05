@@ -545,7 +545,40 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 		// The selected conversation marks the incoming peer message read as it arrives.
 		const markReadResponse = await incomingMarkRead;
 		expect(markReadResponse.status()).toBe(204);
+
 		await capture(page, '19-dm-realtime.png');
+		// Live edit: Bob edits his message; Alice must see the edited text and badge without reloading.
+		const editedRealtimeMessage = `${realtimeMessage} editada`;
+		await bobPage
+			.locator('article[data-message-id]', { hasText: realtimeMessage })
+			.getByRole('button', { name: /Editar mensagem/ })
+			.click();
+		await bobPage
+			.getByRole('textbox', { name: t['chat.editPlaceholder'] })
+			.fill(editedRealtimeMessage);
+		await bobPage.getByRole('button', { name: t['chat.save'], exact: true }).click();
+		const editedRealtimeRow = bobPage.locator('article[data-message-id]', {
+			hasText: editedRealtimeMessage
+		});
+		await expect(editedRealtimeRow).toHaveCount(1);
+		await expect(editedRealtimeRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
+
+		const aliceEditedRealtimeRow = page.locator('article[data-message-id]', {
+			hasText: editedRealtimeMessage
+		});
+		await expect(aliceEditedRealtimeRow).toHaveCount(1);
+		await expect(aliceEditedRealtimeRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
+
+		// Live delete: Bob deletes his message; Alice must drop the row without reloading.
+		await editedRealtimeRow.getByRole('button', { name: /Excluir mensagem/ }).click();
+		await editedRealtimeRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
+		await expect(
+			bobPage.locator('article[data-message-id]', { hasText: editedRealtimeMessage })
+		).toHaveCount(0);
+
+		await expect(page.locator('article[data-message-id]')).toHaveCount(0);
+		await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
+		await capture(page, '20-dm-realtime-edit-delete.png');
 	} finally {
 		await bobContext.close();
 	}

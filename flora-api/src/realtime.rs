@@ -43,6 +43,20 @@ pub enum RealtimeEvent {
         /// Canonical direct-message payload.
         message: DmMessageEventPayload,
     },
+    /// An existing direct message was edited.
+    DirectMessageUpdated {
+        /// Conversation where the message was edited.
+        conversation_id: Uuid,
+        /// Canonical direct-message payload.
+        message: DmMessageEventPayload,
+    },
+    /// A direct message was soft-deleted.
+    DirectMessageDeleted {
+        /// Conversation where the message was deleted.
+        conversation_id: Uuid,
+        /// Canonical direct-message payload.
+        message: DmMessageEventPayload,
+    },
 }
 
 /// Canonical direct-message payload carried by realtime events (aligned with REST).

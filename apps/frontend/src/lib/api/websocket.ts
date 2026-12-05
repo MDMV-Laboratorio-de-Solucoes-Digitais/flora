@@ -42,6 +42,14 @@ export type WsEnvelope =
 			type: 'NewDirectMessage';
 			payload?: { conversation_id?: string; message?: WsDmMessagePayload };
 	  }
+	| {
+			type: 'DirectMessageUpdated';
+			payload?: { conversation_id?: string; message?: WsDmMessagePayload };
+	  }
+	| {
+			type: 'DirectMessageDeleted';
+			payload?: { conversation_id?: string; message?: WsDmMessagePayload };
+	  }
 	| { type: 'Pong'; payload?: Record<string, unknown> }
 	| { type: 'Error'; payload?: { code?: string; message?: string } & Record<string, unknown> }
 	| { type: string; payload?: unknown };
@@ -99,6 +107,12 @@ export class WsClient {
 	private activeChannelId: string | null = null;
 	private dmSubscriptions = new Set<string>();
 	private dmListeners = new Set<(conversationId: string, message: WsDmMessagePayload) => void>();
+	private dmUpdateListeners = new Set<
+		(conversationId: string, message: WsDmMessagePayload) => void
+	>();
+	private dmDeleteListeners = new Set<
+		(conversationId: string, message: WsDmMessagePayload) => void
+	>();
 
 	isConnected = false;
 	lastKnownMessageId: string | null = null;
@@ -319,6 +333,22 @@ export class WsClient {
 				}
 				return;
 			}
+			case 'DirectMessageUpdated':
+			case 'DirectMessageDeleted': {
+				const message = payload?.message as WsDmMessagePayload | undefined;
+				if (!message || typeof message.id !== 'string') return;
+				const conversationId =
+					(payload?.conversation_id as string | undefined) ?? message.conversation_id;
+				if (!conversationId) return;
+				const listeners =
+					envelope.type === 'DirectMessageUpdated'
+						? this.dmUpdateListeners
+						: this.dmDeleteListeners;
+				for (const listener of listeners) {
+					listener(conversationId, message);
+				}
+				return;
+			}
 			case 'Error': {
 				if (isAuthFailureEnvelope(envelope)) {
 					this.handleAuthFailure();
@@ -359,6 +389,20 @@ export class WsClient {
 		this.dmListeners.add(listener);
 		return () => {
 			this.dmListeners.delete(listener);
+		};
+	}
+
+	onDmUpdate(listener: (conversationId: string, message: WsDmMessagePayload) => void) {
+		this.dmUpdateListeners.add(listener);
+		return () => {
+			this.dmUpdateListeners.delete(listener);
+		};
+	}
+
+	onDmDelete(listener: (conversationId: string, message: WsDmMessagePayload) => void) {
+		this.dmDeleteListeners.add(listener);
+		return () => {
+			this.dmDeleteListeners.delete(listener);
 		};
 	}
 
