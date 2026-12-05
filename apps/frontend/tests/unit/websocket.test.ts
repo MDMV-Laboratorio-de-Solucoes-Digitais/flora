@@ -299,6 +299,34 @@ describe('WsClient', () => {
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
 
+	it('delivers PresenceChanged to presence listeners without touching channel message state', async () => {
+		const { messageStore } = await import('$lib/state/MessageStore.svelte');
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		client.onPresence(listener);
+
+		client.onEnvelope({ type: 'PresenceChanged', payload: { user_id: 'user-2', online: true } });
+
+		expect(listener).toHaveBeenCalledTimes(1);
+		expect(listener).toHaveBeenCalledWith('user-2', true);
+		expect(messageStore.upsertMessage).not.toHaveBeenCalled();
+		expect(messageStore.removeMessage).not.toHaveBeenCalled();
+		expect(client.lastKnownMessageId).toBeNull();
+	});
+
+	it('stops presence delivery after the onPresence cleanup runs', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		const cleanup = client.onPresence(listener);
+		cleanup();
+
+		client.onEnvelope({ type: 'PresenceChanged', payload: { user_id: 'user-2', online: false } });
+
+		expect(listener).not.toHaveBeenCalled();
+	});
+
 	it('listDmMessages appends the after query param and keeps limit', async () => {
 		requestMock.mockReset();
 		requestMock.mockResolvedValue({ messages: [] });

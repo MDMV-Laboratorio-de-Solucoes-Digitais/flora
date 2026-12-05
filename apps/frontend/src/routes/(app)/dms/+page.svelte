@@ -45,6 +45,7 @@
 	let isDeletingMessage = $state(false);
 	let messageActionError = $state('');
 	let messagesPanel = $state<HTMLElement | null>(null);
+	let peerOnline = $state<boolean | null>(null);
 	let messageRequest = 0;
 	let pendingDmUpdates = new SvelteMap<string, DmMessage>();
 	let pendingDmDeletes = new SvelteSet<string>();
@@ -254,6 +255,7 @@
 	function setSelectedConversation(nextId: string) {
 		if (nextId === selectedConversationId) return;
 		selectedConversationId = nextId;
+		peerOnline = null;
 		draft = '';
 		editingMessageId = null;
 		editDraft = '';
@@ -435,6 +437,14 @@
 	$effect(() => {
 		return wsClient.onDmCatchup((conversationId) => {
 			void catchUpConversation(conversationId);
+		});
+	});
+
+	$effect(() => {
+		return wsClient.onPresence((userId, online) => {
+			if (selectedConversation && userId === selectedConversation.peerId) {
+				peerOnline = online;
+			}
 		});
 	});
 
@@ -652,6 +662,15 @@
 							{/if}
 						</span>
 						<h2 class="font-semibold">{selectedConversation.peerName}</h2>
+						{#if peerOnline !== null}
+							<span class="flex items-center gap-1 text-xs text-muted-foreground">
+								<span
+									class="size-2 rounded-full {peerOnline ? 'bg-flora-bright' : 'bg-muted'}"
+									aria-hidden="true"
+								></span>
+								{peerOnline ? t['dms.online'] : t['dms.offline']}
+							</span>
+						{/if}
 					{:else}
 						<h2 class="font-semibold">{t['dms.chooseConversation']}</h2>
 					{/if}

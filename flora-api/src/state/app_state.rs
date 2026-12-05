@@ -54,6 +54,8 @@ pub struct AppState {
     pub oidc_transactions: OidcTransactionStore,
     /// In-process realtime hub for single-node fanout (best-effort).
     pub realtime_hub: tokio::sync::broadcast::Sender<realtime::HubEnvelope>,
+    /// Best-effort in-process presence tracker for WebSocket connections.
+    pub presence: Arc<realtime::PresenceTracker>,
 }
 
 impl AppState {
@@ -206,6 +208,7 @@ impl AppState {
             valkey,
             oidc_transactions,
             realtime_hub,
+            presence: Arc::new(realtime::PresenceTracker::default()),
         })
     }
 }

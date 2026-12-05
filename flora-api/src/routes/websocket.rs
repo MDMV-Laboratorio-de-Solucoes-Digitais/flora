@@ -135,6 +135,13 @@ pub enum WsServerMessage {
         /// Canonical direct-message payload.
         message: DmMessageEventPayload,
     },
+    /// A user's presence changed (best-effort, in-process only).
+    PresenceChanged {
+        /// User whose presence changed.
+        user_id: Uuid,
+        /// Whether the user is now online.
+        online: bool,
+    },
     /// Message sent confirmation.
     MessageSent {
         /// The unique message ID.
@@ -713,7 +720,8 @@ async fn forward_hub_event(
                 },
                 RealtimeEvent::NewDirectMessage { .. }
                 | RealtimeEvent::DirectMessageUpdated { .. }
-                | RealtimeEvent::DirectMessageDeleted { .. } => return true,
+                | RealtimeEvent::DirectMessageDeleted { .. }
+                | RealtimeEvent::PresenceChanged { .. } => return true,
             }
         }
         HubTarget::Conversation(conversation_id) => {
@@ -742,6 +750,12 @@ async fn forward_hub_event(
                 _ => return true,
             }
         }
+        HubTarget::Organization => match envelope.event {
+            RealtimeEvent::PresenceChanged { user_id, online } => {
+                WsServerMessage::PresenceChanged { user_id, online }
+            }
+            _ => return true,
+        },
     };
     send_ws_response(socket, response).await.is_ok()
 }
@@ -809,6 +823,19 @@ async fn handle_socket(
     let mut hub_rx = state.realtime_hub.subscribe();
     let mut last_verified = Instant::now();
 
+    if state.presence.enter(user_id) {
+        realtime::publish(
+            &state.realtime_hub,
+            HubEnvelope::for_org(
+                org_id,
+                RealtimeEvent::PresenceChanged {
+                    user_id,
+                    online: true,
+                },
+            ),
+        );
+    }
+
     loop {
         tokio::select! {
             biased;
@@ -870,6 +897,19 @@ async fn handle_socket(
         }
     }
 
+    if state.presence.leave(user_id) {
+        realtime::publish(
+            &state.realtime_hub,
+            HubEnvelope::for_org(
+                org_id,
+                RealtimeEvent::PresenceChanged {
+                    user_id,
+                    online: false,
+                },
+            ),
+        );
+    }
+
     tracing::info!(%user_id, %org_id, "WebSocket connection closed");
 }
 
@@ -912,6 +952,32 @@ mod tests {
         };
         let err_json = serde_json::to_string(&err).unwrap_or_default();
         assert!(err_json.contains("FORBIDDEN"));
+    }
+
+    #[test]
+    fn test_ws_presence_changed_round_trip() {
+        let user_id = Uuid::now_v7();
+        let msg = WsServerMessage::PresenceChanged {
+            user_id,
+            online: true,
+        };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert!(json.contains("PresenceChanged"));
+        assert!(json.contains(&user_id.to_string()));
+
+        let parsed: WsServerMessage = match serde_json::from_str(&json) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let WsServerMessage::PresenceChanged {
+            user_id: parsed_id,
+            online,
+        } = parsed
+        else {
+            return;
+        };
+        assert_eq!(parsed_id, user_id);
+        assert!(online);
     }
 
     #[test]
