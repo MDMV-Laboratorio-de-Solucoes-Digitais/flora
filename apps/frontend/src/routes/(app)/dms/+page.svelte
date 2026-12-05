@@ -390,6 +390,28 @@
 		return wsClient.onDmDelete(handleDeletedDm);
 	});
 
+	async function catchUpConversation(conversationId: string) {
+		if (!conversationId || selectedConversationId !== conversationId) return;
+		const lastId = messages.at(-1)?.id;
+		if (!lastId || isLoadingMessages) return;
+		try {
+			const missed = await listDmMessages(conversationId, lastId);
+			if (selectedConversationId !== conversationId || missed.length === 0) return;
+			const merged = mergeDmMessages(messages, missed, new SvelteMap(), new SvelteSet());
+			if (merged.length === messages.length) return;
+			messages = merged;
+			void scrollToLatest();
+		} catch {
+			// Catch-up é best-effort: falha não bloqueia a conversa.
+		}
+	}
+
+	$effect(() => {
+		return wsClient.onDmCatchup((conversationId) => {
+			void catchUpConversation(conversationId);
+		});
+	});
+
 	async function selectConversation(id: string) {
 		if (id === selectedConversationId) {
 			await markConversationRead(id);

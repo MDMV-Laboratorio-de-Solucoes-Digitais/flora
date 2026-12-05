@@ -2078,3 +2078,12 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Classificação**: `CORRECAO`.
 - **Gates remotos**: `[NV]` até o PR.
 - **Rollback**: reverter commit; sem dados.
+
+## Ciclo 157 - 2026-12-04 (catch-up incremental de DMs)
+
+**session_title:** `flora - catch-up incremental de DMs (157)` · **session_id:** `orch-20261204T-157-dm-catchup`.
+- **Decisão 80/20**: `IMPLEMENTACAO` - `impacto 4 × confiança 4 × fechamento 4 × esforço-¹ 3 × risco-¹ 4 = 768/3125`. Recupera mensagens perdidas por lag/reconexão sem reload.
+- **DoD**: `after` retorna posteriores; open dispara fetch/merge; contrato existente cobre; sem migration.
+- **Classificação**: `IMPLEMENTACAO`.
+- **Gates remotos**: `[NV]` até o PR.
+- **Rollback**: reverter merge; sem dados.

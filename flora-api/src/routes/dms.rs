@@ -34,6 +34,8 @@ use crate::tenant::ensure_user_in_org_in_tx;
 pub struct ListDmMessagesQuery {
     /// Maximum number of messages to return (default 50, clamped to 1..=100).
     pub limit: Option<i64>,
+    /// When set, only messages with an id greater than this UUID are returned.
+    pub after: Option<Uuid>,
 }
 
 /// Request body for opening a conversation.
@@ -463,9 +465,27 @@ async fn list_messages(
         .await?
         .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
 
-        let messages =
-            PgDmRepository::list_messages_in_tx(tenant.executor(), org_id, conversation_id, limit)
-                .await?;
+        let messages = match params.after {
+            Some(after) => {
+                PgDmRepository::list_messages_after_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    conversation_id,
+                    after,
+                    limit,
+                )
+                .await?
+            }
+            None => {
+                PgDmRepository::list_messages_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    conversation_id,
+                    limit,
+                )
+                .await?
+            }
+        };
         let messages = enrich_messages(&state, tenant.executor(), org_id, messages).await?;
         Ok(Json(DmMessageListResponse { messages }))
     }

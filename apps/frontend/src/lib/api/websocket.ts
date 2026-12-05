@@ -107,6 +107,7 @@ export class WsClient {
 	private activeChannelId: string | null = null;
 	private dmSubscriptions = new Set<string>();
 	private dmListeners = new Set<(conversationId: string, message: WsDmMessagePayload) => void>();
+	private dmCatchupListeners = new Set<(conversationId: string) => void>();
 	private dmUpdateListeners = new Set<
 		(conversationId: string, message: WsDmMessagePayload) => void
 	>();
@@ -190,6 +191,11 @@ export class WsClient {
 			}
 			for (const conversationId of this.dmSubscriptions) {
 				this.sendDmSubscribe(conversationId);
+			}
+			for (const listener of this.dmCatchupListeners) {
+				for (const conversationId of this.dmSubscriptions) {
+					listener(conversationId);
+				}
 			}
 		});
 
@@ -403,6 +409,13 @@ export class WsClient {
 		this.dmDeleteListeners.add(listener);
 		return () => {
 			this.dmDeleteListeners.delete(listener);
+		};
+	}
+
+	onDmCatchup(listener: (conversationId: string) => void) {
+		this.dmCatchupListeners.add(listener);
+		return () => {
+			this.dmCatchupListeners.delete(listener);
 		};
 	}
 
