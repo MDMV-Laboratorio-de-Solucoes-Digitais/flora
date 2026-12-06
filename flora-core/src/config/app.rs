@@ -144,6 +144,11 @@ impl AppConfig {
                 "trusted_proxy_hops must be <= {MAX_TRUSTED_PROXY_HOPS}"
             )));
         }
+        if self.env == "production" && self.trusted_proxy_hops == 0 {
+            tracing::warn!(
+                "trusted_proxy_hops is 0 in production: rate limiting keys on the proxy peer;                  set FLORA_APP__TRUSTED_PROXY_HOPS to the number of trusted proxies in front of the API"
+            );
+        }
         Ok(())
     }
 }
@@ -192,6 +197,15 @@ mod tests {
     fn trusted_proxy_hops_at_max_is_accepted() {
         let mut cfg = config();
         cfg.trusted_proxy_hops = super::MAX_TRUSTED_PROXY_HOPS;
+        assert!(cfg.validate().is_ok());
+    }
+
+    #[test]
+    fn trusted_proxy_hops_zero_in_production_warns_but_passes() {
+        let mut cfg = config();
+        cfg.env = "production".to_owned();
+        cfg.jwt_secret = "t".repeat(32);
+        cfg.trusted_proxy_hops = 0;
         assert!(cfg.validate().is_ok());
     }
 
