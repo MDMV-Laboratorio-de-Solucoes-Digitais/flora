@@ -12,3 +12,16 @@ Execução local em worktree dedicada a partir de `github/dev@2a2cafd7f5`, 2026-
 | S6 | CI remota do PR (frontend-build, rust-build, db-tests, dependency-review) no head exato | `[NV]` até o PR abrir; observado via `gh` antes do merge e registrado em comentário no PR | PENDENTE | — |
 
 Correções durante a execução (antes do PR): resultados de `fetch_add` vinculados (`let _previous`), classificadores `const fn`, `render()` com `writeln!` (clippy `format_push_string`/`write_with_newline`), `Arc::clone` explícito, teste síncrono de `render()` virou `#[tokio::test]` (pool sqlx exige contexto Tokio). Nenhum gate foi relaxado.
+
+## Round ACR 1 (2026-12-06)
+
+Revisor independente: veredito `incorrect` com 1 Critical — merge retido até correção.
+
+| Achado | Correção | Prova |
+|---|---|---|
+| C-1: primeira amostra colada na linha `# TYPE` (exposição imparseável) | `render()` reescrito com `writeln!` por linha (HELP/TYPE/amostras) | teste `render_emits_...` com asserções de linha exata p/ as 6 famílias + ausência de `counterflora`/`gaugeflora`/`histogramflora` PASS |
+| H-1: testes mascaravam C-1; sem prova de FR-002/004/005/006 | asserções exatas (pool/uptime), tabela de classificadores, fronteira de bucket (50_000_000 vs +1ns), guard sob pânico (tarefa com JoinError), preflight CORS fora da layer metrics | 7 testes em `metrics::tests` PASS |
+| M-1: `_count` derivado da soma de requests (bucket > count transitório) | `duration_count` próprio, incrementado primeiro no `observe_duration`; `render` carrega buckets antes do count | teste de fronteira PASS |
+| M-2: HELP/TYPE de família nunca emitida (pool) | família única `flora_db_pool_connections{state=...}`; HELP de capability corrigido p/ "enabled in this process" | asserções `state="size/idle/active"` PASS |
+| L-1: preflight CORS fora da contagem | layers de metrics movidas para fora do CORS em `routes/mod.rs` | teste de composição com preflight OPTIONS contado PASS |
+| L-2/L-3: composição do `other`; `/llms.txt` contado | documentado no doc do módulo | — |
