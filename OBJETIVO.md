@@ -464,7 +464,7 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 | Arquivos | Implementado | Upload/download streaming, SHA-256, MIME/tamanho/quota, storage local e `TenantTx`. |
 | Busca | Implementado (PG FTS) | Mensagens/tarefas/arquivos; `source: "postgres"`; Meilisearch dormente sem indexação. |
 | Notificações | Implementado | In-app, dedup DB, marcar lida/todas. |
-| Operabilidade | Parcial | Compose profiles, health/ready/live, `/metrics` estático, backup/restore documentado; sem métricas reais/OTLP nem carga 2 vCPU/4 GB. |
+| Operabilidade | Parcial | Compose profiles, health/ready/live, `/metrics` com contadores agregados reais (sem OTLP), backup/restore documentado; sem carga 2 vCPU/4 GB. |
 
 #### P1 e P2
 

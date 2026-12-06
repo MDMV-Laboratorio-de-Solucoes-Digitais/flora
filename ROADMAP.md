@@ -421,7 +421,7 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 4. **Rate limiting:** no router real é in-memory (`RateLimiterState::default`); o construtor Valkey existe mas não é wiring. Extração confia em `x-forwarded-for`/`x-real-ip` com fallback loopback.
 5. **DMs:** fatia REST entregue (146/147), mas sem link na sidebar, realtime, não lidos, edição/exclusão ou anexos.
 6. **Docs:** README ainda diz “11 legs / 89 contratos”; ROADMAP/OBJETIVO tinham cabeçalhos de 2026-11-17/16 e última entrada no ciclo 139; `FASE 12 (Svelte 5)` aparece como pendente no README.
-7. **Observabilidade:** `/metrics` é estático e readiness checa apenas o DB; OTLP não está exportando.
+7. **Observabilidade:** `/metrics` emite contadores agregados reais (método×classe, duração, pool, uptime; ciclo 163) e readiness checa apenas o DB; OTLP não está exportando.
 
 ### Fora do Seed (não bloqueia o marco)
 
