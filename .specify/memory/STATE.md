@@ -2182,3 +2182,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Promoção 0.32.6**: PR #589 `dev→main` CLEAN/verde no head final, escalado ao SWE (merge/deploy humanos).
 - **Preservados intactos**: `visual/154-157` (preserved-unmerged), `chore/160-evidence-screenshot` (desconhecido), `feature/161-dm-list-presence-dot` vazia (desconhecido), untracked `.specify/memory/INBOX-modern-web-guidance-2026-12-06.md` de outra sessão (não tocado).
 - **Rollback**: reverter merge; só código de teste.
+
+## Ciclo 165 - 2026-12-06 (modern web guidance via INBOX)
+
+**session_title:** `flora - modern web guidance via INBOX (165)` · **session_id:** `orch-20261206T-165-mwg`.
+- **Herança**: delegação `INBOX-modern-web-guidance-2026-12-06.md` da sessão de assess do HQ (decisão `go`/`ADAPT`); classificada herdável e registrada no ledger com `inherited_from`. Drenagem: único PR aberto é a promoção #589 do ciclo anterior (GREEN, aguardando SWE — registrado, não drenado). Três sessões `impl/*` ativas em worktrees próprias (paths sujos mapeados) — escopo desenhado sem colisão (alvo em `apps/frontend/AGENTS.md` novo, não no raiz sujo; sem tocar `rust.yml`).
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` (config/política + correção `color-scheme`) - score: impacto 3 × confiança 4 × fechamento 3 × esforço⁻¹ 3 × risco⁻¹ 4 = **432/3125** (anexos em DM ~216; BF-05/BF-06 inelegíveis por autorização). Herança precede feature nova (0.0/0.1).
+- **DoD**: skill pinada com lockfile commitado; telemetria off documentada/aplicada; `engines`+`browserslist`+alvo e PM documentados; `color-scheme` meta+CSS coerente com o tema; scan pinado triado; gates + seed-flow verdes. Fecha os 5 critérios de aceite do INBOX.
+- **Rollback**: reverter merge (skill/lockfile removíveis sem efeito em runtime).
