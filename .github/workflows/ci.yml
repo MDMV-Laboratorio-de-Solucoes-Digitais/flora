@@ -9,6 +9,10 @@ jobs:
   frontend-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # MWG/skills telemetry is opt-out by default; keep it off in CI (cycle 165).
+      DISABLE_TELEMETRY: '1'
+      DO_NOT_TRACK: '1'
     defaults:
       run:
         working-directory: apps/frontend

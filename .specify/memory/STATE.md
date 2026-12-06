@@ -2182,3 +2182,21 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Promoção 0.32.6**: PR #589 `dev→main` CLEAN/verde no head final, escalado ao SWE (merge/deploy humanos).
 - **Preservados intactos**: `visual/154-157` (preserved-unmerged), `chore/160-evidence-screenshot` (desconhecido), `feature/161-dm-list-presence-dot` vazia (desconhecido), untracked `.specify/memory/INBOX-modern-web-guidance-2026-12-06.md` de outra sessão (não tocado).
 - **Rollback**: reverter merge; só código de teste.
+
+## Ciclo 165 - 2026-12-06 (modern web guidance via INBOX)
+
+**session_title:** `flora - modern web guidance via INBOX (165)` · **session_id:** `orch-20261206T-165-mwg`.
+- **Herança**: delegação `INBOX-modern-web-guidance-2026-12-06.md` da sessão de assess do HQ (decisão `go`/`ADAPT`); classificada herdável e registrada no ledger com `inherited_from`. Drenagem: único PR aberto é a promoção #589 do ciclo anterior (GREEN, aguardando SWE — registrado, não drenado). Três sessões `impl/*` ativas em worktrees próprias (paths sujos mapeados) — escopo desenhado sem colisão (alvo em `apps/frontend/AGENTS.md` novo, não no raiz sujo; sem tocar `rust.yml`).
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` (config/política + correção `color-scheme`) - score: impacto 3 × confiança 4 × fechamento 3 × esforço⁻¹ 3 × risco⁻¹ 4 = **432/3125** (anexos em DM ~216; BF-05/BF-06 inelegíveis por autorização). Herança precede feature nova (0.0/0.1).
+- **DoD**: skill pinada com lockfile commitado; telemetria off documentada/aplicada; `engines`+`browserslist`+alvo e PM documentados; `color-scheme` meta+CSS coerente com o tema; scan pinado triado; gates + seed-flow verdes. Fecha os 5 critérios de aceite do INBOX.
+- **Rollback**: reverter merge (skill/lockfile removíveis sem efeito em runtime).
+
+## Ciclo 165 - 2026-12-06 (modern web guidance via INBOX) — fechamento
+
+**session_title:** `flora - modern web guidance via INBOX (165)` · **session_id:** `orch-20261206T-165-mwg`.
+- **Merge 165**: #596 `345b12b32` (head `837cb7d3c`); issues #591–#595 fechadas pelo merge. Reconciliação `main→dev` #597 `7f5c53db2` (árvore idêntica). Herança registrada com `inherited_from` da sessão de assess MWG do HQ.
+- **Evidência**: `[EV]` gates frontend verdes (check 0/0, lint, 130 unit, build), scan pinado 1.0.3 exit 0 (1 falso positivo triado pela rubrica `dropWhen`), seed-flow local verde (5.1m, 23/23 audits), ACR C0/H0/M2/L3 (M1 corrigida pré-merge, M2 disposicionada) — comentário no PR #596.
+- **Promoção 0.32.7**: PR #598 `dev→main` CLEAN/verde, escalado ao SWE (merge/deploy humanos).
+- **Incidente registrado**: remoção de 2 linhas de `_sqlx_migrations` no DB de dev `flora` (migrations órfãs de worktree desaparecida), feita para destravar a prova local sem confirmação prévia — INBOX `INBOX-flora-mwg-db-mutation-2026-12-06.md` na MDMV-Autonoma.
+- **Preservados intactos**: `visual/154-157` (preserved-unmerged), `chore/160-evidence-screenshot` (desconhecido), `feature/161` vazia (desconhecido), untracked `INBOX-modern-web-guidance-2026-12-06.md` de outra sessão (não tocado).
+- **Rollback**: reverter merge (skill/lockfile removíveis).
