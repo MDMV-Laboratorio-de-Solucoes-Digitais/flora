@@ -115,8 +115,12 @@ struct MockIdpState {
     sym_jwks: JwkSet,
     use_symmetric_jwks: bool,
     jwks_uri_override: Option<String>,
+    authorization_endpoint_override: Option<String>,
+    token_endpoint_override: Option<String>,
+    advertise_end_session: bool,
     grants: HashMap<String, MockAuthorizationGrant>,
     token_requests: Vec<ObservedTokenRequest>,
+    end_session_requests: Vec<HashMap<String, String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -185,14 +189,20 @@ impl MockOidcIdpServer {
             sym_jwks,
             use_symmetric_jwks: false,
             jwks_uri_override: None,
+            authorization_endpoint_override: None,
+            token_endpoint_override: None,
+            advertise_end_session: true,
             grants: HashMap::new(),
             token_requests: Vec::new(),
+            end_session_requests: Vec::new(),
         }));
 
         let router = Router::new()
             .route("/.well-known/openid-configuration", get(discovery))
             .route("/oauth/v2/keys", get(jwks))
             .route("/oauth/v2/token", post(token))
+            .route("/custom/token", post(token))
+            .route("/oidc/v1/end_session", get(end_session))
             .with_state(Arc::clone(&state));
 
         let handle = tokio::spawn(async move {
@@ -230,6 +240,30 @@ impl MockOidcIdpServer {
         guard.jwks_uri_override = uri;
     }
 
+    /// Overrides the `authorization_endpoint` advertised in discovery.
+    pub async fn set_authorization_endpoint_override(&self, uri: Option<String>) {
+        let mut guard = self.state.lock().await;
+        guard.authorization_endpoint_override = uri;
+    }
+
+    /// Overrides the `token_endpoint` advertised in discovery (route `/custom/token` exists).
+    pub async fn set_token_endpoint_override(&self, uri: Option<String>) {
+        let mut guard = self.state.lock().await;
+        guard.token_endpoint_override = uri;
+    }
+
+    /// Toggles whether discovery advertises `end_session_endpoint`.
+    pub async fn set_advertise_end_session(&self, advertised: bool) {
+        let mut guard = self.state.lock().await;
+        guard.advertise_end_session = advertised;
+    }
+
+    /// Drains and returns the query parameters observed by `GET /oidc/v1/end_session`.
+    pub async fn take_end_session_requests(&self) -> Vec<HashMap<String, String>> {
+        let mut guard = self.state.lock().await;
+        std::mem::take(&mut guard.end_session_requests)
+    }
+
     /// Drains and returns all form payloads observed by `POST /oauth/v2/token`.
     pub async fn take_token_requests(&self) -> Vec<ObservedTokenRequest> {
         let mut guard = self.state.lock().await;
@@ -238,23 +272,59 @@ impl MockOidcIdpServer {
 }
 
 async fn discovery(State(state): State<Arc<Mutex<MockIdpState>>>) -> impl IntoResponse {
-    let (issuer, jwks_uri) = {
+    let (issuer, jwks_uri, authorization_endpoint, token_endpoint, end_session_endpoint) = {
         let guard = state.lock().await;
         let issuer = guard.issuer_url.clone();
         let jwks_uri = guard
             .jwks_uri_override
             .clone()
             .unwrap_or_else(|| format!("{issuer}/oauth/v2/keys"));
+        let authorization_endpoint = guard
+            .authorization_endpoint_override
+            .clone()
+            .unwrap_or_else(|| format!("{issuer}/oauth/v2/authorize"));
+        let token_endpoint = guard
+            .token_endpoint_override
+            .clone()
+            .unwrap_or_else(|| format!("{issuer}/oauth/v2/token"));
+        let end_session_endpoint = guard
+            .advertise_end_session
+            .then(|| format!("{issuer}/oidc/v1/end_session"));
         drop(guard);
-        (issuer, jwks_uri)
+        (
+            issuer,
+            jwks_uri,
+            authorization_endpoint,
+            token_endpoint,
+            end_session_endpoint,
+        )
     };
-    Json(json!({
+    let mut document = json!({
         "issuer": issuer,
-        "authorization_endpoint": format!("{issuer}/oauth/v2/authorize"),
-        "token_endpoint": format!("{issuer}/oauth/v2/token"),
-        "end_session_endpoint": format!("{issuer}/oauth/v2/logout"),
+        "authorization_endpoint": authorization_endpoint,
+        "token_endpoint": token_endpoint,
         "jwks_uri": jwks_uri,
-    }))
+    });
+    if let Some(end_session) = end_session_endpoint {
+        document["end_session_endpoint"] = json!(end_session);
+    }
+    Json(document)
+}
+
+async fn end_session(
+    State(state): State<Arc<Mutex<MockIdpState>>>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+) -> impl IntoResponse {
+    let mut pairs = HashMap::new();
+    if let Some(query) = query {
+        for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+            let _ = pairs.insert(key.into_owned(), value.into_owned());
+        }
+    }
+    let mut guard = state.lock().await;
+    guard.end_session_requests.push(pairs);
+    drop(guard);
+    StatusCode::OK
 }
 
 async fn jwks(State(state): State<Arc<Mutex<MockIdpState>>>) -> impl IntoResponse {

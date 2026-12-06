@@ -51,6 +51,59 @@ pub struct IdTokenClaims {
     pub name: Option<String>,
 }
 
+/// Provider discovery document (`/.well-known/openid-configuration`).
+///
+/// Only `issuer` and `jwks_uri` are structurally required; the other endpoints are
+/// validated when present and required by the flow that uses them.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OidcDiscovery {
+    /// Provider issuer; must equal the configured issuer.
+    pub issuer: String,
+    /// Authorization endpoint used by `GET /auth/login`.
+    #[serde(default)]
+    pub authorization_endpoint: Option<String>,
+    /// Token endpoint used for the authorization-code exchange.
+    #[serde(default)]
+    pub token_endpoint: Option<String>,
+    /// JWKS endpoint used to verify ID-token signatures.
+    pub jwks_uri: String,
+    /// Optional RP-initiated logout endpoint.
+    #[serde(default)]
+    pub end_session_endpoint: Option<String>,
+}
+
+/// Verified login result: identity plus the ID token kept for RP-initiated logout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedOidcLogin {
+    /// Verified identity claims.
+    pub identity: VerifiedOidcIdentity,
+    /// Verified ID token, stored server-side as `id_token_hint`.
+    pub id_token: String,
+}
+
+/// Asymmetric JWS algorithms accepted for provider ID tokens.
+///
+/// `HS*` is never accepted from a provider JWKS (public keys are not secrets) and
+/// `none` is not representable by `jsonwebtoken`.
+const ALLOWED_ID_TOKEN_ALGORITHMS: &[jsonwebtoken::Algorithm] = &[
+    jsonwebtoken::Algorithm::RS256,
+    jsonwebtoken::Algorithm::RS384,
+    jsonwebtoken::Algorithm::RS512,
+    jsonwebtoken::Algorithm::PS256,
+    jsonwebtoken::Algorithm::PS384,
+    jsonwebtoken::Algorithm::PS512,
+    jsonwebtoken::Algorithm::ES256,
+    jsonwebtoken::Algorithm::ES384,
+    jsonwebtoken::Algorithm::EdDSA,
+];
+
+pub(crate) fn require_endpoint<'a>(value: Option<&'a String>, name: &str) -> Result<&'a str> {
+    value
+        .map(String::as_str)
+        .filter(|endpoint| !endpoint.trim().is_empty())
+        .ok_or_else(|| Error::OidcProvider(format!("OIDC discovery missing {name}")))
+}
+
 /// Verifies a signed ID token against a JWKS and the expected transaction values.
 ///
 /// `jwks` is passed in so the check is deterministic and testable without a live
@@ -105,6 +158,16 @@ fn verify_id_token_inner(
         ));
     }
 
+    // Explicit allowlist: the header algorithm never selects the verification family
+    // by itself. The symmetric fixture is the only HS256 path, and only in tests.
+    let algorithm_allowed = ALLOWED_ID_TOKEN_ALGORITHMS.contains(&header.alg)
+        || (allow_symmetric && header.alg == jsonwebtoken::Algorithm::HS256);
+    if !algorithm_allowed {
+        return Err(Error::OidcProvider(
+            "id_token algorithm not allowed".to_owned(),
+        ));
+    }
+
     let key = DecodingKey::from_jwk(jwk).map_err(|e| {
         tracing::warn!(error = %e, "Invalid JWK for id_token verification");
         Error::OidcProvider("id_token JWK invalid".to_owned())
@@ -146,18 +209,18 @@ fn oidc_http_client() -> Result<reqwest::Client> {
         })
 }
 
-fn validate_jwks_uri(jwks_uri: &str) -> Result<Url> {
-    let parsed = Url::parse(jwks_uri).map_err(|e| {
-        tracing::warn!(error = %e, "Invalid OIDC jwks_uri");
-        Error::OidcProvider(
-            "OIDC jwks_uri must use HTTPS (or loopback HTTP for development)".to_owned(),
-        )
+fn validate_provider_url(kind: &str, raw: &str) -> Result<Url> {
+    let parsed = Url::parse(raw).map_err(|e| {
+        tracing::warn!(error = %e, endpoint = kind, "Invalid OIDC endpoint URL");
+        Error::OidcProvider(format!(
+            "OIDC {kind} must use HTTPS (or loopback HTTP for development)"
+        ))
     })?;
 
     if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(Error::OidcProvider(
-            "OIDC jwks_uri must not embed userinfo credentials".to_owned(),
-        ));
+        return Err(Error::OidcProvider(format!(
+            "OIDC {kind} must not embed userinfo credentials"
+        )));
     }
 
     let is_allowed = match parsed.scheme() {
@@ -172,21 +235,25 @@ fn validate_jwks_uri(jwks_uri: &str) -> Result<Url> {
     };
 
     if !is_allowed {
-        return Err(Error::OidcProvider(
-            "OIDC jwks_uri must use HTTPS (or loopback HTTP for development)".to_owned(),
-        ));
+        return Err(Error::OidcProvider(format!(
+            "OIDC {kind} must use HTTPS (or loopback HTTP for development)"
+        )));
     }
 
     Ok(parsed)
 }
 
-/// Fetches provider discovery metadata and the JWKS referenced by it.
+/// Fetches and validates the provider discovery document.
+///
+/// The discovered issuer must equal `issuer` (trailing slashes ignored), and every
+/// endpoint that is present must pass the transport policy: HTTPS, or HTTP only for
+/// a strict loopback host, without embedded userinfo.
 ///
 /// # Errors
 ///
-/// Returns an OIDC error when discovery or the JWKS cannot be fetched/parsed,
-/// or when discovery metadata / `jwks_uri` fails issuer and transport checks.
-pub async fn fetch_jwks(issuer: &str) -> Result<JwkSet> {
+/// Returns an OIDC error when discovery cannot be fetched/parsed or fails issuer or
+/// endpoint transport checks.
+pub async fn fetch_discovery(issuer: &str) -> Result<OidcDiscovery> {
     let issuer = issuer.trim_end_matches('/');
     let client = oidc_http_client()?;
     let discovery_url = format!("{issuer}/.well-known/openid-configuration");
@@ -200,23 +267,40 @@ pub async fn fetch_jwks(issuer: &str) -> Result<JwkSet> {
             "OIDC discovery returned an error status".to_owned(),
         ));
     }
-    let metadata: serde_json::Value = discovery.json().await.map_err(|e| {
+    let metadata: OidcDiscovery = discovery.json().await.map_err(|e| {
         tracing::warn!(error = %e, "Invalid OIDC discovery JSON");
         Error::OidcProvider("invalid OIDC discovery document".to_owned())
     })?;
-    let discovered_issuer = metadata["issuer"]
-        .as_str()
-        .map(|s| s.trim_end_matches('/'))
-        .ok_or_else(|| Error::OidcProvider("OIDC discovery missing issuer".to_owned()))?;
+    let discovered_issuer = metadata.issuer.trim_end_matches('/');
     if discovered_issuer != issuer {
         return Err(Error::OidcProvider(
             "OIDC discovery issuer mismatch".to_owned(),
         ));
     }
-    let raw_jwks_uri = metadata["jwks_uri"]
-        .as_str()
-        .ok_or_else(|| Error::OidcProvider("OIDC discovery missing jwks_uri".to_owned()))?;
-    let jwks_endpoint = validate_jwks_uri(raw_jwks_uri)?;
+
+    let _ = validate_provider_url("jwks_uri", &metadata.jwks_uri)?;
+    for (kind, endpoint) in [
+        (
+            "authorization_endpoint",
+            metadata.authorization_endpoint.as_deref(),
+        ),
+        ("token_endpoint", metadata.token_endpoint.as_deref()),
+        (
+            "end_session_endpoint",
+            metadata.end_session_endpoint.as_deref(),
+        ),
+    ] {
+        if let Some(endpoint) = endpoint.filter(|value| !value.trim().is_empty()) {
+            let _ = validate_provider_url(kind, endpoint)?;
+        }
+    }
+
+    Ok(metadata)
+}
+
+async fn fetch_jwks_uri(jwks_uri: &str) -> Result<JwkSet> {
+    let client = oidc_http_client()?;
+    let jwks_endpoint = validate_provider_url("jwks_uri", jwks_uri)?;
 
     let response = client.get(jwks_endpoint).send().await.map_err(|e| {
         tracing::warn!(error = %e, "JWKS fetch request failed");
@@ -235,21 +319,66 @@ pub async fn fetch_jwks(issuer: &str) -> Result<JwkSet> {
     Ok(jwks)
 }
 
-/// Exchanges an authorization `code` at the provider token endpoint, verifies the
-/// returned ID token against Discovery/JWKS, and extracts a normalized identity.
+/// Fetches provider discovery metadata and the JWKS referenced by it.
 ///
 /// # Errors
 ///
-/// Returns [`Error::OidcProvider`] if form encoding, token exchange HTTP call,
-/// discovery/JWKS fetch, signature/claim verification, or verified `email`
-/// extraction fails.
+/// Returns an OIDC error when discovery or the JWKS cannot be fetched/parsed,
+/// or when discovery metadata / `jwks_uri` fails issuer and transport checks.
+pub async fn fetch_jwks(issuer: &str) -> Result<JwkSet> {
+    let discovery = fetch_discovery(issuer).await?;
+    fetch_jwks_uri(&discovery.jwks_uri).await
+}
+
+/// Builds the RP-initiated logout URL from discovery (`end_session_endpoint`).
+///
+/// # Errors
+///
+/// Returns an OIDC error when discovery fails, the provider does not advertise an
+/// end-session endpoint, or the endpoint URL is invalid.
+pub async fn end_session_url(oidc: &OidcConfig, id_token_hint: &str) -> Result<String> {
+    let discovery = fetch_discovery(&oidc.issuer_url).await?;
+    let endpoint = require_endpoint(
+        discovery.end_session_endpoint.as_ref(),
+        "end_session_endpoint",
+    )?;
+    let mut url = Url::parse(endpoint).map_err(|e| {
+        tracing::warn!(error = %e, "Invalid OIDC end_session_endpoint");
+        Error::OidcProvider("invalid OIDC end_session_endpoint".to_owned())
+    })?;
+    {
+        let mut query = url.query_pairs_mut();
+        let _ = query.append_pair("id_token_hint", id_token_hint);
+        if let Some(post_logout) = oidc
+            .post_logout_redirect_uri
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            let _ = query.append_pair("post_logout_redirect_uri", post_logout);
+        }
+    }
+    Ok(url.into())
+}
+
+/// Exchanges an authorization `code` at the provider token endpoint, verifies the
+/// returned ID token against Discovery/JWKS, and extracts a normalized identity.
+///
+/// The token endpoint and `jwks_uri` come from the provider discovery document
+/// (never from hardcoded provider paths).
+///
+/// # Errors
+///
+/// Returns [`Error::OidcProvider`] if form encoding, discovery, token exchange HTTP
+/// call, JWKS fetch, signature/claim verification, or verified `email` extraction
+/// fails.
 pub async fn exchange_code_and_verify_id_token(
     oidc: &OidcConfig,
     code: &str,
     transaction: &OidcTransaction,
-) -> Result<VerifiedOidcIdentity> {
-    let issuer = oidc.issuer_url.trim_end_matches('/').to_owned();
-    let token_url = format!("{issuer}/oauth/v2/token");
+) -> Result<VerifiedOidcLogin> {
+    let issuer = oidc.issuer_url.trim_end_matches('/');
+    let discovery = fetch_discovery(issuer).await?;
+    let token_url = require_endpoint(discovery.token_endpoint.as_ref(), "token_endpoint")?;
 
     let client = oidc_http_client()?;
     let form_data = serde_urlencoded::to_string([
@@ -266,7 +395,7 @@ pub async fn exchange_code_and_verify_id_token(
     })?;
 
     let token_response = client
-        .post(&token_url)
+        .post(token_url)
         .header("Content-Type", "application/x-www-form-urlencoded")
         .body(form_data)
         .send()
@@ -297,10 +426,10 @@ pub async fn exchange_code_and_verify_id_token(
 
     // 024: verify signature + iss/aud/exp/nonce against the provider's JWKS before
     // creating a user or issuing a Flora session.
-    let jwks = fetch_jwks(&issuer).await?;
+    let jwks = fetch_jwks_uri(&discovery.jwks_uri).await?;
     let claims = verify_id_token(
         id_token,
-        &issuer,
+        issuer,
         oidc.client_id.as_str(),
         transaction.nonce.as_str(),
         &jwks,
@@ -328,10 +457,13 @@ pub async fn exchange_code_and_verify_id_token(
         .unwrap_or("User")
         .to_owned();
 
-    Ok(VerifiedOidcIdentity {
-        sub: claims.sub,
-        email,
-        name,
+    Ok(VerifiedOidcLogin {
+        identity: VerifiedOidcIdentity {
+            sub: claims.sub,
+            email,
+            name,
+        },
+        id_token: id_token.to_owned(),
     })
 }
 
@@ -609,14 +741,17 @@ mod tests {
     }
 
     #[test]
-    fn validate_jwks_uri_enforces_https_or_strict_loopback_host() {
+    fn validate_provider_url_enforces_https_or_strict_loopback_host() {
         for good in [
             "https://idp.example.com/oauth/v2/keys",
             "http://localhost:8080/keys",
             "http://127.0.0.1:8080/keys",
             "http://[::1]:8080/keys",
         ] {
-            assert!(validate_jwks_uri(good).is_ok(), "should accept {good}");
+            assert!(
+                validate_provider_url("jwks_uri", good).is_ok(),
+                "should accept {good}"
+            );
         }
 
         for bad in [
@@ -628,7 +763,137 @@ mod tests {
             "/relative/keys",
             "https://",
         ] {
-            assert!(validate_jwks_uri(bad).is_err(), "should reject {bad}");
+            assert!(
+                validate_provider_url("jwks_uri", bad).is_err(),
+                "should reject {bad}"
+            );
         }
+    }
+
+    #[test]
+    fn rejects_non_allowlisted_algorithm_before_verification() {
+        // HS256 header pointing at an asymmetric JWK: the algorithm allowlist must
+        // reject it before any signature verification.
+        let ed_der: [u8; 48] = [
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+            0x04, 0x20, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42,
+            0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42,
+            0x42, 0x42, 0x42, 0x42, 0x42, 0x42,
+        ];
+        let ed_key = EncodingKey::from_ed_der(&ed_der);
+        let mut ed_jwk =
+            jsonwebtoken::jwk::Jwk::from_encoding_key(&ed_key, jsonwebtoken::Algorithm::EdDSA)
+                .expect("valid Ed25519 JWK");
+        ed_jwk.common.key_id = Some("ed-alg".to_owned());
+        let ed_jwks = JwkSet { keys: vec![ed_jwk] };
+        let token = token(
+            jsonwebtoken::Algorithm::HS256,
+            "ed-alg",
+            "https://issuer.test",
+            "flora-client",
+            Some("nonce-alg"),
+            "subject-alg",
+        );
+        let err = verify_id_token(
+            &token,
+            "https://issuer.test",
+            "flora-client",
+            "nonce-alg",
+            &ed_jwks,
+        )
+        .expect_err("HS256 must not be accepted with an asymmetric JWKS");
+        assert!(err.to_string().contains("algorithm not allowed"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn fetch_discovery_parses_and_validates_endpoints() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path(
+                "/.well-known/openid-configuration",
+            ))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+                "issuer": server.uri(),
+                "authorization_endpoint": format!("{}/oauth/v2/authorize", server.uri()),
+                "token_endpoint": format!("{}/oauth/v2/token", server.uri()),
+                "jwks_uri": format!("{}/oauth/v2/keys", server.uri()),
+                "end_session_endpoint": format!("{}/oidc/v1/end_session", server.uri()),
+            })))
+            .mount(&server)
+            .await;
+
+        let discovery = fetch_discovery(&server.uri())
+            .await
+            .expect("valid discovery document");
+        let expected_authorize = format!("{}/oauth/v2/authorize", server.uri());
+        let expected_end_session = format!("{}/oidc/v1/end_session", server.uri());
+        assert_eq!(discovery.issuer, server.uri());
+        assert_eq!(
+            discovery.authorization_endpoint.as_deref(),
+            Some(expected_authorize.as_str())
+        );
+        assert_eq!(
+            discovery.end_session_endpoint.as_deref(),
+            Some(expected_end_session.as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_discovery_rejects_non_loopback_http_endpoint() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path(
+                "/.well-known/openid-configuration",
+            ))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+                "issuer": server.uri(),
+                "authorization_endpoint": "http://evil.example.com/authorize",
+                "jwks_uri": format!("{}/oauth/v2/keys", server.uri()),
+            })))
+            .mount(&server)
+            .await;
+
+        let err = fetch_discovery(&server.uri())
+            .await
+            .expect_err("non-loopback http authorization_endpoint must be rejected");
+        assert!(err.to_string().contains("must use HTTPS"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn end_session_url_uses_discovery_endpoint_and_hint() {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path(
+                "/.well-known/openid-configuration",
+            ))
+            .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+                "issuer": server.uri(),
+                "jwks_uri": format!("{}/oauth/v2/keys", server.uri()),
+                "end_session_endpoint": format!("{}/oidc/v1/end_session", server.uri()),
+            })))
+            .mount(&server)
+            .await;
+
+        let mut oidc = OidcConfig {
+            issuer_url: server.uri(),
+            ..OidcConfig::default()
+        };
+        oidc.post_logout_redirect_uri = Some("https://app.example.test/login".to_owned());
+
+        let url = end_session_url(&oidc, "id-token-hint-value")
+            .await
+            .expect("end-session URL");
+        let parsed = Url::parse(&url).expect("valid URL");
+        assert_eq!(parsed.path(), "/oidc/v1/end_session");
+        let pairs: std::collections::HashMap<String, String> =
+            parsed.query_pairs().into_owned().collect();
+        assert_eq!(
+            pairs.get("id_token_hint").map(String::as_str),
+            Some("id-token-hint-value")
+        );
+        assert_eq!(
+            pairs.get("post_logout_redirect_uri").map(String::as_str),
+            Some("https://app.example.test/login")
+        );
     }
 }

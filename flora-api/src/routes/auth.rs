@@ -5,8 +5,8 @@
 use axum::{
     Router,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode},
-    response::Json,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Json, Response},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,59 @@ use crate::extractors::AuthExtractor;
 use crate::state::oidc_transactions::OidcTransaction;
 
 use super::AppState;
+
+/// Browser-bound OIDC `state` cookie set by `/auth/login` and required by `/auth/callback`.
+const OIDC_STATE_COOKIE: &str = "flora_oidc_state";
+/// Cookie path: the auth sub-tree (login sets it, callback consumes it).
+const OIDC_STATE_COOKIE_PATH: &str = "/api/v1/auth";
+/// Must match the OIDC transaction TTL (600 s).
+const OIDC_STATE_COOKIE_TTL_SECS: i64 = 600;
+
+fn state_cookie(state: &str, secure: bool) -> String {
+    let mut cookie = format!(
+        "{OIDC_STATE_COOKIE}={state}; Path={OIDC_STATE_COOKIE_PATH}; \
+         Max-Age={OIDC_STATE_COOKIE_TTL_SECS}; HttpOnly; SameSite=Lax"
+    );
+    if secure {
+        cookie.push_str("; Secure");
+    }
+    cookie
+}
+
+fn cleared_state_cookie(secure: bool) -> String {
+    let mut cookie = format!(
+        "{OIDC_STATE_COOKIE}=; Path={OIDC_STATE_COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite=Lax"
+    );
+    if secure {
+        cookie.push_str("; Secure");
+    }
+    cookie
+}
+
+fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .find_map(|part| {
+            let (key, value) = part.trim().split_once('=')?;
+            (key == name).then(|| value.to_owned())
+        })
+}
+
+/// Compares two secrets without an early exit on the first differing byte.
+fn constant_time_eq(left: &str, right: &str) -> bool {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (a, b) in left.iter().zip(right) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
 
 /// Query parameters for auth routes.
 #[derive(Debug, Deserialize)]
@@ -96,7 +149,10 @@ pub fn create_auth_router() -> Router<AppState> {
 async fn login(
     State(state): State<AppState>,
     Query(params): Query<AuthQuery>,
-) -> Result<Json<serde_json::Value>> {
+) -> Result<(
+    [(axum::http::HeaderName, String); 1],
+    Json<serde_json::Value>,
+)> {
     if !state
         .config
         .oidc
@@ -109,6 +165,11 @@ async fn login(
     }
 
     let issuer = state.config.oidc.issuer_url.trim_end_matches('/');
+    let discovery = crate::oidc::fetch_discovery(issuer).await?;
+    let authorize_endpoint = crate::oidc::require_endpoint(
+        discovery.authorization_endpoint.as_ref(),
+        "authorization_endpoint",
+    )?;
     let client_id = &state.config.oidc.client_id;
     let default_redirect = format!("{}/api/v1/auth/callback", state.config.app.base_url);
     let redirect_uri = params
@@ -146,8 +207,8 @@ async fn login(
         .await?;
 
     let scope = state.config.oidc.scopes.join(" ");
-    let mut auth_url = Url::parse(&format!("{issuer}/oauth/v2/authorize"))
-        .map_err(|e| Error::Configuration(format!("invalid oidc issuer_url: {e}")))?;
+    let mut auth_url = Url::parse(authorize_endpoint)
+        .map_err(|e| Error::Configuration(format!("invalid oidc authorization_endpoint: {e}")))?;
     let _ = auth_url
         .query_pairs_mut()
         .append_pair("client_id", client_id)
@@ -161,11 +222,15 @@ async fn login(
 
     tracing::info!(redirect_uri = %redirect_uri, "OIDC login initiated with PKCE");
 
-    Ok(Json(serde_json::json!({
-        "authorization_url": auth_url.as_str(),
-        "state": oauth_state,
-        "next_step": "redirect_user_to_authorization_url"
-    })))
+    let secure = state.config.app.base_url.starts_with("https://");
+    Ok((
+        [(header::SET_COOKIE, state_cookie(&oauth_state, secure))],
+        Json(serde_json::json!({
+            "authorization_url": auth_url.as_str(),
+            "state": oauth_state,
+            "next_step": "redirect_user_to_authorization_url"
+        })),
+    ))
 }
 
 /// `GET /auth/callback` — Handles the OIDC callback from Zitadel.
@@ -177,7 +242,11 @@ async fn login(
 async fn callback(
     State(state): State<AppState>,
     Query(params): Query<OidcCallbackParams>,
-) -> Result<Json<serde_json::Value>> {
+    headers: HeaderMap,
+) -> Result<(
+    [(axum::http::HeaderName, String); 1],
+    Json<serde_json::Value>,
+)> {
     let code = params.code.as_deref().ok_or(Error::Unauthorized)?;
     let oauth_state = params.state.as_deref().ok_or(Error::Unauthorized)?;
 
@@ -187,9 +256,21 @@ async fn callback(
         .await?
         .ok_or(Error::Unauthorized)?;
 
-    let identity =
+    // G6: the transaction is single-use and must belong to this browser. The cookie
+    // is checked after consumption so a mismatched state is burned, not replayable.
+    let cookie_state = cookie_value(&headers, OIDC_STATE_COOKIE);
+    if !cookie_state
+        .as_deref()
+        .is_some_and(|value| constant_time_eq(value, oauth_state))
+    {
+        return Err(Error::Unauthorized);
+    }
+
+    let login =
         crate::oidc::exchange_code_and_verify_id_token(&state.config.oidc, code, &transaction)
             .await?;
+    let identity = login.identity;
+    let id_token = login.id_token;
     let sub = identity.sub;
     let email = identity.email;
     let name = identity.name;
@@ -218,9 +299,19 @@ async fn callback(
     } else {
         let mut new_user = User::new(&email, &name);
         new_user.oidc_subject = Some(sub.clone());
-        let created_user = user_repo.create(new_user).await?;
-        tracing::info!(user_id = %created_user.id, email = %email, oidc_subject = %sub, "New user registered via OIDC");
-        created_user
+        // G1: the UNIQUE index may reject a concurrent first login for the same
+        // subject; re-read the winner instead of failing the request.
+        match user_repo.create(new_user).await {
+            Ok(created_user) => {
+                tracing::info!(user_id = %created_user.id, email = %email, oidc_subject = %sub, "New user registered via OIDC");
+                created_user
+            }
+            Err(Error::DuplicateEntry(_)) => user_repo
+                .find_by_oidc_subject(&sub)
+                .await?
+                .ok_or(Error::Unauthorized)?,
+            Err(error) => return Err(error),
+        }
     };
 
     if !user.is_active {
@@ -243,6 +334,7 @@ async fn callback(
         organization_id: org_id,
         jti: jti.clone(),
         refresh_token_id: None,
+        id_token_hint: Some(id_token),
         client_ip: None,
         user_agent: None,
         expires_at,
@@ -256,16 +348,23 @@ async fn callback(
     let flora_claims = FloraClaims::new(user.id, jti, org_id, &user.email, ttl);
     let jwt = encode_token(&flora_claims, &state.config.app.jwt_secret);
 
-    Ok(Json(serde_json::json!({
-        "session_token": jwt,
-        "expires_in": ttl,
-        "user_id": user.id.to_string(),
-        "next_step": "select_or_create_organization"
-    })))
+    let secure = state.config.app.base_url.starts_with("https://");
+    Ok((
+        [(header::SET_COOKIE, cleared_state_cookie(secure))],
+        Json(serde_json::json!({
+            "session_token": jwt,
+            "expires_in": ttl,
+            "user_id": user.id.to_string(),
+            "next_step": "select_or_create_organization"
+        })),
+    ))
 }
 
-/// `POST /auth/logout` — Revokes the session and invalidates the token.
-async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<StatusCode> {
+/// `POST /auth/logout` — Revokes the current session and returns the RP-initiated
+/// logout URL when the session carries an `id_token_hint` and the OP advertises
+/// `end_session_endpoint`. Returns `204` when there is nothing to redirect to.
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response> {
+    let mut end_session_url = None;
     if let Some(auth_header) = headers.get("authorization")
         && let Ok(token) = auth_header.to_str()
         && let Some(jwt) = token.strip_prefix("Bearer ")
@@ -277,13 +376,33 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Sta
         // (OWASP Session Management CS; "logout everywhere" is a separate action).
         // Revoking the jti invalidates the token because verify_bearer_token checks
         // session.is_active against the DB on every request.
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let hint = session_repo
+            .find_by_jti(&claims.jti)
+            .await?
+            .and_then(|session| session.id_token_hint);
         let revoked = state.session_service.revoke_session(&claims.jti).await?;
         tracing::info!(user_id = %claims.user_id(), revoked, "User session logged out");
+
+        // G2: local logout already succeeded; a discovery failure must not undo it.
+        if let Some(hint) = hint {
+            match crate::oidc::end_session_url(&state.config.oidc, &hint).await {
+                Ok(url) => end_session_url = Some(url),
+                Err(error) => {
+                    tracing::warn!(error = %error, "Could not build OIDC end-session URL");
+                }
+            }
+        }
     }
-    Ok(StatusCode::NO_CONTENT)
+
+    end_session_url.map_or_else(
+        || Ok(StatusCode::NO_CONTENT.into_response()),
+        |url| Ok(Json(serde_json::json!({ "end_session_url": url })).into_response()),
+    )
 }
 
-/// `POST /auth/refresh` — Validates and refreshes an existing session token.
+/// `POST /auth/refresh` — Rotates the session: validates the current session, issues
+/// a new `jti`, revokes the previous one, and returns a token for the new session.
 async fn refresh(
     State(state): State<AppState>,
     Json(req): Json<RefreshRequest>,
@@ -292,23 +411,43 @@ async fn refresh(
         flora_core::utils::jwt::decode_token(&req.session_token, &state.config.app.jwt_secret)
             .map_err(|_| Error::SessionExpired)?;
 
-    // Verify session is still active in DB.
     let session_repo = PgSessionRepository::new((*state.db_pool).clone());
-    let session = session_repo
+    let current = session_repo
         .find_by_jti(&claims.jti)
         .await?
         .ok_or(Error::SessionExpired)?;
 
-    if !session.is_active {
+    if !current.is_active || current.expires_at <= chrono::Utc::now() {
         return Err(Error::SessionExpired);
     }
 
-    // Issue a new token with same session.
+    // G3: rotate the jti. The previous jti is kept as refresh_token_id (rotation
+    // chain) and its session is revoked, so replaying the old token fails.
     let ttl = state.config.app.session_ttl_secs;
+    let now = chrono::Utc::now();
+    let new_jti = Uuid::now_v7().to_string();
+    let rotated = Session {
+        id: Uuid::now_v7(),
+        user_id: current.user_id,
+        organization_id: current.organization_id,
+        jti: new_jti.clone(),
+        refresh_token_id: Some(current.jti.clone()),
+        id_token_hint: current.id_token_hint.clone(),
+        client_ip: current.client_ip.clone(),
+        user_agent: current.user_agent.clone(),
+        expires_at: now + chrono::Duration::seconds(ttl.cast_signed()),
+        last_activity_at: now,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+    };
+    let created = session_repo.create(rotated).await?;
+    session_repo.revoke(current.id).await?;
+
     let new_claims = FloraClaims::new(
-        session.user_id,
-        claims.jti.clone(),
-        session.organization_id,
+        created.user_id,
+        new_jti,
+        created.organization_id,
         &claims.email,
         ttl,
     );
@@ -317,7 +456,7 @@ async fn refresh(
     Ok(Json(serde_json::json!({
         "session_token": new_token,
         "expires_in": ttl,
-        "user_id": session.user_id.to_string()
+        "user_id": created.user_id.to_string()
     })))
 }
 
@@ -358,6 +497,7 @@ async fn select_organization(
         organization_id: req.organization_id,
         jti: jti.clone(),
         refresh_token_id: None,
+        id_token_hint: current.id_token_hint.clone(),
         client_ip: current.client_ip,
         user_agent: current.user_agent,
         expires_at,
@@ -424,6 +564,13 @@ async fn password_login(
     State(state): State<AppState>,
     Json(req): Json<PasswordLoginRequest>,
 ) -> Result<Json<serde_json::Value>> {
+    // G7: with an authoritative external OP this path bypasses its MFA/passkey
+    // policy; Seed/bootstrap keeps it enabled by default.
+    if !state.config.oidc.local_password_login_enabled {
+        return Err(Error::Forbidden(
+            "local password login is disabled".to_owned(),
+        ));
+    }
     let email = req.email.trim().to_lowercase();
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
     // `*` é opt-in temporário: apenas administradores e no máximo uma sessão.
@@ -458,6 +605,7 @@ async fn password_login(
         organization_id: Uuid::nil(),
         jti: jti.clone(),
         refresh_token_id: None,
+        id_token_hint: None,
         client_ip: None,
         user_agent: None,
         expires_at,

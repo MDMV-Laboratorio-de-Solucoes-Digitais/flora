@@ -49,7 +49,8 @@
 				user_id: string;
 				next_step?: string;
 			}>(`/api/v1/auth/callback?${query.toString()}`, {
-				method: 'GET'
+				method: 'GET',
+				credentials: 'include'
 			});
 			sessionStorage.removeItem('flora.oauth.state');
 			sessionStorage.removeItem('flora.oauth.redirect_uri');
