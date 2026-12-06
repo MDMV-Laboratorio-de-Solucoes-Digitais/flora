@@ -131,3 +131,15 @@ Efeitos práticos da política vigente:
 - O validador `scripts/ci/check_deploy_workflows.py` exige o gatilho de `push` **e** o backup `workflow_dispatch`, rejeita outros gatilhos, exige webhook distinto por app, `cancel-in-progress: false` e fail-closed quando o segredo de webhook falta.
 
 As afirmações sobre gatilhos e sobre a decisão em aberto escritas em 2026-11-23 nas seções acima não representam mais a política vigente; foram preservadas apenas como evidência datada. Nenhum valor de segredo foi registrado — apenas os nomes.
+
+---
+
+## 11. Reset operacional dos dois ambientes — 2026-12-06
+
+Registro corrente (supera os envs de §3 para staging/produção). Operador afirmou que a produção nunca foi usada de fato; ambos os ambientes foram resetados para zero state e re-bootstrapados na mesma data, via API do Coolify (token local, valores nunca impressos):
+
+- **Bancos novos (vazios), antigos preservados para rollback:** staging → serviço `flora-staging-db-reset` (`9iqgqon4jsyhjggpsicz0bpf`, `postgres:18-alpine`, database `postgres`); produção → serviço `flora-prod-db-reset` (`vvb5hs2ac9zttfd5oxti24qj`, idem). Os serviços antigos (`flora-staging-db` `znxdowqoaac3p6lvwlrmxeke` db `flora_staging`; `mdmv-core` `z12hgotuqgjiqq1sg4tc91e7` db `mdmv_core`) continuam de pé e intactos — rollback é repontar `DATABASE_URL` e redeployar.
+- **Env:** `DATABASE_URL` repontada nos dois apps API (normal + preview) e `FLORA_APP__TRUSTED_PROXY_HOPS=1` presente nos dois apps (produção já tinha; staging ganhou nesta data). App web inalterada.
+- **Lição operacional:** `restart` de aplicação **não** aplica env nova (recria sem regenerar a config); mudança de env exige redeploy — o endpoint que funcionou foi `POST /api/v1/deploy?uuid=<app>&force=true` (Bearer) ou o `workflow_dispatch` do GitHub com webhook `force=false` apenas quando a imagem muda. A fila de deployments do Coolify estava lenta nesta data (builds Rust no servidor de 30–50 min; `restart_only` travou e foi cancelado via `POST /deployments/{uuid}/cancel`).
+- **Bootstrap refeito:** após o zero state (`available:true` confirmado ao vivo nos dois), First Seed executado nos dois ambientes (201; credenciais entregues ao operador fora do repo — nenhuma senha registrada aqui). Verificação final: `check_endpoints.py ok=true` nos dois pares web/API e login local do admin criado retornando 200.
+- **Observação pendente de validação:** a cadeia real atrás de Cloudflare + Traefik pode anexar mais de um entry ao `X-Forwarded-For`; `hops=1` foi o valor definido pelo operador para os dois ambientes. Se os logs de sessão mostrarem bucket presa ao IP do proxy compartilhado, ajustar para 2 (troca de env + redeploy, sem código).

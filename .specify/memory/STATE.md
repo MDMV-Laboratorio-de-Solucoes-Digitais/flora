@@ -2140,3 +2140,10 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Promoção 0.32.4**: PR #569 `dev→main` CLEAN com todos os checks SUCCESS em `12004271dd`, escalado ao SWE; merge e deploy humanos. Pós-merge: setar `FLORA_APP__TRUSTED_PROXY_HOPS=1` em produção (antes [NV]) — ver INBOX `INBOX-flora-162-autorizacoes-2026-12-06.md` na MDMV-Autonoma (BF-05/RLS e BF-06/wildcard também lá, aguardando autorização/operação).
 - **Preservados intactos**: `visual/154-157` (preserved-unmerged no ledger), `github/chore/160-evidence-screenshot` (sem PR/ledger → desconhecido), branch local `feature/161-dm-list-presence-dot` @dev sem spec/commits (desconhecido; por isso o ciclo foi 162).
 - **Rollback**: reverter merge; sem migration.
+
+## Reset operacional — 2026-12-06 (pós-ciclo 162)
+
+**session_title:** `flora - reset de ambientes pós-162` · **session_id:** `orch-20261206T-162-reset`.
+- **Motivo/decisão do operador**: produção nunca foi usada de fato; resetar staging **e** produção e refazer o bootstrap dos dois, com `FLORA_APP__TRUSTED_PROXY_HOPS=1` por padrão no deploy (via Coolify, não no código).
+- **Execução [EV]**: bancos novos vazios criados no Coolify (`flora-staging-db-reset` `9iqgqon4jsyhjggpsicz0bpf`, `flora-prod-db-reset` `vvb5hs2ac9zttfd5oxti24qj`; antigos `flora-staging-db`/`mdmv-core` preservados para rollback); `DATABASE_URL` repontada (normal+preview) nos dois apps API; `hops=1` confirmado nos dois; redeploy forçado via API (`/deploy?force=true`) após `restart` não aplicar env nova; First Seed refeito nos dois (201; credenciais fora do repo); `check_endpoints.py ok=true` nos dois pares e login admin 200 nos dois.
+- **Detalhe completo**: `docs/governance/deploy-coolify-cloudflare.md` §11. Rollback: repontar `DATABASE_URL` para os serviços antigos e redeployar.
