@@ -3,7 +3,7 @@
 //! Per T014 & FR-020:
 //! - 5 login attempts/minute per IP
 //! - 5 bootstrap attempts/minute per IP
-//! - 20 token refreshes/minute per user/IP
+//! - 20 token refreshes/minute per IP
 //! - 10 invite acceptances/hour per IP
 //! - 100 requests/minute default for general endpoints
 
@@ -191,19 +191,35 @@ pub(crate) fn client_ip_from_headers(
     if trusted_proxy_hops == 0 {
         return None;
     }
-    let mut entries: Vec<IpAddr> = Vec::new();
+    // Only the last `hops` raw segments form the trust window: every
+    // trusted proxy appends exactly one entry, so the client is the first
+    // entry of that window and everything left of it is a client claim.
+    // If any window segment does not parse, fail closed (return `None`)
+    // instead of shifting the window onto a claimed entry. Garbage left
+    // of the window is tolerated. `x-real-ip` is consulted only when no
+    // `x-forwarded-for` header is present at all.
+    let mut segments: Vec<&str> = Vec::new();
+    let mut saw_forwarded_for = false;
     for value in headers.get_all("x-forwarded-for") {
+        saw_forwarded_for = true;
         if let Ok(value) = value.to_str() {
-            entries.extend(
-                value
-                    .split(',')
-                    .filter_map(|entry| entry.trim().parse::<IpAddr>().ok()),
-            );
+            segments.extend(value.split(',').map(str::trim));
         }
     }
-    let hops = usize::from(trusted_proxy_hops);
-    if entries.len() >= hops {
-        return entries.get(entries.len() - hops).copied();
+    if saw_forwarded_for {
+        let hops = usize::from(trusted_proxy_hops);
+        if segments.len() < hops {
+            return None;
+        }
+        let window = &segments[segments.len() - hops..];
+        for segment in window {
+            if segment.parse::<IpAddr>().is_err() {
+                return None;
+            }
+        }
+        return window
+            .first()
+            .and_then(|segment| segment.parse::<IpAddr>().ok());
     }
     headers
         .get("x-real-ip")
@@ -221,7 +237,16 @@ pub(crate) fn resolve_client_ip(
 ) -> IpAddr {
     client_ip_from_headers(headers, trusted_proxy_hops)
         .or(peer)
-        .unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]))
+        .map_or_else(|| IpAddr::from([127, 0, 0, 1]), canonical_ip)
+}
+
+/// Normalizes IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to IPv4 so the
+/// peer and forwarded forms of the same client share one bucket.
+fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(addr) => addr.to_ipv4_mapped().map_or(IpAddr::V6(addr), IpAddr::V4),
+        other @ IpAddr::V4(_) => other,
+    }
 }
 
 /// Rate limiting middleware evaluating endpoint-specific limits per FR-020.
@@ -438,6 +463,55 @@ mod tests {
         );
     }
 
+    #[test]
+    fn resolve_short_chain_with_x_real_ip_falls_back_to_peer() {
+        let headers = HeaderMap::from_iter([
+            (
+                HeaderName::from_static("x-forwarded-for"),
+                HeaderValue::from_static("203.0.113.5"),
+            ),
+            (
+                HeaderName::from_static("x-real-ip"),
+                HeaderValue::from_static("198.51.100.99"),
+            ),
+        ]);
+        assert_eq!(
+            resolve_client_ip(&headers, 2, Some(peer_ip())),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 9))
+        );
+    }
+
+    #[test]
+    fn resolve_garbage_inside_trusted_window_fails_closed() {
+        let headers = forwarded_headers("198.51.100.7, unknown, 203.0.113.6");
+        assert_eq!(
+            resolve_client_ip(&headers, 2, Some(peer_ip())),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 9))
+        );
+    }
+
+    #[test]
+    fn resolve_multiple_forwarded_for_headers_are_combined() {
+        let headers = HeaderMap::from_iter([
+            (
+                HeaderName::from_static("x-forwarded-for"),
+                HeaderValue::from_static("198.51.100.7"),
+            ),
+            (
+                HeaderName::from_static("x-forwarded-for"),
+                HeaderValue::from_static("203.0.113.5"),
+            ),
+        ]);
+        assert_eq!(
+            resolve_client_ip(&headers, 1, Some(peer_ip())),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 5))
+        );
+        assert_eq!(
+            resolve_client_ip(&headers, 2, Some(peer_ip())),
+            IpAddr::V4(Ipv4Addr::new(198, 51, 100, 7))
+        );
+    }
+
     fn probe_router(state: Arc<RateLimiterState>, peer: SocketAddr) -> Router {
         Router::new()
             .route("/api/v1/auth/password/login", post(|| async { "ok" }))
@@ -508,6 +582,14 @@ mod tests {
         )
         .await?;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        // A distinct real client behind the same proxy keeps its own bucket.
+        let other = probe(
+            &app,
+            "/api/v1/auth/password/login",
+            &[("x-forwarded-for", "198.51.100.200, 203.0.113.6".to_owned())],
+        )
+        .await?;
+        assert_eq!(other, StatusCode::OK);
         Ok(())
     }
 
