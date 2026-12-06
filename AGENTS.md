@@ -19,7 +19,7 @@ Rust workspace (edition 2024, resolver 3, Rust 1.98.1):
 | `flora-tests` | DB contract + non-DB integration tests, OIDC mock |
 | root `flora` | Placeholder binary |
 
-**Startup** (`flora-api/src/main.rs`): `tracing_subscriber` → `Config::load()` + `validate()` → `create_pool()` → `run_migrations()` (`sqlx::migrate!("./src/migrations/sql")`) → `AppState::new()` → `TcpListener::bind()` → `axum::serve(listener, routes::create_router(state))`.
+**Startup** (`flora-api/src/main.rs`): `tracing_subscriber` → `Config::load()` + `validate()` → `create_pool()` → `run_migrations()` (`sqlx::migrate!("./src/migrations/sql")`) → `AppState::new()` → `TcpListener::bind()` → `axum::serve(listener, routes::create_router(state).into_make_service_with_connect_info::<SocketAddr>())`.
 
 **Request path**: handler in `flora-api/src/routes/*.rs` receives `State<AppState>` + `AuthExtractor`, calls `auth.require_org()` and `tenant::ensure_*_in_org()` / `*_in_tx` guards, then uses an `Arc<XService>` or builds a `PgXRepository` from `state.db_pool`. SQLx returns `flora_core::Result<T>`, mapped to DTO/JSON. Auth is per-handler via extractors, not a router-level middleware — every new protected handler must add it.
 

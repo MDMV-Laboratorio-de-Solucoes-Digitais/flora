@@ -44,7 +44,7 @@ Como operadora, quero que `x-user-id` forjado não crie bucket próprio no endpo
 - **FR-001**: `AppConfig` MUST ter `trusted_proxy_hops: u8`, default `0`, via `FLORA_APP__TRUSTED_PROXY_HOPS`.
 - **FR-002**: `validate()` MUST rejeitar hops > 8 (cadeias confiáveis maiores não são suportadas).
 - **FR-003**: Com hops=0 o resolvedor MUST ignorar `x-forwarded-for`/`x-real-ip` e usar o peer TCP, ou loopback na ausência dele.
-- **FR-004**: Com hops≥1 o resolvedor MUST usar o entry `entries[len - hops]` do XFF parseável; se a cadeia for menor, usar `x-real-ip`; depois peer/loopback.
+- **FR-004**: Com hops≥1 o resolvedor MUST usar o entry `entries[len - hops]` considerando apenas a janela dos últimos `hops` entries brutos (todos devem parsear; senão peer). `x-real-ip` MUST ser usado somente quando `x-forwarded-for` está totalmente ausente; depois peer/loopback.
 - **FR-005**: O bucket de refresh MUST ser por IP resolvido; `x-user-id` não é mais insumo do limiter.
 - **FR-006**: O `POST /bootstrap` MUST registrar `session.ip_address` com a mesma resolução (sem peer conhecido: `None` quando nada é confiável).
 - **FR-007**: O servidor MUST injetar `ConnectInfo<SocketAddr>` (`into_make_service_with_connect_info`).

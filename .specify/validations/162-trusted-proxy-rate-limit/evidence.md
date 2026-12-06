@@ -12,3 +12,14 @@ Execução local em worktree dedicada a partir de `github/dev@a79c62a116`, 2026-
 | S6 | CI remota do PR (frontend-build, rust-build, db-tests, dependency-review) | `[NV]` até o PR abrir; verificado no head exato antes do merge | PENDENTE | — |
 
 Correções durante a execução (antes do PR): `Option<ConnectInfo>` não implementa extractor no Axum 0.8 → peer lido de `req.extensions()`; `HeaderMap::insert` (unused-results) → `from_iter` com `HeaderName`; probe HTTP usa POST; clippy `missing_const_for_fn`/`unnecessary_wraps` corrigidos. Nenhum gate foi relaxado.
+
+## Round ACR (2026-12-06)
+
+Revisão agêntica independente no PR #568: veredito `correct-with-findings` (C0/H2/M3/L3, 0 blockers) — https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/568#issuecomment-7450992494
+
+| Passo | Ação | Saída observada | Resultado |
+|---|---|---|---|
+| A1 | HIGH-1: `x-real-ip` só sem XFF; cadeia curta → peer + teste | `resolve_short_chain_with_x_real_ip_falls_back_to_peer` PASS | PASS |
+| A2 | MED-2: janela = últimos `hops` entries brutos, todos parseáveis | `resolve_garbage_inside_trusted_window_fails_closed` PASS | PASS |
+| A3 | MED-3: isolamento HTTP entre clientes + múltiplos headers XFF | asserção de isolamento no teste hops=1 PASS; `resolve_multiple_forwarded_for_headers_are_combined` PASS | PASS |
+| A4 | MED-1: bootstrap usa peer TCP via extensions; HIGH-2: warn prod hops=0; LOW: canonicalização IPv4-mapped, docs | `cargo test -p flora-api rate_limit` 21 passed; `-p flora-core trusted_proxy_hops` 4 passed; clippy workspace exit 0; `cargo test --workspace` exit 0; gates Python PASS | PASS |
