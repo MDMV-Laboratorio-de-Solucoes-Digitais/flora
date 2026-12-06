@@ -145,7 +145,7 @@ fn extract_client_ip(
 ) -> Option<String> {
     crate::middleware::rate_limit::client_ip_from_headers(headers, trusted_proxy_hops)
         .or(peer)
-        .map(|ip| ip.to_string())
+        .map(|ip| crate::middleware::rate_limit::canonical_ip(ip).to_string())
 }
 
 /// Inserts the organization and its initial identity objects.

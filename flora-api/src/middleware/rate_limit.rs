@@ -181,8 +181,10 @@ fn classify_endpoint(path: &str) -> RateLimitClass {
 /// `None`). With `h` trusted hops (counting the immediate peer proxy) the
 /// client is the entry at `entries[len - h]`: each trusted proxy appends
 /// one entry, so entries left of it are client claims and must be ignored.
-/// `x-real-ip` is only honoured when hops are trusted. Unparseable entries
-/// are dropped before indexing.
+/// `x-real-ip` is only honoured when hops are trusted and no
+/// `x-forwarded-for` header is present. Only the last `hops` raw segments
+/// form the trust window and every segment in it must parse, otherwise
+/// resolution fails closed to the peer.
 #[must_use]
 pub(crate) fn client_ip_from_headers(
     headers: &HeaderMap,
@@ -242,7 +244,7 @@ pub(crate) fn resolve_client_ip(
 
 /// Normalizes IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to IPv4 so the
 /// peer and forwarded forms of the same client share one bucket.
-fn canonical_ip(ip: IpAddr) -> IpAddr {
+pub(crate) fn canonical_ip(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(addr) => addr.to_ipv4_mapped().map_or(IpAddr::V6(addr), IpAddr::V4),
         other @ IpAddr::V4(_) => other,
