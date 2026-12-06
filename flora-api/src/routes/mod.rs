@@ -69,6 +69,18 @@ pub fn create_router(app_state: AppState) -> Router {
         .layer(crate::middleware::cors::cors_layer(
             &app_state.config.app.cors_origins,
         ))
+        // Metrics wrap rate limiting and CORS so final statuses (incl. 429
+        // and CORS preflights) are counted.
+        .layer(axum::middleware::from_fn(
+            crate::middleware::metrics::metrics_middleware,
+        ))
+        .layer(axum::extract::Extension(std::sync::Arc::new(
+            crate::middleware::metrics::MetricsState::new(
+                std::sync::Arc::clone(&app_state.db_pool),
+                app_state.search_service.is_some(),
+                app_state.messaging_service.is_some(),
+            ),
+        )))
         // 027: zero-cost per-request spans when no OTel SDK/exporter is configured.
         // `tower-http`'s `trace` feature is already enabled; no new dependency or
         // collector is required. Full OTLP export remains gated (NV).

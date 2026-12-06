@@ -29,7 +29,7 @@ unwired. Treating those mechanisms as Seed blockers would be false and would pus
    | Files | Local filesystem, streaming upload/download, SHA-256, contained paths | RustFS/S3-compatible object store (Grove; feature-gated slice defined in `docs/research/2026-11-16-seed-files-rustfs.md`) |
    | Notifications | In-app Postgres table with DB-enforced unread dedup (`20261116000003_*`) | PGMQ + Valkey streams (Sprout/Grove; `docs/research/2026-11-16-seed-notifications-pgmq-valkey.md`) |
    | Identity | OIDC PKCE S256 + verified ID token (JWKS/`iss`/`aud`/`exp`/`sub`/`nonce`), DB sessions with `jti` | Real-OP e2e, JWKS rotation, Keycloak/Zitadel procurement |
-   | Observability | `tracing` + `TraceLayer` per-request spans + static `/metrics`; no mandatory collector | OpenTelemetry exporter/collector (phantom deps removed in cycle 026; real OTLP requires a receiver, aligned crate versions and a shutdown path) |
+   | Observability | `tracing` + `TraceLayer` per-request spans + aggregated real `/metrics` counters (amended 2026-12-06, cycle 163); no mandatory collector | OpenTelemetry exporter/collector (phantom deps removed in cycle 026; real OTLP requires a receiver, aligned crate versions and a shutdown path) |
 
 3. **Verification gate.** "Seed v0.1 verified" requires executed evidence, not prose:
    - `cargo fmt --all -- --check`, strict clippy, unit tests;
@@ -58,3 +58,21 @@ unwired. Treating those mechanisms as Seed blockers would be false and would pus
 - Resolved in cycle 030: browser e2e with a freshly minted JWT (one Chromium smoke, green twice in CI).
 - Remaining Seed follow-ups (NV): cargo-vet blocking + CODEOWNERS, RustSec advisories/SBOM, OTLP exporter,
   and 2vCPU/4GB load/restore validation.
+
+## Amendment — 2026-12-06 (cycle 163)
+
+The Observability row above changes from "static `/metrics`" to aggregated
+real counters, per the drift rule in Decision item 4. `/metrics` now emits
+in-process counters maintained by middleware (requests by bounded
+method × status class, an aggregate duration histogram, in-flight gauge)
+plus scrape-time gauges (DB pool size/idle/active, capability flags,
+process uptime), keeping the legacy `flora_api_up`/`flora_api_info` lines.
+No collector and no new crate are introduced (std-only atomics); research
+`2026-11-16-035` (single-host minimum honest upgrade) is adopted over the
+wait-for-a-scraper stance of `2026-11-16-029` for this mechanism, because
+the named consumer today is the Seed operator inspecting one host directly.
+
+Still deferred and gated: per-route labels (cardinality and public-endpoint
+exposure require a scraper/ADR decision), a Prometheus client crate, and
+the OpenTelemetry exporter/collector (receiver, aligned versions, shutdown
+path — unchanged from the Deferred column).
