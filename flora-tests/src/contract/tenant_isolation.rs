@@ -378,11 +378,14 @@ mod db {
         let Err(error) = result else {
             anyhow::bail!("cross-tenant insert was accepted");
         };
-        let message = error.to_string();
-        anyhow::ensure!(
-            message.contains("row-level security") || message.contains("violates"),
-            "unexpected rejection: {message}"
-        );
+        // 42501 = insufficient_privilege, the SQLSTATE Postgres uses for an
+        // RLS policy violation. The message is locale-dependent, so assert on
+        // the code instead of the text.
+        let rejected_by_rls = match &error {
+            sqlx::Error::Database(db_error) => db_error.code().as_deref() == Some("42501"),
+            _ => false,
+        };
+        anyhow::ensure!(rejected_by_rls, "unexpected rejection: {error}");
         tx.rollback().await?;
         Ok(())
     }
