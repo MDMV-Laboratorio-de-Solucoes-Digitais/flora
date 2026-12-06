@@ -97,21 +97,16 @@ pub async fn llms_txt() -> (
     )
 }
 
-/// Prometheus-compatible metrics payload for `/metrics`.
-const PROMETHEUS_METRICS: &str = "\
-# HELP flora_api_up Service process up indicator.
-# TYPE flora_api_up gauge
-flora_api_up 1
-# HELP flora_api_info Static service metadata.
-# TYPE flora_api_info gauge
-flora_api_info{service=\"flora-api\"} 1
-";
-
-/// Returns `200 OK` with Prometheus text exposition metrics.
-pub async fn metrics() -> (
+/// Returns `200 OK` with Prometheus text exposition metrics rendered from
+/// the aggregated in-process counters (see `middleware::metrics`).
+pub async fn metrics(
+    axum::extract::Extension(metrics): axum::extract::Extension<
+        std::sync::Arc<crate::middleware::metrics::MetricsState>,
+    >,
+) -> (
     StatusCode,
     [(axum::http::header::HeaderName, &'static str); 1],
-    &'static str,
+    String,
 ) {
     (
         StatusCode::OK,
@@ -119,7 +114,7 @@ pub async fn metrics() -> (
             axum::http::header::CONTENT_TYPE,
             "text/plain; version=0.0.4; charset=utf-8",
         )],
-        PROMETHEUS_METRICS,
+        crate::middleware::metrics::render(&metrics),
     )
 }
 
@@ -169,7 +164,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_metrics_returns_ok_prometheus_text() {
-        let response = metrics().await.into_response();
+        let pool =
+            sqlx::PgPool::connect_lazy("postgresql://localhost/flora_test").expect("test pool");
+        let state = std::sync::Arc::new(crate::middleware::metrics::MetricsState::new(
+            std::sync::Arc::new(pool),
+            false,
+            false,
+        ));
+        let response = metrics(axum::extract::Extension(state))
+            .await
+            .into_response();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response
@@ -185,5 +189,6 @@ mod tests {
         let body = std::str::from_utf8(&body_bytes).expect("utf-8 body");
         assert!(body.contains("flora_api_up 1"));
         assert!(body.contains("flora_api_info{service=\"flora-api\"} 1"));
+        assert!(body.contains("flora_http_requests_total{method=\"get\",status_class=\"2xx\"} 0"));
     }
 }
