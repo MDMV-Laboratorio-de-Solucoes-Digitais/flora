@@ -2123,3 +2123,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Promoção 0.32.2**: PR #556 merged por SWE (merge `ab92b94ed5`); reconciliação `main->dev` PR #558 merged (`c7e267dd53`).
 - **Gates remotos**: `[NV]` até PR/CI.
 - **Rollback**: reverter merge; sem migration.
+
+## Ciclo 162 - 2026-12-06 (trusted proxy hops no rate limiting)
+
+**session_title:** `flora - rate-limit trusted proxy hops (162)` · **session_id:** `orch-20261206T-162-trusted-proxy`.
+- **Diagnóstico 0.a/0.b [EV]**: ALVO=flora em `github/dev@a79c62a116` (GitHub+`gh`+`check_gate_integrity.py` PASS baseline; Forgejo espelho, `fj` 410 Gone → PRs Forgejo [NV]). Drenagem vazia: `gh pr list --state open` = `[]`, 0 stashes, 1 worktree. Preservados intactos: `visual/154-157` (ledger `preserved-unmerged`), `github/chore/160-evidence-screenshot` (1 commit, sem PR/ledger → desconhecido), branch local `feature/161-dm-list-presence-dot` @dev sem spec/commits (desconhecido; por isso o ciclo é 162, não 161). CODEGRAPH sync → up to date; archify sem HTML versionado (dívida registrada, sem consumidor novo).
+- **Decisão 80/20**: `CORREÇÃO` - rate limiter confia no 1º `X-Forwarded-For` e em `x-user-id` não autenticado (`rate_limit.rs:177-204`), burlável atrás do proxy do Coolify. Score: impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 4 = **1200/3125** (C2 `/metrics` real=900; C3 anexos DM=384; C5 wildcard BF-06=600 bloqueado por operação/[NV]; C4 RLS BF-05 inelegível sem autorização SE → INBOX MDMV-Autonoma).
+- **DoD**: hops=0 (default) ignora XFF rotacionado (bucket=peer); hops=1 usa o IP anexado pelo proxy ignorando entries à esquerda; refresh sem confiança em `x-user-id`. Prova: `cargo test -p flora-api rate_limit` + config + gates + CI remota GREEN no head exato. Fecha gap `ROADMAP.md:421`; env em produção permanece [NV] até o SWE setar `FLORA_APP__TRUSTED_PROXY_HOPS=1`.
+- **Rollback**: reverter merge; sem migration.

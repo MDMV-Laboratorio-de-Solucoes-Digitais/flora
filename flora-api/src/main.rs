@@ -46,7 +46,12 @@ async fn main() -> anyhow::Result<()> {
         app_state.messaging_service.is_some()
     );
 
-    axum::serve(listener, routes::create_router(app_state)).await?;
+    axum::serve(
+        listener,
+        routes::create_router(app_state)
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
 
     Ok(())
 }
