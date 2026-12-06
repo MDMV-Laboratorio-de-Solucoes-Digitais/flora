@@ -252,6 +252,7 @@ async fn discovery(State(state): State<Arc<Mutex<MockIdpState>>>) -> impl IntoRe
         "issuer": issuer,
         "authorization_endpoint": format!("{issuer}/oauth/v2/authorize"),
         "token_endpoint": format!("{issuer}/oauth/v2/token"),
+        "end_session_endpoint": format!("{issuer}/oauth/v2/logout"),
         "jwks_uri": jwks_uri,
     }))
 }

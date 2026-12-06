@@ -7,6 +7,8 @@
 )]
 /// Contract tests module - tests the API contract.
 pub mod contract;
+#[cfg(test)]
+pub mod holdout;
 pub mod integration;
 /// Local HTTP mock OIDC identity provider for end-to-end callback tests.
 pub mod oidc_mock;
