@@ -253,12 +253,22 @@
 		}
 	}
 
+	// Monotonic guard: a REST snapshot must never overwrite a newer live
+	// presence event (or a newer snapshot) that resolved while it was in flight.
+	let presenceRequestSeq = 0;
+
 	async function refreshPresence(conversationId: string) {
+		if (selectedConversationId !== conversationId) return;
 		const peerId = conversations.find((conversation) => conversation.id === conversationId)?.peerId;
 		if (!peerId) return;
+		const request = ++presenceRequestSeq;
 		try {
 			const snapshot = await getDmPresence(conversationId);
-			if (selectedConversationId === conversationId && selectedConversation?.peerId === peerId) {
+			if (
+				request === presenceRequestSeq &&
+				selectedConversationId === conversationId &&
+				selectedConversation?.peerId === peerId
+			) {
 				peerOnline = snapshot.online;
 			}
 		} catch {
@@ -452,16 +462,20 @@
 	}
 
 	$effect(() => {
+		// Catch-up fires on WS (re)connect: presence events are best-effort and
+		// never replayed, so the REST snapshot must be resynced here too.
 		return wsClient.onDmCatchup((conversationId) => {
 			void catchUpConversation(conversationId);
+			void refreshPresence(conversationId);
 		});
 	});
 
 	$effect(() => {
 		return wsClient.onPresence((userId, online) => {
-			if (selectedConversation && userId === selectedConversation.peerId) {
-				peerOnline = online;
-			}
+			if (!selectedConversation || userId !== selectedConversation.peerId) return;
+			// Invalidate any in-flight snapshot: this event is newer.
+			presenceRequestSeq += 1;
+			peerOnline = online;
 		});
 	});
 
