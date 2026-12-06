@@ -11,7 +11,7 @@ Data: 2026-12-06. Worktree: `.specify/queue/worktrees/165-modern-web-guidance` a
 | S3 scan | `DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx --yes modern-web-guidance@1.0.3 legacy-scan apps/frontend --json` | exit 0; 148 arquivos, 38 guides/52 regras, `totalFindings=1` (`dark-mode-toggle` em `src/app.html:17`) | PASS |
 | S3 triagem | rubrica `dropWhen` do próprio guia | O achado é **falso positivo pós-fix**: `app.html` agora tem `<meta name="color-scheme" content="light dark">` e o CSS declara `color-scheme` (light/dark). A rubrica dropWhen diz explicitamente que o código já atualizando a meta deve ser descartado; o scanner determinístico só viu a linha do `classList.add`. Zero achados não triados. | PASS |
 | S4 e2e | seed-flow local porta 3100 (DB `flora`, envs de telemetria off) | `2 passed (5.1m)` — setup + smoke; 23/23 audits WCAG sem achados, claro/escuro | PASS |
-| S5 CI | required + e2e no head exato do PR | `[NV]` até o PR | PENDENTE |
+| S5 CI | CI remota do PR #596 no head `837cb7d3c` | required SUCCESS (frontend-build, rust-build, db-tests, dependency-review), e2e-browser SUCCESS, CLEAN — comentário no PR #596 | PASS | terminal/gh |
 
 Honestidade: `legacy-scan` tem ponto cego em CSS dentro de `:global(...)` (issue #3686) — documentado em `apps/frontend/AGENTS.md`; 0 achados nesses trechos não implica ausência de legado. Pin é por hash de lockfile (upstream sem semver/tag), não versão declarada.
 
