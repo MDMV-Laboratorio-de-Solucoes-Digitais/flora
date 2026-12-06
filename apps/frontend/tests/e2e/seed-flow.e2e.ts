@@ -11,6 +11,7 @@ const MAIN_WORKSPACE = '88888888-8888-8888-8888-888888888888';
 const ALICE_ID = '22222222-2222-2222-2222-222222222222';
 const ACME_ID = '11111111-1111-1111-1111-111111111111';
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR?.trim() ?? '';
+const API_ORIGIN = process.env.E2E_API_ORIGIN ?? 'http://127.0.0.1:3000';
 
 function runSql(sql: string): void {
 	execFileSync(
@@ -52,6 +53,10 @@ async function enableDarkMode(page: Page): Promise<void> {
 
 /** Auditoria WCAG 2.2 AA: registra resumo no log/anotação e falha em caso de violações. */
 async function auditAccessibility(page: Page, route: string): Promise<void> {
+	// Settle CSS transitions first: sampling mid-transition (e.g. the DM
+	// composer submit flipping disabled->enabled over 150ms) measures a
+	// transient low-contrast frame, not the settled UI (cycle 164).
+	await settleAnimations(page);
 	const results = await new AxeBuilder({ page }).withTags([...WCAG_22_AA_TAGS]).analyze();
 	const { findings, summary } = summarizeWcagAudit(route, results.violations);
 	process.stdout.write(`${summary}\n`);
@@ -940,7 +945,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	expect(provisionResponse.status()).toBe(201);
 	await expect(page.getByText('Diana Prince', { exact: true })).toBeVisible();
 
-	const loginCheck = await page.request.post('http://127.0.0.1:3000/api/v1/auth/password/login', {
+	const loginCheck = await page.request.post(`${API_ORIGIN}/api/v1/auth/password/login`, {
 		data: {
 			email: dianaEmail,
 			password: generatedPassword
