@@ -135,19 +135,10 @@ fn validate_request(payload: &BootstrapRequest) -> Result<(String, String, Strin
     Ok((name.to_owned(), slug, email))
 }
 
-/// Extracts the client IP from proxy headers, when present and parseable.
-fn extract_client_ip(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .or_else(|| {
-            headers
-                .get("x-real-ip")
-                .and_then(|value| value.to_str().ok())
-        })
-        .and_then(|value| value.parse::<std::net::IpAddr>().ok())
+/// Extracts the client IP via the shared trusted-proxy resolution, when a
+/// forwarding header is trusted and parseable.
+fn extract_client_ip(headers: &HeaderMap, trusted_proxy_hops: u8) -> Option<String> {
+    crate::middleware::rate_limit::client_ip_from_headers(headers, trusted_proxy_hops)
         .map(|ip| ip.to_string())
 }
 
@@ -309,7 +300,7 @@ async fn bootstrap(
         org.id,
         jti.clone(),
         expires_at,
-        extract_client_ip(&headers),
+        extract_client_ip(&headers, state.config.app.trusted_proxy_hops),
         headers
             .get("user-agent")
             .and_then(|value| value.to_str().ok())
