@@ -2165,3 +2165,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Próximo candidato nomeado**: CORREÇÃO do flake WCAG no e2e do `/dms` — audit em `seed-flow.e2e.ts:480` sem `settleAnimations()` amostra a transição de 150ms disabled→enabled (~1.3:1 no meio; endpoints 5.87:1); falso-vermelho advisory demonstrado (run 47620702153 falha vs 47620742207 passe, mesmo head). Fix mínimo: `settleAnimations` no helper `auditAccessibility`.
 - **Preservados intactos**: `visual/154-157` (preserved-unmerged), `chore/160-evidence-screenshot` (desconhecido), `feature/161-dm-list-presence-dot` vazia (desconhecido).
 - **Rollback**: reverter merge; sem migration.
+
+## Ciclo 164 - 2026-12-06 (correção do flake WCAG no e2e do /dms)
+
+**session_title:** `flora - correção flake WCAG e2e /dms (164)` · **session_id:** `orch-20261206T-164-wcag`.
+- **Diagnóstico 0.a/0.b [EV]**: drenagem vazia (0 PRs abertos; #580 mergeado pelo SWE às 13:36Z, merge `c8008b500`), checkout limpo em `dev@43c4766ba`, preservados intactos (`visual/154-157`, `chore/160-evidence-screenshot`, `feature/161` vazia). Gate baseline PASS; codegraph up to date.
+- **Decisão 80/20**: `CORREÇÃO` - o audit axe em `seed-flow.e2e.ts:480` roda sem `settleAnimations()` dentro da transição de 150ms disabled→enabled do botão de submit do composer (contraste cruza ~1.3:1 no meio; endpoints 5.87:1/5.58:1 passam). Falso-vermelho advisory demonstrado: run 47620702153 (push) falhou `color-contrast` no mesmo head em que 47620742207 (PR) passou. Score: impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 4 × risco⁻¹ 5 = **600/3125** (acima de anexos em DM ~216; BF-05/BF-06 inelegíveis por autorização). Classe GOVERNANÇA-de-teste elegível por falso-vermelho demonstrável (0.9), teto respeitado (162 CORREÇÃO de segurança, 163 IMPLEMENTAÇÃO).
+- **DoD**: `auditAccessibility` estabiliza animações antes de toda varredura + porta da API do e2e via `E2E_API_ORIGIN` (default inalterado); prova: seed-flow local verde na porta alternativa (3100) + e2e-browser remoto SUCCESS nos dois eventos do PR. Fecha o falso-vermelho recorrente do job advisory.
+- **Rollback**: reverter merge (só código de teste).
