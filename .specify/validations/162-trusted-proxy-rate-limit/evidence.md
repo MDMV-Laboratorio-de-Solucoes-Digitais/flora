@@ -9,7 +9,7 @@ Execução local em worktree dedicada a partir de `github/dev@a79c62a116`, 2026-
 | S3 | mesmo comando (oneshot HTTP) | login hops=0: 5×200 + 6º 429 com XFF rotacionado; hops=1: idem com direita fixa; refresh: 20×200 + 21º 429 com `x-user-id` rotacionado | PASS | terminal |
 | S4 | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`; `cargo deny check bans licenses sources` | fmt exit 0; clippy exit 0; testes 170 passed / 122 ignored / 0 failed; deny `bans ok, licenses ok, sources ok` | PASS | terminal |
 | S5 | `python3 scripts/ci/check_gate_integrity.py`; `python3 scripts/ci/check_deploy_workflows.py` | `gate-integrity: PASS` (12 pisos, 121 contratos); `deploy-workflows: PASS` (4 workflows) | PASS | terminal |
-| S6 | CI remota do PR (frontend-build, rust-build, db-tests, dependency-review) | `[NV]` até o PR abrir; verificado no head exato antes do merge | PENDENTE | — |
+| S6 | CI remota do PR #568 no head `a3e1eeaa83` (código do round ACR; este registro é commit de docs posterior) | `gh pr view/checks`: frontend-build, rust-build, db-tests, dependency-review SUCCESS; e2e-browser e supply-chain-vet SUCCESS; mergeable=CLEAN — https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/568 | PASS | terminal/gh |
 
 Correções durante a execução (antes do PR): `Option<ConnectInfo>` não implementa extractor no Axum 0.8 → peer lido de `req.extensions()`; `HeaderMap::insert` (unused-results) → `from_iter` com `HeaderName`; probe HTTP usa POST; clippy `missing_const_for_fn`/`unnecessary_wraps` corrigidos. Nenhum gate foi relaxado.
 
