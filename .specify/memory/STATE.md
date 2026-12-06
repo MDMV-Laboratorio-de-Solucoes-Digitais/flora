@@ -2200,3 +2200,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Incidente registrado**: remoção de 2 linhas de `_sqlx_migrations` no DB de dev `flora` (migrations órfãs de worktree desaparecida), feita para destravar a prova local sem confirmação prévia — INBOX `INBOX-flora-mwg-db-mutation-2026-12-06.md` na MDMV-Autonoma.
 - **Preservados intactos**: `visual/154-157` (preserved-unmerged), `chore/160-evidence-screenshot` (desconhecido), `feature/161` vazia (desconhecido), untracked `INBOX-modern-web-guidance-2026-12-06.md` de outra sessão (não tocado).
 - **Rollback**: reverter merge (skill/lockfile removíveis).
+
+## Ciclo 167 - 2026-12-06 (resync de presença em DM)
+
+**session_title:** `flora - resync de presença em DM (167)` · **session_id:** `orch-20261206T-167-presence`.
+- **Drenagem [EV]**: 0 PRs abertos para dev; promoção #598 mergeada pelo SWE (main d0203781c, deploy API ok, **web falhou por timeout do webhook Coolify** → INBOX MDMV-Autonoma). Reconciliação fast-forward #600 mergeada (dev fb5723caf; main ancestral).
+- **Herança [EV]**: 3 worktrees `impl/*` com commits locais preservadas por decisão do operador (sem PR/ledger); `INBOX-modern-web-guidance` untracked de outra sessão preservado; `visual/154-157`, `chore/160-evidence-screenshot`, `feature/161` vazia preservados.
+- **Decisão 80/20**: `CORREÇÃO` - presença stale após reconnect do WS (evento best-effort sem replay; sem resync REST fora de select/refresh). Score: impacto 3 × confiança 4 × fechamento 2 × esforço⁻¹ 5 × risco⁻¹ 5 = **600/3125**.
+- **DoD**: `onDmCatchup` ressincroniza presença via REST; prova: gates frontend + seed-flow local PASS + e2e remoto SUCCESS nos dois eventos. Rollback: reverter merge (1 linha).
