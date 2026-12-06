@@ -2155,3 +2155,13 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Decisão 80/20**: `IMPLEMENTAÇÃO` - `/metrics` estático (`health.rs:100-124`) não mede nada; gap em `ROADMAP.md:424`/`OBJETIVO.md:467`, com tensão ADR-0001 (mecanismo "static") vs research 035 (upgrade mínimo honesto p/ host único). Score: impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 3 × risco⁻¹ 4 = **540/3125**. Alternativa CORREÇÃO flake WCAG e2e `/dms` (audit sem `settleAnimations()` na transição de 150ms; falso-vermelho advisory 47620702153 vs passe 47620742207 no mesmo head) = 450 — próximo candidato nomeado, escopo separado.
 - **DoD**: `curl /metrics` após tráfego mostra contadores reais (método×classe, histograma, pool, uptime) mantendo as linhas legadas; prova por `cargo test -p flora-api metrics` + health + gates + CI GREEN no head exato. Fecha o gap de observabilidade do ROADMAP (OTLP segue diferido). Venue (0.8): gates focados locais; CI remota GitHub como prova.
 - **Rollback**: reverter merge; sem migration.
+
+## Ciclo 163 - 2026-12-06 (métricas reais no /metrics) — fechamento
+
+**session_title:** `flora - métricas reais no /metrics (163)` · **session_id:** `orch-20261206T-163-metrics`.
+- **Merge 163**: #578 `59658b4b9` (head `6a6e60cab`); issues #572–#577 fechadas pelo merge. Reconciliação `main→dev` #579 `3f1a8f7f1` (árvore idêntica à de `dev` pré-merge) antes da promoção.
+- **Evidência**: `[EV]` local fmt/clippy (`-D warnings`)/deny/testes workspace 176 passed; remoto #578 required checks SUCCESS no head exato + CLEAN; ACR r1 `incorrect` (C-1 exposition colada) corrigida, r2 `CORRECT` C0/H0/M0/L0 — comentários no PR #578. Achado só-saiu-no-remoto: handler de teste que só compilava no toolchain local (fix tipado, sem código de produção).
+- **Promoção 0.32.5**: PR #580 `dev→main` escalado ao SWE (merge/deploy humanos). Env `FLORA_APP__TRUSTED_PROXY_HOPS=1` já presente nos dois apps API do Coolify (reset de 2026-12-06); cadeia Cloudflare+Traefik pode ter 2 hops — validar pelos logs de sessão.
+- **Próximo candidato nomeado**: CORREÇÃO do flake WCAG no e2e do `/dms` — audit em `seed-flow.e2e.ts:480` sem `settleAnimations()` amostra a transição de 150ms disabled→enabled (~1.3:1 no meio; endpoints 5.87:1); falso-vermelho advisory demonstrado (run 47620702153 falha vs 47620742207 passe, mesmo head). Fix mínimo: `settleAnimations` no helper `auditAccessibility`.
+- **Preservados intactos**: `visual/154-157` (preserved-unmerged), `chore/160-evidence-screenshot` (desconhecido), `feature/161-dm-list-presence-dot` vazia (desconhecido).
+- **Rollback**: reverter merge; sem migration.
