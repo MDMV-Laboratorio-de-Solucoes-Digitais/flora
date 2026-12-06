@@ -427,8 +427,11 @@ mod tests {
     )]
     async fn in_flight_returns_to_zero_when_handler_panics() {
         let state = test_state();
+        async fn boom_handler() -> &'static str {
+            panic!("boom")
+        }
         let app = Router::new()
-            .route("/boom", get(|| async { panic!("boom") }))
+            .route("/boom", get(boom_handler))
             .layer(axum::middleware::from_fn(metrics_middleware))
             .layer(Extension(Arc::clone(&state)));
         let req = Request::builder()
