@@ -4,7 +4,7 @@
 
 Flora is an AGPL-3.0-or-later, self-hostable corporate suite: a Rust/Axum API on PostgreSQL 18 and one canonical SvelteKit 3 / Svelte 5 frontend in `apps/frontend`. The target is lean single-VPS operation ("Seed") that scales to Sprout → Grove → Forest without changing the stack. Tenant isolation and trait-driven services are first-class; UI copy is pt-BR (`apps/frontend/src/lib/i18n/pt-BR.ts`), with English only for technical terms (OIDC, JWT, API, slug).
 
-Work in `/home/luis/development/MDMV/projetos/flora`. The workspace-root `src/main.rs` is a placeholder that prints `"Hello, world!"`; the real API entry point is `flora-api/src/main.rs`.
+Run commands from the repository root. The workspace-root `src/main.rs` is a placeholder that prints `"Hello, world!"`; the real API entry point is `flora-api/src/main.rs`.
 
 ## Architecture & Data Flow
 
@@ -50,7 +50,8 @@ Routes are not 1:1 with modules: `org.rs` → `/api/v1/organizations`, `rbac.rs`
 | `flora-api/src/{routes,extractors,state,middleware,tenant,oidc,realtime,adapters}` | HTTP surface, auth extraction, DI wiring, CORS/rate limit, BOLA guards, OIDC, realtime hub, HITL receipt adapter |
 | `flora-tests/src/{contract,integration}` + `oidc_mock.rs` | 12 ignored DB contract modules; 9 non-DB integration modules; local Ed25519 OIDC IdP |
 | `apps/frontend/src/{lib,routes}` | API/WS clients, rune stores, pt-BR i18n, components, route groups |
-| `apps/frontend/tests/{unit,integration,e2e}`, `apps/frontend/playwright/` | Vitest projects, Playwright smoke, session minting and seed setup |
+| `apps/frontend/tests/{unit,integration,e2e}`, `apps/frontend/playwright/` | Vitest projects, Playwright smoke (`*.e2e.ts` + `seed.setup.ts`), session minting and seed setup |
+| `apps/frontend/AGENTS.md` | Frontend-specific rules: browser baseline, Bun vs npm/Docker lockfiles, pinned `modern-web-guidance` skill and telemetry opt-out |
 | `scripts/ci/`, `scripts/deploy/` | Authoritative merge-gate guard, deploy-contract guard, read-only live preflight |
 | `specs/<NNN-slug>/`, `.specify/{assessments,validations,releases,bugs,memory}` | SDD lifecycle artifacts and append-only records |
 | `docs/{governance,research,adr}`, `docs/PROGRESSO.md` | Decisions, runbooks, research notes, append-only progress ledger |
@@ -68,7 +69,8 @@ cargo deny check bans licenses sources
 cargo build --workspace && cargo test --workspace
 cargo run -p flora-api
 
-python3 scripts/ci/check_gate_integrity.py
+python3 scripts/ci/check_gate_integrity.py          # local oracle
+python3 scripts/ci/check_gate_integrity.py --remote # + live branch protection (needs gh + network)
 python3 scripts/ci/check_deploy_workflows.py
 python3 scripts/ci/check_deploy_workflows.py --self-test
 FLORA_WEB_URL=https://flora.mdmv.qzz.io FLORA_API_URL=https://flora-api.mdmv.qzz.io \
@@ -117,7 +119,7 @@ bun run test:e2e
 | `flora-core/src/error.rs`, `flora-core/src/config/mod.rs` | Canonical HTTP errors; eight-section `FLORA_*` loading/validation |
 | `flora-core/src/rls.rs`, `flora-core/src/migrations/sql/20240818000001_init_schema.sql` | Tenant transaction GUC; base schema with PG18 `uuidv7()` defaults and RLS-enabled tables |
 | `scripts/ci/check_gate_integrity.py`, `scripts/ci/check_deploy_workflows.py` | Merge-gate guard (dynamic floors) and deploy-contract guard |
-| `.github/workflows/ci.yml`, `.github/workflows/rust.yml` | Required contexts and exact 12 DB legs (118 contracts) |
+| `.github/workflows/ci.yml`, `.github/workflows/rust.yml` | Required contexts and exact 12 DB legs (121 contracts) |
 | `.specify/memory/constitution.md`, `docs/adr/` | Governance authority; ADR-0003 merge rule |
 | `apps/frontend/src/lib/api/client.ts`, `apps/frontend/src/lib/i18n/pt-BR.ts` | API origin/auth/errors; canonical UI strings |
 | `apps/frontend/vite.config.ts`, `apps/frontend/docker-entrypoint.sh` | Runes/Vitest config; runtime `config.js` generation |
@@ -129,9 +131,9 @@ bun run test:e2e
 
 - **Rust 1.98.1, edition 2024, resolver 3**; the pin lives in `Cargo.toml`, CI, and `Dockerfile` (`rust:1.98.1-slim`). There is no `rust-toolchain` file. PostgreSQL 18+ is mandatory.
 - **Compose profiles**: default `postgres` (`postgres:18-alpine`, `127.0.0.1:5432`, database `flora`), `realtime` (Valkey 8, `127.0.0.1:6379`), `search` (Meilisearch v1.12, `127.0.0.1:7700`). No app services in Compose — run the API with `cargo run -p flora-api`.
-- **Frontend**: Node 22 in Docker (`node:22-alpine`, `npm ci`, `engine-strict=true` in `.npmrc`); CI uses Bun (`bun install`; CI's `bun-version: latest` is floating). Both `bun.lock` and `package-lock.json` must stay in sync when dependencies change. There is no `engines`/`packageManager` field. SvelteKit config lives in `vite.config.ts` (no `svelte.config.*`). Current majors: Svelte ^5.57.1, SvelteKit ^3.1.1, Vite ^8.0.16, Tailwind ^4.3.0, TypeScript ^6.0.3, Vitest ^4.1.8, Playwright ^1.60.0.
+- **Frontend**: Node 22 in Docker (`node:22-alpine`, `npm ci`, `engine-strict=true` in `.npmrc`); CI uses Bun (`bun install`; CI's `bun-version: latest` is floating). Both `bun.lock` and `package-lock.json` must stay in sync when dependencies change. `engines.node` is `>=22.20.0`; there is no `packageManager` field. SvelteKit config lives in `vite.config.ts` (no `svelte.config.*`). Current majors: Svelte ^5.57.1, SvelteKit ^3.1.1, Vite ^8.0.16, Tailwind ^4.3.0, TypeScript ^6.0.3, Vitest ^4.1.8, Playwright ^1.60.0.
 - **Runtime config injection**: `apps/frontend/docker-entrypoint.sh` writes `build/config.js` and `build/client/config.js` from `FLORA_API_BASE_URL`, removes stale precompressed copies, and patches the adapter-node asset table before importing `build/index.js`; do not assume a static baked config.
-- **Required checks**: `frontend-build` (`ci.yml`), `rust-build`, `db-tests`, `dependency-review` (`rust.yml`, PR-only). Advisory: `e2e-browser`, `supply-chain-vet` (cargo-vet), OSV scan, branch-protection audit. Four Coolify deploy workflows are branch-guarded, tag images `:<env>` + `:${{ github.sha }}`, fail closed on missing webhooks, use `cancel-in-progress: false`, and keep `workflow_dispatch` as backup.
+- **Required checks**: `frontend-build` (`ci.yml`), `rust-build`, `db-tests`, `dependency-review` (`rust.yml`, PR-only). Advisory: `e2e-browser`, `supply-chain-vet` (cargo-vet), OSV scan, branch-protection audit. Four Coolify deploy workflows are branch-guarded, tag images `:<env>` + `:${{ github.sha }}`, fail closed on missing webhooks, use `cancel-in-progress: false`, and keep `workflow_dispatch` as backup; `mirror-to-forgejo.yml` one-way mirrors `dev`/`main`/`v*` tags to Forgejo (not a required check).
 - **Release tags** `vX.Y.Z` assert all six Rust manifests share the same version; the release workflow generates/validates a CycloneDX SBOM and publishes a draft. No root `verify.sh`, no nextest config, no pytest suite, no percentage coverage tool.
 - **Supply chain**: `cargo deny check bans licenses sources` uses `deny.toml` (AGPL/MIT/Apache/BSD/ISC/MPL/Unlicense/CC0/Zlib/Unicode allowed; `multiple-versions = warn`; crates.io only). `cargo-vet` data lives under `supply-chain/`.
 
@@ -140,7 +142,7 @@ bun run test:e2e
 - **Rust unit tests** live in `#[cfg(test)]` modules across crates; `flora-core/tests/models.rs` aggregates model tests. Proptest lives in `flora-core` (`models/role.rs`, `models/mod.rs`, `config/bootstrap.rs`).
 - **DB contracts** live in `flora-tests/src/contract/*.rs` (12 modules), are `#[ignore = "requires Postgres; ..."]`, named `db_<action>_<result>`, and run with `-- --ignored --test-threads=1` with both `FLORA_DATABASE__POSTGRES_URL` and `DATABASE_URL` set. Most share the env DB with unique fixtures (`Uuid::now_v7()`, random emails/slugs/jtis); bootstrap contracts create a fresh temporary database per test and drop it.
 - **Non-DB integration** modules (9): `cross_story, files, messaging, notifications, rbac, registration, search, tasks, workspace`; compiled and run by normal `cargo test`.
-- **Gate oracle**: `check_gate_integrity.py` runs `cargo test -p flora-tests -- --ignored --list` and matches `run_leg <label> <filter> <floor>` entries in `rust.yml` by prefix. Current legs: auth 25, messaging 11, dms 19, websocket 9, search 8, notifications 6, files 8, tasks 9, workspace 3, rbac 6, bootstrap 13, hitl 3 (120 total). Adding/removing an ignored test requires updating both the workflow and the script's `FLOORS`.
+- **Gate oracle**: `check_gate_integrity.py` runs `cargo test -p flora-tests -- --ignored --list` and matches `run_leg <label> <filter> <floor>` entries in `rust.yml` by prefix. Current legs: auth 25, messaging 11, dms 20, websocket 9, search 8, notifications 6, files 8, tasks 9, workspace 3, rbac 6, bootstrap 13, hitl 3 (121 total). Adding/removing an ignored test requires updating both the workflow and the script's `FLOORS`.
 - **Frontend tests**: Vitest 4 with `expect.requireAssertions: true`; `server` project (node) is the only required CI project; `client` (headless Chromium via `@vitest/browser-playwright`) is advisory. Run `bun run test:unit -- --run --project server` for the required slice; `bun run test:unit -- --run` runs both.
 - **Playwright E2E** (`apps/frontend/tests/e2e/*.e2e.ts`) applies `dev-seed.sql` and `scripts/dev-smoke-session.sql`, mints browser auth with `flora-mint-session --features dev-mint`, and validates the token against `GET /api/v1/organizations`. Config: `retries: 0`, `workers: 1`, `forbidOnly` in CI, because `select-organization` revokes the injected `jti` and rotates the session. Default origins are `127.0.0.1:3000` (API) and `127.0.0.1:4173` (web); the `e2e-browser` CI job is advisory.
 - **A11y**: `seed-flow.e2e.ts` runs axe-core WCAG 2.2 AA scans (19 audit calls) and fails on any finding via `expect(findings).toEqual([])`; results are annotated as `wcag-axe`.
