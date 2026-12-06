@@ -2,6 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Maximum supported trusted proxy hops in [`AppConfig::trusted_proxy_hops`].
+///
+/// Longer chains are rejected at validation instead of being silently
+/// mis-indexed, which would attribute requests to the wrong client IP.
+pub const MAX_TRUSTED_PROXY_HOPS: u8 = 8;
+
 /// Configuration for application-level settings.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AppConfig {
@@ -33,6 +39,10 @@ pub struct AppConfig {
     pub otel_enabled: bool,
     /// OpenTelemetry collector endpoint
     pub otel_endpoint: Option<String>,
+    /// Number of trusted proxy hops in front of the API whose appended
+    /// `X-Forwarded-For` entries may be trusted for client-IP resolution
+    /// (default: 0 = never trust forwarding headers, fail-closed).
+    pub trusted_proxy_hops: u8,
 }
 
 impl Default for AppConfig {
@@ -65,6 +75,7 @@ impl Default for AppConfig {
             ],
             otel_enabled: false,
             otel_endpoint: None,
+            trusted_proxy_hops: 0,
         }
     }
 }
@@ -128,6 +139,16 @@ impl AppConfig {
                 "session_ttl_secs must be > 0".to_owned(),
             ));
         }
+        if self.trusted_proxy_hops > MAX_TRUSTED_PROXY_HOPS {
+            return Err(crate::Error::Configuration(format!(
+                "trusted_proxy_hops must be <= {MAX_TRUSTED_PROXY_HOPS}"
+            )));
+        }
+        if self.env == "production" && self.trusted_proxy_hops == 0 {
+            tracing::warn!(
+                "trusted_proxy_hops is 0 in production: rate limiting keys on the proxy peer;                  set FLORA_APP__TRUSTED_PROXY_HOPS to the number of trusted proxies in front of the API"
+            );
+        }
         Ok(())
     }
 }
@@ -164,6 +185,34 @@ mod tests {
         let mut cfg = config();
         // HeaderValue accepts spaces but rejects control characters such as '\n'.
         cfg.cors_origins = vec!["http://bad\nhost".to_owned()];
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn trusted_proxy_hops_defaults_to_zero() {
+        assert_eq!(config().trusted_proxy_hops, 0);
+    }
+
+    #[test]
+    fn trusted_proxy_hops_at_max_is_accepted() {
+        let mut cfg = config();
+        cfg.trusted_proxy_hops = super::MAX_TRUSTED_PROXY_HOPS;
+        assert!(cfg.validate().is_ok());
+    }
+
+    #[test]
+    fn trusted_proxy_hops_zero_in_production_warns_but_passes() {
+        let mut cfg = config();
+        cfg.env = "production".to_owned();
+        cfg.jwt_secret = "t".repeat(32);
+        cfg.trusted_proxy_hops = 0;
+        assert!(cfg.validate().is_ok());
+    }
+
+    #[test]
+    fn trusted_proxy_hops_above_max_is_rejected() {
+        let mut cfg = config();
+        cfg.trusted_proxy_hops = super::MAX_TRUSTED_PROXY_HOPS + 1;
         assert!(cfg.validate().is_err());
     }
 }

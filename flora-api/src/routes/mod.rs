@@ -62,7 +62,8 @@ pub fn create_router(app_state: AppState) -> Router {
             crate::middleware::rate_limit::rate_limit_middleware,
         ))
         .layer(axum::extract::Extension(std::sync::Arc::new(
-            crate::middleware::rate_limit::RateLimiterState::default(),
+            crate::middleware::rate_limit::RateLimiterState::default()
+                .with_trusted_proxy_hops(app_state.config.app.trusted_proxy_hops),
         )))
         // Wire shared application state to all routes
         .layer(crate::middleware::cors::cors_layer(
