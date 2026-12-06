@@ -452,8 +452,11 @@
 	}
 
 	$effect(() => {
+		// Catch-up fires on WS (re)connect: presence events are best-effort and
+		// never replayed, so the REST snapshot must be resynced here too.
 		return wsClient.onDmCatchup((conversationId) => {
 			void catchUpConversation(conversationId);
+			void refreshPresence(conversationId);
 		});
 	});
 
