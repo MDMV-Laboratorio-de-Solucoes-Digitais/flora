@@ -420,15 +420,15 @@ mod tests {
         Ok(())
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "test-only handler panic: proves the in-flight guard unwinds to zero"
+    )]
     async fn boom_handler() -> &'static str {
         panic!("boom")
     }
 
     #[tokio::test]
-    #[expect(
-        clippy::panic,
-        reason = "test-only handler panic: proves the in-flight guard unwinds to zero"
-    )]
     async fn in_flight_returns_to_zero_when_handler_panics() {
         let state = test_state();
         let app = Router::new()
