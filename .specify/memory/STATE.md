@@ -2208,3 +2208,12 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Herança [EV]**: 3 worktrees `impl/*` com commits locais preservadas por decisão do operador (sem PR/ledger); `INBOX-modern-web-guidance` untracked de outra sessão preservado; `visual/154-157`, `chore/160-evidence-screenshot`, `feature/161` vazia preservados.
 - **Decisão 80/20**: `CORREÇÃO` - presença stale após reconnect do WS (evento best-effort sem replay; sem resync REST fora de select/refresh). Score: impacto 3 × confiança 4 × fechamento 2 × esforço⁻¹ 5 × risco⁻¹ 5 = **600/3125**.
 - **DoD**: `onDmCatchup` ressincroniza presença via REST; prova: gates frontend + seed-flow local PASS + e2e remoto SUCCESS nos dois eventos. Rollback: reverter merge (1 linha).
+
+## Ciclo 167 - 2026-12-06 (resync de presença em DM) — fechamento
+
+**session_title:** `flora - resync de presença em DM (167)` · **session_id:** `orch-20261206T-167-presence`.
+- **Merge 167**: #604 `b22629ee9` (head `615c12d99`); issues #601–#603 fechadas. Reconciliação fast-forward #600 `fb5723caf` (main d0203781c ancestral; ACR CORRECT).
+- **Evidência**: `[EV]` local check 0/0, lint 0, 130 unit; remoto #604 required SUCCESS + `e2e-browser` SUCCESS nos dois eventos no head exato; ACR r1 sem blockers (M2 corrida snapshot×evento corrigida por guarda monotônica, L1/L2 corrigidos), r2 APPROVE C0/H0/M1(diferido)/L0. S2 local BLOCKED: DB compartilhado contém migrations de sessões impl/* ativas — não mutado (INBOX anterior na MDMV-Autonoma).
+- **Promoção 0.32.8**: PR #605 `dev→main` escalado ao SWE. Pendências do SWE: reexecutar deploy web de produção (falhou na 0.32.7 por timeout do webhook; INBOX `INBOX-flora-deploy-web-producao-falhou-2026-12-06.md`), validar `/metrics` vivo (verificado: contadores reais em produção), decidir BF-05/BF-06 e o follow-up do e2e determinístico de reconexão.
+- **Preservados intactos**: `visual/154-157`, `chore/160-evidence-screenshot`, `feature/161` vazia, `INBOX-modern-web-guidance` untracked de outra sessão, 3 worktrees `impl/*` (decisão do operador: preservar).
+- **Rollback**: reverter merge.
