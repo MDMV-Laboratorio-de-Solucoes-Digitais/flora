@@ -8,14 +8,15 @@
 
 use axum::{
     Router,
-    extract::State,
-    http::{HeaderMap, StatusCode, header},
+    extract::{ConnectInfo, State},
+    http::{Extensions, HeaderMap, StatusCode, header},
     response::Json,
     routing::{get, post},
 };
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Executor, Postgres, Transaction};
+use std::net::SocketAddr;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
@@ -135,10 +136,15 @@ fn validate_request(payload: &BootstrapRequest) -> Result<(String, String, Strin
     Ok((name.to_owned(), slug, email))
 }
 
-/// Extracts the client IP via the shared trusted-proxy resolution, when a
-/// forwarding header is trusted and parseable.
-fn extract_client_ip(headers: &HeaderMap, trusted_proxy_hops: u8) -> Option<String> {
+/// Extracts the client IP via the shared trusted-proxy resolution: a
+/// trusted forwarding header when present, otherwise the TCP peer.
+fn extract_client_ip(
+    headers: &HeaderMap,
+    trusted_proxy_hops: u8,
+    peer: Option<std::net::IpAddr>,
+) -> Option<String> {
     crate::middleware::rate_limit::client_ip_from_headers(headers, trusted_proxy_hops)
+        .or(peer)
         .map(|ip| ip.to_string())
 }
 
@@ -279,6 +285,7 @@ where
 async fn bootstrap(
     State(state): State<AppState>,
     headers: HeaderMap,
+    extensions: Extensions,
     Json(payload): Json<BootstrapRequest>,
 ) -> Result<(StatusCode, Json<BootstrapResponse>)> {
     let (name, slug, email) = validate_request(&payload)?;
@@ -300,7 +307,13 @@ async fn bootstrap(
         org.id,
         jti.clone(),
         expires_at,
-        extract_client_ip(&headers, state.config.app.trusted_proxy_hops),
+        extract_client_ip(
+            &headers,
+            state.config.app.trusted_proxy_hops,
+            extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|info| info.0.ip()),
+        ),
         headers
             .get("user-agent")
             .and_then(|value| value.to_str().ok())
