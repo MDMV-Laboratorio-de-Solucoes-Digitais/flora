@@ -14,7 +14,7 @@
 
 ## Governed skill (pin + telemetry)
 
-- The `modern-web-guidance` skill is installed **per repository** at `.agents/skills/modern-web-guidance`, pinned by `skills-lock.json` (`computedHash` from `skills add`); restore elsewhere with `skills experimental_install`. Upstream has no semver/tag/SHA, so the committed lockfile — not `@latest` — is the pin.
+- The `modern-web-guidance` skill is vendored **per repository** at `.agents/skills/modern-web-guidance` — all 215 files are git-tracked, and that committed corpus is the actual reproducible pin. `skills-lock.json` records the folder `computedHash` used by `skills update` drift detection; `skills experimental_install` re-fetches from the upstream default HEAD and does **not** verify that hash in CLI 1.7.4, so it is a convenience, not a cryptographic restore. Upstream has no semver/tag/SHA; never use `@latest` forms of `skills`/`modern-web-guidance`.
 - The global `~/.agents/skills` copy is an operator fallback, **not** the source of truth for this repo. Never invoke `@latest` forms of `skills`/`modern-web-guidance` in documentation or automation.
 - Telemetry is off by default in dev and CI: `DISABLE_TELEMETRY=1` + `DO_NOT_TRACK=1` are set in `.github/workflows/ci.yml` for the frontend job and must be exported locally before any skills/MWG command.
 

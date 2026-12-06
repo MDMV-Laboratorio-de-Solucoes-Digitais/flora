@@ -14,3 +14,15 @@ Data: 2026-12-06. Worktree: `.specify/queue/worktrees/165-modern-web-guidance` a
 | S5 CI | required + e2e no head exato do PR | `[NV]` até o PR | PENDENTE |
 
 Honestidade: `legacy-scan` tem ponto cego em CSS dentro de `:global(...)` (issue #3686) — documentado em `apps/frontend/AGENTS.md`; 0 achados nesses trechos não implica ausência de legado. Pin é por hash de lockfile (upstream sem semver/tag), não versão declarada.
+
+## ACR round 1 (2026-12-06)
+
+Veredito: **no merge blockers — C0/H0/M2/L3**. Revisor independente replicou o `computeSkillFolderHash` da CLI 1.7.4 e confirmou `cfe7f24e…` = hash de todos os 215 arquivos; browserslist `baseline widely available` válido em 4.28.8 (110 targets); `check_deploy_workflows.py` PASS; `color-scheme` casa com o tema sem flash na build de produção.
+
+| Achado | Disposição |
+|---|---|
+| M-1: `experimental_install` não verifica o hash (re-busca HEAD upstream) e o lockfile não contém ref | Redação corrigida em `apps/frontend/AGENTS.md` e `decision.md`: o pin reproduzível é o corpus versionado no git; o hash é só detecção de drift. |
+| M-2: lockfiles não regenerados após `engines`/`browserslist` | `bun install` reexecutado: "Checked 277 installs … (no changes)" — os campos não alteram a árvore de dependências, então nenhuma atualização de lockfile é necessária; registrado aqui. `npm ci --dry-run` e `bun install --frozen-lockfile` aceitos pelo revisor. |
+| L-3: flash de scrollbar em Vite dev com OS theme diferente | Aceito; produção (CSS render-blocking) verificada. |
+| L-4: AGENTS raiz stale ("sem engines") | Fora de escopo por decisão (spec non-goal), registrado como drift. |
+| L-5: env de telemetria só no job frontend-build | Aceito; nenhum job atual invoca MWG; futuro job deve herdar. |
