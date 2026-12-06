@@ -279,6 +279,7 @@ jobs:
           run_leg notes         contract::notes::db::db_     3
           run_leg hitl          contract::hitl::db::db_      3
           run_leg ratelimit     contract::ratelimit::db_     3
+          run_leg tenant_isolation contract::tenant_isolation::db::db_ 9
       # Last step: a failing leg above means no proof is published. Fork PRs get
       # a read-only token; deploy proof is only consumed on dev/main pushes.
       - name: Publish gate proof (gate-proof/<tree>/db-tests)
