@@ -52,6 +52,10 @@ pub enum Error {
     #[error("task not found: {0}")]
     TaskNotFound(String),
 
+    /// The requested note does not exist.
+    #[error("note not found: {0}")]
+    NoteNotFound(String),
+
     /// The requested file does not exist.
     #[error("file not found: {0}")]
     FileNotFound(String),
@@ -222,6 +226,7 @@ impl Error {
                 | Self::ChannelNotFound(_)
                 | Self::MessageNotFound(_)
                 | Self::TaskNotFound(_)
+                | Self::NoteNotFound(_)
                 | Self::FileNotFound(_)
                 | Self::NotificationNotFound(_)
                 | Self::RoleNotFound(_)
@@ -310,6 +315,7 @@ impl IntoResponse for Error {
             | Self::ChannelNotFound(_)
             | Self::MessageNotFound(_)
             | Self::TaskNotFound(_)
+            | Self::NoteNotFound(_)
             | Self::FileNotFound(_)
             | Self::NotificationNotFound(_)
             | Self::RoleNotFound(_)

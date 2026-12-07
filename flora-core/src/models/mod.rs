@@ -6,6 +6,7 @@ pub mod file;
 pub mod hitl_receipt;
 pub mod membership;
 pub mod message;
+pub mod note;
 pub mod notification;
 pub mod organization;
 pub mod role;
@@ -24,6 +25,7 @@ pub use hitl_receipt::{
 };
 pub use membership::Membership;
 pub use message::{CreateMessageInput, Message, UpdateMessageInput};
+pub use note::{CreateNoteInput, Note, UpdateNoteInput};
 pub use notification::{Notification, NotificationType};
 pub use organization::{CreateOrganizationInput, Organization, UpdateOrganizationInput};
 pub use role::{Permission, Role};

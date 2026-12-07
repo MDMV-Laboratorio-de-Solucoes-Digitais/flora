@@ -9,6 +9,7 @@ pub mod dms;
 pub mod files;
 pub mod hitl;
 pub mod messaging;
+pub mod notes;
 pub mod notifications;
 pub mod rbac;
 pub mod search;

@@ -48,7 +48,7 @@ Routes are not 1:1 with modules: `org.rs` → `/api/v1/organizations`, `rbac.rs`
 | `flora-core/src/{config,models,repositories,traits,services,storage,utils}`, `database.rs`, `error.rs`, `rls.rs`, `migrations/sql` | Config validation, domain types, `Pg*Repository`, trait seams, services, JWT/PKCE helpers, tenant GUC, forward-only SQL |
 | `flora-core/src/bin/flora-mint-session.rs` | `dev-mint`-gated CLI that mints browser `storageState` for E2E |
 | `flora-api/src/{routes,extractors,state,middleware,tenant,oidc,realtime,adapters}` | HTTP surface, auth extraction, DI wiring, CORS/rate limit, BOLA guards, OIDC, realtime hub, HITL receipt adapter |
-| `flora-tests/src/{contract,integration}` + `oidc_mock.rs` | 12 ignored DB contract modules; 9 non-DB integration modules; local Ed25519 OIDC IdP |
+| `flora-tests/src/{contract,integration}` + `oidc_mock.rs` | 13 ignored DB contract modules; 9 non-DB integration modules; local Ed25519 OIDC IdP |
 | `apps/frontend/src/{lib,routes}` | API/WS clients, rune stores, pt-BR i18n, components, route groups |
 | `apps/frontend/tests/{unit,integration,e2e}`, `apps/frontend/playwright/` | Vitest projects, Playwright smoke (`*.e2e.ts` + `seed.setup.ts`), session minting and seed setup |
 | `apps/frontend/AGENTS.md` | Frontend-specific rules: browser baseline, Bun vs npm/Docker lockfiles, pinned `modern-web-guidance` skill and telemetry opt-out |
@@ -119,7 +119,7 @@ bun run test:e2e
 | `flora-core/src/error.rs`, `flora-core/src/config/mod.rs` | Canonical HTTP errors; eight-section `FLORA_*` loading/validation |
 | `flora-core/src/rls.rs`, `flora-core/src/migrations/sql/20240818000001_init_schema.sql` | Tenant transaction GUC; base schema with PG18 `uuidv7()` defaults and RLS-enabled tables |
 | `scripts/ci/check_gate_integrity.py`, `scripts/ci/check_deploy_workflows.py` | Merge-gate guard (dynamic floors) and deploy-contract guard |
-| `.github/workflows/ci.yml`, `.github/workflows/rust.yml` | Required contexts and exact 12 DB legs (126 contracts) |
+| `.github/workflows/ci.yml`, `.github/workflows/rust.yml` | Required contexts and exact 13 DB legs (128 contracts) |
 | `.specify/memory/constitution.md`, `docs/adr/` | Governance authority; ADR-0003 merge rule |
 | `apps/frontend/src/lib/api/client.ts`, `apps/frontend/src/lib/i18n/pt-BR.ts` | API origin/auth/errors; canonical UI strings |
 | `apps/frontend/vite.config.ts`, `apps/frontend/docker-entrypoint.sh` | Runes/Vitest config; runtime `config.js` generation |
@@ -140,9 +140,9 @@ bun run test:e2e
 ## Testing & QA
 
 - **Rust unit tests** live in `#[cfg(test)]` modules across crates; `flora-core/tests/models.rs` aggregates model tests. Proptest lives in `flora-core` (`models/role.rs`, `models/mod.rs`, `config/bootstrap.rs`).
-- **DB contracts** live in `flora-tests/src/contract/*.rs` (12 modules), are `#[ignore = "requires Postgres; ..."]`, named `db_<action>_<result>`, and run with `-- --ignored --test-threads=1` with both `FLORA_DATABASE__POSTGRES_URL` and `DATABASE_URL` set. Most share the env DB with unique fixtures (`Uuid::now_v7()`, random emails/slugs/jtis); bootstrap contracts create a fresh temporary database per test and drop it.
+- **DB contracts** live in `flora-tests/src/contract/*.rs` (13 modules), are `#[ignore = "requires Postgres; ..."]`, named `db_<action>_<result>`, and run with `-- --ignored --test-threads=1` with both `FLORA_DATABASE__POSTGRES_URL` and `DATABASE_URL` set. Most share the env DB with unique fixtures (`Uuid::now_v7()`, random emails/slugs/jtis); bootstrap contracts create a fresh temporary database per test and drop it.
 - **Non-DB integration** modules (9): `cross_story, files, messaging, notifications, rbac, registration, search, tasks, workspace`; compiled and run by normal `cargo test`.
-- **Gate oracle**: `check_gate_integrity.py` runs `cargo test -p flora-tests -- --ignored --list` and matches `run_leg <label> <filter> <floor>` entries in `rust.yml` by prefix. Current legs: auth 25, messaging 11, dms 23, websocket 9, search 8, notifications 6, files 8, tasks 11, workspace 3, rbac 6, bootstrap 13, hitl 3 (126 total). Adding/removing an ignored test requires updating both the workflow and the script's `FLOORS`.
+- **Gate oracle**: `check_gate_integrity.py` runs `cargo test -p flora-tests -- --ignored --list` and matches `run_leg <label> <filter> <floor>` entries in `rust.yml` by prefix. Current legs: auth 25, messaging 11, dms 23, websocket 9, search 8, notifications 6, files 8, tasks 11, workspace 3, rbac 6, bootstrap 13, notes 2, hitl 3 (128 total). Adding/removing an ignored test requires updating both the workflow and the script's `FLOORS`.
 - **Frontend tests**: Vitest 4 with `expect.requireAssertions: true`; `server` project (node) is the only required CI project; `client` (headless Chromium via `@vitest/browser-playwright`) is advisory. Run `bun run test:unit -- --run --project server` for the required slice; `bun run test:unit -- --run` runs both.
 - **Playwright E2E** (`apps/frontend/tests/e2e/*.e2e.ts`) applies `dev-seed.sql` and `scripts/dev-smoke-session.sql`, mints browser auth with `flora-mint-session --features dev-mint`, and validates the token against `GET /api/v1/organizations`. Config: `retries: 0`, `workers: 1`, `forbidOnly` in CI, because `select-organization` revokes the injected `jti` and rotates the session. Default origins are `127.0.0.1:3000` (API) and `127.0.0.1:4173` (web); the `e2e-browser` CI job is advisory.
 - **A11y**: `seed-flow.e2e.ts` runs axe-core WCAG 2.2 AA scans (19 audit calls) and fails on any finding via `expect(findings).toEqual([])`; results are annotated as `wcag-axe`.
