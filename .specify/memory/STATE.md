@@ -2217,3 +2217,19 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Promoção 0.32.8**: PR #605 `dev→main` escalado ao SWE. Pendências do SWE: reexecutar deploy web de produção (falhou na 0.32.7 por timeout do webhook; INBOX `INBOX-flora-deploy-web-producao-falhou-2026-12-06.md`), validar `/metrics` vivo (verificado: contadores reais em produção), decidir BF-05/BF-06 e o follow-up do e2e determinístico de reconexão.
 - **Preservados intactos**: `visual/154-157`, `chore/160-evidence-screenshot`, `feature/161` vazia, `INBOX-modern-web-guidance` untracked de outra sessão, 3 worktrees `impl/*` (decisão do operador: preservar).
 - **Rollback**: reverter merge.
+
+## Ciclo 168 — e2e determinístico de presença em DM (2026-12-07)
+
+- **session_title**: `flora - e2e determinístico de presença em DM (168)` · **session_id**: `orch-20261207T-168-presence-e2e` · branch `feature/168-dm-presence-e2e` sobre `github/dev@e65452566`.
+- **Decisão 80/20**: `CORREÇÃO` · score 3×4×3×½×½ = **9/3125** (denominador 3125). Critério: flake de teste com consumidor real (CI advisory `e2e-browser`, devs); candidatos Tier 4 (release/RLS/bootstrap) inelegíveis sem autorização.
+- **DoD**: `seed-flow.e2e.ts` aguarda o catchup do WS (GET `/dms/{id}/messages` com `after=`) antes de fechar o contexto do par; a asserção ao vivo `Offline` não perde mais o evento por socket ainda não aberto. Prova: gates frontend + seed-flow em PG18 descartável + `e2e-browser` remoto nos dois eventos.
+- **Evidência**: `[EV]` causa raiz em `websocket.rs:900` (leave→publish) e `forward_hub_event` (Org→PresenceChanged), hub sem replay; 1ª execução local falhou por ambiente (`webServer` 120s durante compilação), API pré-compilada e repetida. `[NV]` CI remota.
+- **Rollback**: reverter merge (um arquivo de teste).
+
+### Correção append-only e fechamento do 168 (2026-12-07)
+
+- A nota acima descreve a **1ª versão** do sinal de espera (resposta HTTP de catchup com `after=`). Ela foi **rejeitada** pela CI remota (`e2e-browser` FAIL nos dois eventos do PR #614) e pela ACR (H1: o catchup não dispara em carga inicial) e substituída pela espera do frame WS `DmSubscribed`, que prova socket aberto e inscrição no hub antes de derrubar o socket do par.
+- **Evidência final**: `[EV]` `seed-flow.e2e.ts` PASS em 2 execuções locais consecutivas em PG18 descartável (23 auditorias WCAG sem achados, 35 capturas); `[EV]` remoto no head `6afcc62`: required SUCCESS e `e2e-browser` SUCCESS nos dois eventos. ACR rodada 2: CORRECT C0/H0/M0 (L1/L2 advisory).
+- **Merge**: PR #614 (`d606163b7`) em `dev`.
+- **Promoção 0.32.9**: PR #615 `dev→main` (head `d606163b7`, required+e2e GREEN, CLEAN) escalado ao SWE. Nenhum agente mescla `main` nem executa deploy.
+- **Rollback**: reverter merge.
