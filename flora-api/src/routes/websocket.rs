@@ -1033,6 +1033,9 @@ mod tests {
             sender_name: Some("Bob".to_string()),
             sender_avatar_url: Some("https://example.test/bob.png".to_string()),
             content: "hello".to_string(),
+            attachment_name: None,
+            attachment_mime: None,
+            attachment_size_bytes: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -1084,6 +1087,9 @@ mod tests {
             sender_name: Some("Bob".to_string()),
             sender_avatar_url: None,
             content: "edited".to_string(),
+            attachment_name: None,
+            attachment_mime: None,
+            attachment_size_bytes: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-02T00:00:00Z".to_string(),
         };
@@ -1125,6 +1131,9 @@ mod tests {
             sender_name: None,
             sender_avatar_url: None,
             content: "to delete".to_string(),
+            attachment_name: None,
+            attachment_mime: None,
+            attachment_size_bytes: None,
             created_at: "2026-01-01T00:00:00Z".to_string(),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };

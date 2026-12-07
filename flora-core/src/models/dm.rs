@@ -54,6 +54,24 @@ pub struct DmConversationSummary {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Metadata of the single optional attachment carried by a direct message.
+///
+/// The bytes live in the storage provider; this struct is the input of the
+/// repository write and the shape returned by the storage service.
+#[derive(Debug, Clone)]
+pub struct DmAttachment {
+    /// Original (sanitized) file name.
+    pub name: String,
+    /// Detected/declared MIME type.
+    pub mime: String,
+    /// Size in bytes.
+    pub size_bytes: i64,
+    /// SHA-256 hex checksum of the stored bytes.
+    pub checksum: String,
+    /// Relative storage path.
+    pub storage_path: String,
+}
+
 /// A single message within a direct-message conversation.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct DmMessage {
@@ -67,6 +85,16 @@ pub struct DmMessage {
     pub sender_id: Uuid,
     /// Text content of the message.
     pub content: String,
+    /// Attachment file name, when the message carries one.
+    pub attachment_name: Option<String>,
+    /// Attachment MIME type, when the message carries one.
+    pub attachment_mime: Option<String>,
+    /// Attachment size in bytes, when the message carries one.
+    pub attachment_size_bytes: Option<i64>,
+    /// Attachment SHA-256 checksum, when the message carries one.
+    pub attachment_checksum: Option<String>,
+    /// Attachment storage path, when the message carries one.
+    pub attachment_path: Option<String>,
     /// When the message was created.
     pub created_at: DateTime<Utc>,
     /// When the message was last updated.
@@ -89,8 +117,25 @@ impl DmMessage {
             organization_id,
             sender_id,
             content: content.to_owned(),
+            attachment_name: None,
+            attachment_mime: None,
+            attachment_size_bytes: None,
+            attachment_checksum: None,
+            attachment_path: None,
             created_at: now,
             updated_at: now,
         }
+    }
+
+    /// Returns the attachment metadata, when present.
+    #[must_use]
+    pub fn attachment(&self) -> Option<DmAttachment> {
+        Some(DmAttachment {
+            name: self.attachment_name.clone()?,
+            mime: self.attachment_mime.clone()?,
+            size_bytes: self.attachment_size_bytes?,
+            checksum: self.attachment_checksum.clone()?,
+            storage_path: self.attachment_path.clone()?,
+        })
     }
 }

@@ -90,6 +90,15 @@ pub struct DmMessageEventPayload {
     pub sender_avatar_url: Option<String>,
     /// Message content.
     pub content: String,
+    /// Attachment file name, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_name: Option<String>,
+    /// Attachment MIME type, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_mime: Option<String>,
+    /// Attachment size in bytes, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_size_bytes: Option<i64>,
     /// RFC3339 creation timestamp.
     pub created_at: String,
     /// RFC3339 update timestamp.

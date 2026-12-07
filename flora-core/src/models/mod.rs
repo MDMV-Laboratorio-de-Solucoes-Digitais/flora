@@ -16,7 +16,7 @@ pub mod workspace;
 
 // Re-export commonly used types
 pub use channel::{Channel, ChannelType, CreateChannelInput, UpdateChannelInput};
-pub use dm::{DmConversation, DmConversationSummary, DmMessage};
+pub use dm::{DmAttachment, DmConversation, DmConversationSummary, DmMessage};
 pub use file::{CreateFileInput, File};
 pub use hitl_receipt::{
     ALLOWED_RESUME_STAGES, HitlDecision, HitlReceipt, VALID_STATIONS, metrics_payload,
