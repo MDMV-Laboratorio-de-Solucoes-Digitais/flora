@@ -588,24 +588,25 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 
 		// Presence snapshot: Alice reloads /dms while Bob's socket is live;
 		// remount resets local presence state, so Online must come from the REST snapshot.
-		// Wait for the WS catch-up (it fetches messages with an `after` cursor only after
-		// the socket opens) before dropping Bob's socket. Otherwise the PresenceChanged
-		// event can be broadcast before Alice's new socket exists, and the live Offline
-		// assertion below races a socket that was never there to receive it.
-		const wsCatchUp = page.waitForResponse(
-			(response) => {
-				const url = response.url();
-				return (
-					response.request().method() === 'GET' &&
-					url.includes('/api/v1/dms/') &&
-					url.includes('/messages') &&
-					url.includes('after=')
-				);
-			},
-			{ timeout: 15_000 }
-		);
+		// Wait for Alice's new WS to open and subscribe to the DM before dropping Bob's
+		// socket. The hub is best-effort with no replay, so a PresenceChanged broadcast
+		// before the socket exists is lost. Frames only flow after open, and the server
+		// answers the client's SubscribeDm with DmSubscribed, which proves hub membership.
+		const dmSubscribed = (async () => {
+			const socket = await page.waitForEvent('websocket', {
+				predicate: (candidate) => candidate.url().includes('/ws')
+			});
+			await socket.waitForEvent('framereceived', {
+				predicate: (frame) => {
+					const payload =
+						typeof frame.payload === 'string' ? frame.payload : frame.payload.toString('utf8');
+					return payload.includes('DmSubscribed');
+				},
+				timeout: 15_000
+			});
+		})();
 		await page.reload();
-		await wsCatchUp;
+		await dmSubscribed;
 		await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Bob Builder', level: 2 })).toBeVisible();
 		const dmHeader = page.getByRole('heading', { name: 'Bob Builder', level: 2 }).locator('..');
