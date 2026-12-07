@@ -130,19 +130,22 @@ async fn list_notes(
 async fn create_note(
     State(state): State<AppState>,
     auth: AuthExtractor,
-    Json(input): Json<CreateNoteInput>,
+    Json(mut input): Json<CreateNoteInput>,
 ) -> Result<(StatusCode, Json<NoteResponse>)> {
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
+        // Validate the trimmed title so a whitespace-only value is a 422, not a
+        // DB CHECK violation mapped to a 500.
+        input.title = input.title.trim().to_string();
         input.validate().map_err(Error::from)?;
         ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, user_id).await?;
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, input.workspace_id)
             .await?;
 
-        let mut note = Note::new(input.workspace_id, org_id, user_id, input.title.trim());
+        let mut note = Note::new(input.workspace_id, org_id, user_id, &input.title);
         if let Some(content) = input.content {
             note.content = content;
         }
@@ -181,16 +184,17 @@ async fn update_note(
     State(state): State<AppState>,
     auth: AuthExtractor,
     Path(note_id): Path<Uuid>,
-    Json(input): Json<UpdateNoteInput>,
+    Json(mut input): Json<UpdateNoteInput>,
 ) -> Result<Json<NoteResponse>> {
     let org_id = require_org(&auth)?;
     let user_id = auth.user_id;
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
+        input.title = input.title.map(|title| title.trim().to_string());
         input.validate().map_err(Error::from)?;
         ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, user_id).await?;
-        let title = input.title.as_deref().map(str::trim);
+        let title = input.title.as_deref();
         let updated = PgNoteRepository::update_in_tx(
             tenant.executor(),
             org_id,
