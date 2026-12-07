@@ -9,11 +9,13 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
 	TaskCompleted: t['notifications.type.TaskCompleted'],
 	Invitation: t['notifications.type.Invitation'],
 	RoleChange: t['notifications.type.RoleChange'],
-	WorkspaceActivity: t['notifications.type.WorkspaceActivity']
+	WorkspaceActivity: t['notifications.type.WorkspaceActivity'],
+	DirectMessage: t['notifications.type.DirectMessage']
 };
 
 const SAFE_ROUTE_PREFIXES = [
 	'/channels',
+	'/dms',
 	'/tasks',
 	'/files',
 	'/settings',
