@@ -2241,3 +2241,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: anexo por mensagem (upload do autor, metadados na listagem, download pelos participantes, substituição e limpeza no delete), provado por 2 contratos DB novos + gate 123.
 - **Evidência `[EV]`**: fmt/clippy/workspace 180 passed; dms 22/22 em PG18; gate PASS 12 legs/123; frontend 0/0, lint 0, 132 unit. `[NV]` e2e remoto.
 - **Rollback**: reverter merge; migração aditiva sem uso.
+
+## Ciclo 170 — notificação in-app de nova DM (2026-12-07)
+
+- **session_title**: `flora - notificação in-app de nova DM (170)` · **session_id**: `orch-20261207T-170-dm-notifications` · branch `feature/170-dm-notifications` sobre `github/dev@2c6acccbc`.
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` · score 4×4×2×⅓×½ = **5.33/3125**. Lacuna verificada: DMs não notificavam o par (canais notificam replies).
+- **DoD**: DM recebida gera uma não lida `DirectMessage` por conversa, com `/dms`; autor não recebe; contrato DB + gates provam.
+- **Evidência `[EV]`**: fmt/clippy/workspace 180 passed; dms 23/23 em PG18; gate PASS 12 legs/124; frontend 0/0, lint 0, 132 unit. `[NV]` e2e remoto.
+- **Rollback**: reverter merge.
