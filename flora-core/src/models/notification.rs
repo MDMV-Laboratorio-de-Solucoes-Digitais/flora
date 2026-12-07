@@ -80,6 +80,8 @@ pub enum NotificationType {
     RoleChange,
     /// Activity in a workspace the user is a member of.
     WorkspaceActivity,
+    /// A new direct message from a conversation peer.
+    DirectMessage,
 }
 
 impl std::fmt::Display for NotificationType {
@@ -94,6 +96,7 @@ impl std::fmt::Display for NotificationType {
             Self::Invitation => "Invitation",
             Self::RoleChange => "RoleChange",
             Self::WorkspaceActivity => "WorkspaceActivity",
+            Self::DirectMessage => "DirectMessage",
         };
         write!(f, "{s}")
     }
@@ -113,6 +116,7 @@ impl std::str::FromStr for NotificationType {
             "Invitation" => Ok(Self::Invitation),
             "RoleChange" => Ok(Self::RoleChange),
             "WorkspaceActivity" => Ok(Self::WorkspaceActivity),
+            "DirectMessage" => Ok(Self::DirectMessage),
             _ => Err(format!("invalid notification type: {s}")),
         }
     }

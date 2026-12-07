@@ -20,8 +20,10 @@ use tokio_util::io::{ReaderStream, StreamReader};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{DmConversation, DmConversationSummary, DmMessage, User};
-use flora_core::repositories::{PgDmRepository, PgUserRepository};
+use flora_core::models::{
+    DmConversation, DmConversationSummary, DmMessage, Notification, NotificationType, User,
+};
+use flora_core::repositories::{PgDmRepository, PgNotificationRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
 use sqlx::PgConnection;
 
@@ -584,7 +586,7 @@ async fn post_message(
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
     let outcome = async {
-        let _conversation = PgDmRepository::find_for_participant_in_tx(
+        let conversation = PgDmRepository::find_for_participant_in_tx(
             tenant.executor(),
             org_id,
             conversation_id,
@@ -592,6 +594,7 @@ async fn post_message(
         )
         .await?
         .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+        let peer_id = other_participant(&conversation, user_id);
 
         let content = req.content.trim();
         if content.is_empty() {
@@ -610,11 +613,14 @@ async fn post_message(
         let message = DmMessage::new(conversation_id, org_id, user_id, content);
         let created = PgDmRepository::create_message_in_tx(tenant.executor(), &message).await?;
         let author = find_member_user(&state, tenant.executor(), org_id, created.sender_id).await?;
-        Ok(DmMessageResponse::with_author(created, author.as_ref()))
+        Ok((
+            DmMessageResponse::with_author(created, author.as_ref()),
+            peer_id,
+        ))
     }
     .await;
 
-    let resp = finish_tenant_tx(tenant, outcome).await?;
+    let (resp, peer_id) = finish_tenant_tx(tenant, outcome).await?;
 
     realtime::publish(
         &state.realtime_hub,
@@ -640,7 +646,45 @@ async fn post_message(
         ),
     );
 
+    // Best-effort in-app notification, in its own tenant transaction after the
+    // message commit: a failure here must never fail the DM send.
+    if let Err(e) = maybe_notify_dm_peer(&state, org_id, conversation_id, user_id, peer_id).await {
+        tracing::warn!(%org_id, %conversation_id, error = %e, "DM notification failed (best-effort)");
+    }
+
     Ok((StatusCode::CREATED, Json(resp)))
+}
+
+/// Creates the peer's in-app notification for a new direct message.
+///
+/// `target_id` is the conversation, so the partial unique index on unread
+/// notifications keeps at most one unread entry per DM instead of one per
+/// message. Runs in its own tenant transaction and is called best-effort.
+async fn maybe_notify_dm_peer(
+    state: &AppState,
+    org_id: Uuid,
+    conversation_id: Uuid,
+    sender_id: Uuid,
+    peer_id: Uuid,
+) -> Result<()> {
+    if peer_id == sender_id {
+        return Ok(());
+    }
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        let notification = Notification::new(
+            org_id,
+            peer_id,
+            NotificationType::DirectMessage,
+            conversation_id,
+            Some("/dms".to_string()),
+        );
+        // Conflict-safe unread dedup; suppression is not an error.
+        let _ = PgNotificationRepository::create_in_tx(tenant.executor(), &notification).await?;
+        Ok(())
+    }
+    .await;
+    finish_tenant_tx(tenant, outcome).await
 }
 
 /// `PATCH /api/v1/dms/{conversation_id}/messages/{message_id}` — Edits an
