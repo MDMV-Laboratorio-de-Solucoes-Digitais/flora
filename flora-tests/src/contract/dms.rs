@@ -5,7 +5,7 @@ mod db_dms {
     use axum::{
         Router,
         body::Body,
-        http::{Request, StatusCode},
+        http::{HeaderMap, Request, StatusCode},
     };
     use chrono::{Duration, Utc};
     use flora_api::{
@@ -108,7 +108,14 @@ mod db_dms {
 
         let pool = PgPool::connect(&url).await?;
         flora_core::migrations::run_migrations(&pool).await?;
-        let config = Config::default();
+        let mut config = Config::default();
+        // Config::default() reads STORAGE_LOCAL_PATH (absent in CI); use a
+        // writable per-run temp root so attachment contracts never depend on
+        // /var/flora/storage existing on the runner.
+        config.storage.local_path = std::env::temp_dir()
+            .join(format!("flora-dm-contracts-{}", Uuid::now_v7()))
+            .to_string_lossy()
+            .into_owned();
         let state = make_test_state(pool, &config);
         Ok(Some((state, config)))
     }
@@ -1491,6 +1498,237 @@ mod db_dms {
         anyhow::ensure!(
             total_unread(app.clone(), &alice.token).await? == 1,
             "bob's read must not clear alice's total"
+        );
+
+        Ok(())
+    }
+    fn multipart_body(filename: &str, mime: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+        let boundary = format!("----flora{}", Uuid::now_v7());
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: {mime}\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        (boundary, body)
+    }
+
+    async fn upload_attachment(
+        app: Router,
+        token: &str,
+        conversation_id: &str,
+        message_id: &str,
+        bytes: &[u8],
+    ) -> anyhow::Result<(StatusCode, Value)> {
+        let (boundary, body) = multipart_body("nota.txt", "text/plain", bytes);
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!(
+                "/dms/{conversation_id}/messages/{message_id}/attachment"
+            ))
+            .header("authorization", format!("Bearer {token}"))
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let resp = ServiceExt::oneshot(app, req).await?;
+        let status = resp.status();
+        let json = json_body(resp).await.unwrap_or(Value::Null);
+        Ok((status, json))
+    }
+
+    async fn download_attachment(
+        app: Router,
+        token: &str,
+        conversation_id: &str,
+        message_id: &str,
+    ) -> anyhow::Result<(StatusCode, HeaderMap, Vec<u8>)> {
+        let req = Request::builder()
+            .method("GET")
+            .uri(format!(
+                "/dms/{conversation_id}/messages/{message_id}/attachment"
+            ))
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())?;
+        let resp = ServiceExt::oneshot(app, req).await?;
+        let status = resp.status();
+        let headers = resp.headers().clone();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await?
+            .to_vec();
+        Ok((status, headers, bytes))
+    }
+
+    async fn attachment_path(state: &AppState, message_id: &str) -> anyhow::Result<String> {
+        let path: Option<String> =
+            sqlx::query_scalar("SELECT attachment_path FROM dm_messages WHERE id = $1")
+                .bind(Uuid::parse_str(message_id)?)
+                .fetch_one(&*state.db_pool)
+                .await?;
+        path.ok_or_else(|| anyhow::anyhow!("message {message_id} has no attachment_path"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 169)"]
+    async fn db_dm_attachment_upload_list_download_and_authorization() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let message =
+            send_message(app.clone(), &alice.token, &conversation_id, "com anexo").await?;
+        let message_id = message_id(&message)?;
+        let content = b"anexo de teste\n";
+
+        let (status, uploaded) = upload_attachment(
+            app.clone(),
+            &alice.token,
+            &conversation_id,
+            &message_id,
+            content,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "upload: {status} {uploaded}");
+        anyhow::ensure!(
+            uploaded["attachment_name"].as_str() == Some("nota.txt"),
+            "attachment name: {uploaded}"
+        );
+        anyhow::ensure!(
+            uploaded["attachment_mime"].as_str() == Some("text/plain"),
+            "attachment mime: {uploaded}"
+        );
+        anyhow::ensure!(
+            uploaded["attachment_size_bytes"].as_i64()
+                == Some(i64::try_from(content.len()).unwrap_or(i64::MAX)),
+            "attachment size: {uploaded}"
+        );
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list: {status} {listed}");
+        anyhow::ensure!(
+            listed_messages(&listed)?[0]["attachment_name"].as_str() == Some("nota.txt"),
+            "metadata must be listed for the peer: {listed}"
+        );
+
+        let (status, headers, bytes) =
+            download_attachment(app.clone(), &bob.token, &conversation_id, &message_id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "download: {status}");
+        anyhow::ensure!(bytes == content, "downloaded bytes differ");
+        anyhow::ensure!(
+            headers
+                .get("content-type")
+                .and_then(|value| value.to_str().ok())
+                == Some("text/plain"),
+            "content-type must be preserved"
+        );
+
+        let (status, _, _) =
+            download_attachment(app.clone(), &carol.token, &conversation_id, &message_id).await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant download must be forbidden: {status}"
+        );
+
+        let (status, body) = upload_attachment(
+            app.clone(),
+            &bob.token,
+            &conversation_id,
+            &message_id,
+            b"hijack",
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-author upload must be forbidden: {status} {body}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 169)"]
+    async fn db_dm_attachment_replace_and_delete_cleanup() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let message =
+            send_message(app.clone(), &alice.token, &conversation_id, "substituir").await?;
+        let message_id = message_id(&message)?;
+
+        let (status, first) = upload_attachment(
+            app.clone(),
+            &alice.token,
+            &conversation_id,
+            &message_id,
+            b"primeiro",
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "first upload: {status} {first}");
+        let first_path = attachment_path(&state, &message_id).await?;
+
+        let (status, second) = upload_attachment(
+            app.clone(),
+            &alice.token,
+            &conversation_id,
+            &message_id,
+            b"segundo",
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "second upload: {status} {second}");
+        let second_path = attachment_path(&state, &message_id).await?;
+        anyhow::ensure!(first_path != second_path, "replacement must use a new path");
+        anyhow::ensure!(
+            state
+                .file_service
+                .read_dm_attachment(&first_path)
+                .await
+                .is_err(),
+            "replaced bytes must be removed"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::NO_CONTENT, "delete: {status} {body}");
+        anyhow::ensure!(
+            state
+                .file_service
+                .read_dm_attachment(&second_path)
+                .await
+                .is_err(),
+            "deleted message must remove its bytes"
         );
 
         Ok(())
