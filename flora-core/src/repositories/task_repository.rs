@@ -40,6 +40,31 @@ impl PgTaskRepository {
         Ok(task)
     }
 
+    /// Lists every active task of one workspace for export, without pagination.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_all_for_export_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        workspace_id: Uuid,
+    ) -> Result<Vec<Task>> {
+        let tasks = sqlx::query_as::<_, Task>(
+            "SELECT id, workspace_id, organization_id, creator_id, assignee_id,
+                    title, description, status, is_deleted, created_at, updated_at
+             FROM tasks
+             WHERE organization_id = $1 AND workspace_id = $2 AND is_deleted = false
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(organization_id)
+        .bind(workspace_id)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(tasks)
+    }
+
     /// Lists workspace tasks through an already tenant-bound transaction executor.
     ///
     /// # Errors
