@@ -1733,4 +1733,84 @@ mod db_dms {
 
         Ok(())
     }
+    async fn unread_dm_notifications(
+        state: &AppState,
+        org_id: Uuid,
+        user_id: Uuid,
+    ) -> anyhow::Result<Vec<(Uuid, Option<String>)>> {
+        let rows = sqlx::query_as::<_, (Uuid, Option<String>)>(
+            "SELECT target_id, target_url
+             FROM notifications
+             WHERE organization_id = $1 AND user_id = $2
+               AND event_type = 'DirectMessage' AND is_read = false",
+        )
+        .bind(org_id)
+        .bind(user_id)
+        .fetch_all(&*state.db_pool)
+        .await?;
+        Ok(rows)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 170)"]
+    async fn db_dm_message_notifies_peer_once_per_conversation() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let conversation_uuid = Uuid::parse_str(&conversation_id)?;
+
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "primeira").await?;
+        let pending = unread_dm_notifications(&state, org.id, bob.user.id).await?;
+        anyhow::ensure!(pending.len() == 1, "expected one notification: {pending:?}");
+        anyhow::ensure!(
+            pending[0].0 == conversation_uuid,
+            "target must be the conversation: {pending:?}"
+        );
+        anyhow::ensure!(
+            pending[0].1.as_deref() == Some("/dms"),
+            "target url: {:?}",
+            pending[0].1
+        );
+
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "segunda").await?;
+        anyhow::ensure!(
+            unread_dm_notifications(&state, org.id, bob.user.id)
+                .await?
+                .len()
+                == 1,
+            "unread notifications must be deduplicated per conversation"
+        );
+        anyhow::ensure!(
+            unread_dm_notifications(&state, org.id, alice.user.id)
+                .await?
+                .is_empty(),
+            "the author must not be notified"
+        );
+
+        let _ = sqlx::query(
+            "UPDATE notifications SET is_read = true WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(org.id)
+        .bind(bob.user.id)
+        .execute(&*state.db_pool)
+        .await?;
+        let _ = send_message(app.clone(), &alice.token, &conversation_id, "terceira").await?;
+        anyhow::ensure!(
+            unread_dm_notifications(&state, org.id, bob.user.id)
+                .await?
+                .len()
+                == 1,
+            "a new message after reading must notify again"
+        );
+
+        Ok(())
+    }
 }
