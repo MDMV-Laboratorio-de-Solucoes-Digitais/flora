@@ -2225,3 +2225,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: `seed-flow.e2e.ts` aguarda o catchup do WS (GET `/dms/{id}/messages` com `after=`) antes de fechar o contexto do par; a asserção ao vivo `Offline` não perde mais o evento por socket ainda não aberto. Prova: gates frontend + seed-flow em PG18 descartável + `e2e-browser` remoto nos dois eventos.
 - **Evidência**: `[EV]` causa raiz em `websocket.rs:900` (leave→publish) e `forward_hub_event` (Org→PresenceChanged), hub sem replay; 1ª execução local falhou por ambiente (`webServer` 120s durante compilação), API pré-compilada e repetida. `[NV]` CI remota.
 - **Rollback**: reverter merge (um arquivo de teste).
+
+### Correção append-only e fechamento do 168 (2026-12-07)
+
+- A nota acima descreve a **1ª versão** do sinal de espera (resposta HTTP de catchup com `after=`). Ela foi **rejeitada** pela CI remota (`e2e-browser` FAIL nos dois eventos do PR #614) e pela ACR (H1: o catchup não dispara em carga inicial) e substituída pela espera do frame WS `DmSubscribed`, que prova socket aberto e inscrição no hub antes de derrubar o socket do par.
+- **Evidência final**: `[EV]` `seed-flow.e2e.ts` PASS em 2 execuções locais consecutivas em PG18 descartável (23 auditorias WCAG sem achados, 35 capturas); `[EV]` remoto no head `6afcc62`: required SUCCESS e `e2e-browser` SUCCESS nos dois eventos. ACR rodada 2: CORRECT C0/H0/M0 (L1/L2 advisory).
+- **Merge**: PR #614 (`d606163b7`) em `dev`.
+- **Promoção 0.32.9**: PR #615 `dev→main` (head `d606163b7`, required+e2e GREEN, CLEAN) escalado ao SWE. Nenhum agente mescla `main` nem executa deploy.
+- **Rollback**: reverter merge.
