@@ -26,6 +26,9 @@ export interface ApiDmMessage {
 	sender_name: string | null;
 	sender_avatar_url: string | null;
 	content: string;
+	attachment_name?: string | null;
+	attachment_mime?: string | null;
+	attachment_size_bytes?: number | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -49,6 +52,12 @@ export interface DmOpenedConversation {
 	createdAt: string;
 }
 
+export interface DmAttachment {
+	name: string;
+	mime: string;
+	sizeBytes: number;
+}
+
 export interface DmMessage {
 	id: string;
 	conversationId: string;
@@ -56,6 +65,7 @@ export interface DmMessage {
 	senderName: string | null;
 	senderAvatarUrl: string | null;
 	content: string;
+	attachment: DmAttachment | null;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -91,6 +101,17 @@ export function toDmMessage(api: ApiDmMessage): DmMessage {
 		senderName: api.sender_name,
 		senderAvatarUrl: api.sender_avatar_url,
 		content: api.content,
+		attachment:
+			api.attachment_name &&
+			api.attachment_mime &&
+			api.attachment_size_bytes !== undefined &&
+			api.attachment_size_bytes !== null
+				? {
+						name: api.attachment_name,
+						mime: api.attachment_mime,
+						sizeBytes: api.attachment_size_bytes
+					}
+				: null,
 		createdAt: api.created_at,
 		updatedAt: api.updated_at
 	};
@@ -177,5 +198,28 @@ export async function deleteDmMessage(conversationId: string, messageId: string)
 	await ApiClient.request<void>(
 		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
 		{ method: 'DELETE' }
+	);
+}
+
+export async function uploadDmAttachment(
+	conversationId: string,
+	messageId: string,
+	file: File
+): Promise<DmMessage> {
+	const body = new FormData();
+	body.append('file', file, file.name);
+	const response = await ApiClient.request<ApiDmMessage>(
+		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/attachment`,
+		{ method: 'POST', body }
+	);
+	return toDmMessage(response);
+}
+
+export async function downloadDmAttachment(
+	conversationId: string,
+	messageId: string
+): Promise<Blob> {
+	return ApiClient.downloadBlob(
+		`/api/v1/dms/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/attachment`
 	);
 }

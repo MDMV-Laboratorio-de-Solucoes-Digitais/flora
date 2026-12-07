@@ -25,6 +25,9 @@ export interface WsDmMessagePayload {
 	sender_name: string | null;
 	sender_avatar_url: string | null;
 	content: string;
+	attachment_name?: string | null;
+	attachment_mime?: string | null;
+	attachment_size_bytes?: number | null;
 	created_at: string;
 	updated_at: string;
 }
