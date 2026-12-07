@@ -689,7 +689,8 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 
 	// Re-arm one unread notification so .dark audits both unread styling and collapsed unread aria-label.
 	runSql(
-		`UPDATE notifications SET is_read = false, updated_at = NOW() WHERE user_id = '${ALICE_ID}'::uuid AND target_id = '${targetMention}'::uuid;`
+		`UPDATE notifications SET is_read = true, updated_at = NOW() WHERE user_id = '${ALICE_ID}'::uuid;
+		 UPDATE notifications SET is_read = false, updated_at = NOW() WHERE user_id = '${ALICE_ID}'::uuid AND target_id = '${targetMention}'::uuid;`
 	);
 	await page.goto('/notifications');
 	await expect(page).toHaveTitle('Notificações · Flora');
