@@ -831,6 +831,7 @@ mod db {
         let bob = seed_member(&state, &config).await?;
         let _ = create_task(&state, &alice, "primeira").await?;
         let _ = create_task(&state, &alice, "segunda, com vírgula").await?;
+        let _ = create_task(&state, &alice, "=SUM(A1)").await?;
         let _ = create_task(&state, &bob, "de bob").await?;
 
         let request = Request::builder()
@@ -855,6 +856,7 @@ mod db {
             "content-disposition must name the file"
         );
         let body = String::from_utf8(bytes)?;
+        let body = body.strip_prefix('\u{feff}').unwrap_or(&body);
         anyhow::ensure!(
             body.starts_with("id,title,description,status,assignee_id,created_at,updated_at\n"),
             "unexpected header: {body}"
@@ -865,6 +867,10 @@ mod db {
             "comma field must be quoted: {body}"
         );
         anyhow::ensure!(!body.contains("de bob"), "cross-workspace leak: {body}");
+        anyhow::ensure!(
+            body.contains("'=SUM(A1)"),
+            "formula prefix must be neutralized: {body}"
+        );
 
         // Workspace from another org is rejected by the tenant guard (422).
         let request = Request::builder()
@@ -925,6 +931,24 @@ mod db {
             "status must be imported: {rows:?}"
         );
         anyhow::ensure!(rows[1].0 == "importada um", "titles: {rows:?}");
+
+        // Import into a workspace from another org is rejected by the tenant guard.
+        let bob = seed_member(&state, &config).await?;
+        let (boundary, body) = multipart_csv(&bob.workspace_id, "title\nintrusa\n");
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import")
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let (status, _, _) = raw_request(state, request).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "cross-org import must be rejected: {status}"
+        );
         Ok(())
     }
 }

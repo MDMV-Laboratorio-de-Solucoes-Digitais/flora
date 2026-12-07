@@ -2,7 +2,7 @@
 
 use axum::{
     Router,
-    extract::{Multipart, Path, Query, State},
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{HeaderValue, StatusCode, header},
     response::{Json, Response},
     routing::{delete, get, patch, post},
@@ -120,7 +120,8 @@ pub struct TaskResponse {
 /// One skipped CSV row and why it was skipped.
 #[derive(Debug, Serialize)]
 pub struct TaskImportError {
-    /// 1-based line number in the uploaded file.
+    /// 1-based CSV record number (the header is record 1); a quoted newline
+    /// inside a field does not advance it.
     pub line: usize,
     /// Human-readable reason.
     pub message: String,
@@ -141,7 +142,12 @@ pub struct TaskImportSummary {
 pub fn create_tasks_router() -> Router<AppState> {
     Router::new()
         .route("/export", get(export_tasks))
-        .route("/import", post(import_tasks))
+        .route(
+            "/import",
+            // The CSV is parsed in memory; cap the request far above the axum
+            // 2 MiB default but below an unbounded upload.
+            post(import_tasks).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
+        )
         .route("/", get(list_tasks))
         .route("/", post(create_task))
         .route("/{id}", get(get_task))
@@ -546,6 +552,18 @@ async fn delete_task(
     finish_tenant_tx(tenant, outcome).await
 }
 
+/// Maximum accepted size of a task CSV import.
+const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+
+/// Neutralizes spreadsheet formula prefixes (CWE-1236) in exported text.
+fn csv_safe(value: &str) -> String {
+    if value.starts_with(['=', '+', '-', '@']) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    }
+}
+
 /// `GET /api/v1/tasks/export?workspace_id=` — Exports a workspace's active tasks as CSV.
 async fn export_tasks(
     State(state): State<AppState>,
@@ -579,15 +597,18 @@ async fn export_tasks(
             "created_at",
             "updated_at",
         ]);
-        let mut body = format!("{header}\n");
+        // UTF-8 BOM so Excel on Windows keeps pt-BR accents readable.
+        let mut body = format!("\u{feff}{header}\n");
         for task in tasks {
             let assignee = task
                 .assignee_id
                 .map_or_else(String::new, |id| id.to_string());
+            let safe_title = csv_safe(&task.title);
+            let safe_description = csv_safe(task.description.as_deref().unwrap_or(""));
             let row = csv::write_row(&[
                 &task.id.to_string(),
-                &task.title,
-                task.description.as_deref().unwrap_or(""),
+                &safe_title,
+                &safe_description,
                 &task.status.to_string(),
                 &assignee,
                 &task.created_at.to_rfc3339(),
@@ -714,6 +735,9 @@ async fn import_tasks(
         };
         for (offset, row) in records.iter().enumerate().skip(1) {
             let line = offset + 1;
+            if row.iter().all(|value| value.trim().is_empty()) {
+                continue;
+            }
             let title = row.get(title_index).map_or("", String::as_str).trim();
             if title.is_empty() {
                 summary.skipped += 1;

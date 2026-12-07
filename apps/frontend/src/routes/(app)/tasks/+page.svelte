@@ -246,6 +246,12 @@
 				imported: summary.imported,
 				skipped: summary.skipped
 			});
+			if (summary.errors.length > 0) {
+				errorMessage = summary.errors
+					.slice(0, 3)
+					.map((entry) => `L${entry.line}: ${entry.message}`)
+					.join(' · ');
+			}
 			await loadTasks();
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.importTasks');
