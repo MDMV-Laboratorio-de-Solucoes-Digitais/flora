@@ -51,6 +51,7 @@ FLOORS = {
     "workspace": 3,
     "rbac": 6,
     "bootstrap": 13,
+    "notes": 2,
     "hitl": 3,
 }
 
