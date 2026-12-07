@@ -37,6 +37,8 @@
 	let isMutating = $state(false);
 	let errorMessage = $state('');
 	let successMessage = $state('');
+	let isImporting = $state(false);
+	let importInput = $state<HTMLInputElement>();
 
 	function currentUserId(): string | null {
 		const id = authState.user?.id;
@@ -201,6 +203,57 @@
 		}
 	}
 
+	async function exportTasks() {
+		if (!selectedWorkspaceId) return;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			const blob = await ApiClient.downloadBlob(
+				`/api/v1/tasks/export?workspace_id=${encodeURIComponent(selectedWorkspaceId)}`
+			);
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement('a');
+			anchor.href = url;
+			anchor.download = 'flora-tasks.csv';
+			document.body.append(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 0);
+			successMessage = t['tasks.exported'];
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.exportTasks');
+		}
+	}
+
+	async function importTasks(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !selectedWorkspaceId) return;
+		isImporting = true;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			const body = new FormData();
+			body.append('workspace_id', selectedWorkspaceId);
+			body.append('file', file, file.name);
+			const summary = await ApiClient.request<{
+				imported: number;
+				skipped: number;
+				errors: Array<{ line: number; message: string }>;
+			}>('/api/v1/tasks/import', { method: 'POST', body });
+			successMessage = format('tasks.imported', {
+				imported: summary.imported,
+				skipped: summary.skipped
+			});
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.importTasks');
+		} finally {
+			isImporting = false;
+		}
+	}
+
 	async function onWorkspaceChange(event: Event) {
 		const value = (event.currentTarget as HTMLSelectElement).value;
 		selectedWorkspaceId = value;
@@ -252,7 +305,24 @@
 				{t['tasks.description']}
 			</p>
 		</div>
-		<Button variant="outline" onclick={refresh} disabled={isLoading}>{t['tasks.refresh']}</Button>
+		<div class="flex items-center gap-2">
+			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}
+				>{t['tasks.export']}</Button
+			>
+			<Button
+				variant="outline"
+				onclick={() => importInput?.click()}
+				disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
+			>
+			<input
+				bind:this={importInput}
+				type="file"
+				accept=".csv,text/csv"
+				class="sr-only"
+				onchange={importTasks}
+			/>
+			<Button variant="outline" onclick={refresh} disabled={isLoading}>{t['tasks.refresh']}</Button>
+		</div>
 	</div>
 
 	{#if errorMessage}
