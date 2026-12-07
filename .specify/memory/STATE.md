@@ -2249,3 +2249,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: DM recebida gera uma não lida `DirectMessage` por conversa, com `/dms`; autor não recebe; contrato DB + gates provam.
 - **Evidência `[EV]`**: fmt/clippy/workspace 180 passed; dms 23/23 em PG18; gate PASS 12 legs/124; frontend 0/0, lint 0, 132 unit. `[NV]` e2e remoto.
 - **Rollback**: reverter merge.
+
+## Ciclo 171 — import/export CSV de tarefas (2026-12-07)
+
+- **session_title**: `flora - import/export CSV de tarefas (171)` · **session_id**: `orch-20261207T-171-tasks-io` · branch `feature/171-tasks-import-export` sobre `github/dev@ad2d97dac`.
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` · score 4×3×3×¼×⅓ = **3.0/3125**. Fecha o item P1 "import/export" do OBJETIVO.
+- **DoD**: exportar tarefas de um workspace em CSV e reimportar criando tarefas válidas com inválidas reportadas; provado por 2 contratos DB + gates.
+- **Evidência `[EV]`**: fmt/clippy/workspace 185 passed; tasks 11/11 em PG18; gate PASS 12 legs/126; frontend 0/0, lint 0, 132 unit. `[NV]` e2e remoto.
+- **Rollback**: reverter merge.
