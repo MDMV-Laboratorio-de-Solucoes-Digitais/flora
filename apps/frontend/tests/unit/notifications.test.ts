@@ -42,6 +42,7 @@ describe('notifications helpers', () => {
 		expect(notificationEventLabel('WorkspaceActivity')).toBe(
 			t['notifications.type.WorkspaceActivity']
 		);
+		expect(notificationEventLabel('DirectMessage')).toBe(t['notifications.type.DirectMessage']);
 		expect(notificationEventLabel('CustomEvent')).toBe('CustomEvent');
 	});
 

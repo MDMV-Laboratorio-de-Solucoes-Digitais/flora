@@ -506,6 +506,19 @@ async fn mark_read(
         if !marked {
             return Err(Error::MessageNotFound(conversation_id.to_string()));
         }
+        // Reading the conversation clears its unread DM notification. Best-effort:
+        // a failure here must not undo the read mark.
+        if let Err(e) = PgNotificationRepository::mark_target_as_read_in_tx(
+            tenant.executor(),
+            org_id,
+            user_id,
+            NotificationType::DirectMessage,
+            conversation_id,
+        )
+        .await
+        {
+            tracing::warn!(%org_id, %conversation_id, error = %e, "DM notification read-mark failed (best-effort)");
+        }
         Ok(())
     }
     .await;
