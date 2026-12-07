@@ -2233,3 +2233,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **Merge**: PR #614 (`d606163b7`) em `dev`.
 - **Promoção 0.32.9**: PR #615 `dev→main` (head `d606163b7`, required+e2e GREEN, CLEAN) escalado ao SWE. Nenhum agente mescla `main` nem executa deploy.
 - **Rollback**: reverter merge.
+
+## Ciclo 169 — anexos em DM (2026-12-07)
+
+- **session_title**: `flora - anexos em DM (169)` · **session_id**: `orch-20261207T-169-dm-attachments` · branch `feature/169-dm-attachments` sobre `github/dev@12b83b67c`.
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` · score 5×3×4×¼×¼ = **3.75/3125**. Fecha o último gap implementável explícito do Seed em DMs; candidatos Tier 4 seguem inelegíveis.
+- **DoD**: anexo por mensagem (upload do autor, metadados na listagem, download pelos participantes, substituição e limpeza no delete), provado por 2 contratos DB novos + gate 123.
+- **Evidência `[EV]`**: fmt/clippy/workspace 180 passed; dms 22/22 em PG18; gate PASS 12 legs/123; frontend 0/0, lint 0, 132 unit. `[NV]` e2e remoto.
+- **Rollback**: reverter merge; migração aditiva sem uso.

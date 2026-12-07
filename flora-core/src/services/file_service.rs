@@ -2,7 +2,7 @@
 
 use crate::config::storage::StorageConfig;
 use crate::error::{Error, Result};
-use crate::models::{CreateFileInput, File, Page, Pagination};
+use crate::models::{CreateFileInput, DmAttachment, File, Page, Pagination};
 use crate::storage::LocalFileSystem;
 use crate::traits::{FileRepository, storage_provider::StorageProvider};
 use chrono::{Duration, Utc};
@@ -214,6 +214,101 @@ impl FileService {
 
     /// Removes a staged storage path best-effort.
     pub async fn discard_staged_path(&self, storage_path: &str) {
+        let _ = self.storage.delete(storage_path).await;
+    }
+
+    /// Stores a direct-message attachment in local storage and returns its metadata.
+    ///
+    /// DMs are organization-scoped (there is no workspace), so this path does
+    /// not consume the workspace file quota; `FLORA_STORAGE__MAX_UPLOAD_BYTES`
+    /// remains the size cap and the usual MIME validation applies.
+    ///
+    /// # Errors
+    /// Returns an error on validation, IO, or size limits.
+    pub async fn store_dm_attachment<R>(
+        &self,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        message_id: Uuid,
+        original_name: &str,
+        declared_mime: &str,
+        reader: R,
+    ) -> Result<DmAttachment>
+    where
+        R: AsyncRead + Unpin + Send,
+    {
+        let name = Self::sanitize_display_name(original_name)?;
+        let declared = Self::normalize_mime(declared_mime);
+        if !Self::is_allowed_mime(&declared) {
+            return Err(Error::FileTypeNotAllowed(declared));
+        }
+        let max = self.config.max_upload_bytes;
+        if max == 0 {
+            return Err(Error::Validation {
+                field: "max_upload_bytes".to_string(),
+                message: "upload limit must be > 0".to_string(),
+            });
+        }
+
+        let storage_path = format!(
+            "orgs/{org_id}/dms/{conversation_id}/{message_id}/{}",
+            Uuid::now_v7()
+        );
+        let (size_bytes, checksum) = self.storage.put_stream(&storage_path, reader, max).await?;
+        if size_bytes == 0 {
+            let _ = self.storage.delete(&storage_path).await;
+            return Err(Error::Validation {
+                field: "file".to_string(),
+                message: "empty files are not allowed".to_string(),
+            });
+        }
+
+        let detected = match self.storage.open(&storage_path).await {
+            Ok(mut f) => {
+                use tokio::io::AsyncReadExt as _;
+                let mut head = [0u8; 512];
+                let n = f.read(&mut head).await.unwrap_or(0);
+                Self::sniff_mime(&head[..n], &declared)
+            }
+            Err(_) => declared.clone(),
+        };
+        let final_mime = if Self::is_allowed_mime(&detected) {
+            detected
+        } else {
+            declared.clone()
+        };
+        if !Self::is_allowed_mime(&final_mime) {
+            let _ = self.storage.delete(&storage_path).await;
+            return Err(Error::FileTypeNotAllowed(final_mime));
+        }
+
+        Ok(DmAttachment {
+            name,
+            mime: final_mime,
+            size_bytes: i64::try_from(size_bytes).unwrap_or(i64::MAX),
+            checksum,
+            storage_path,
+        })
+    }
+
+    /// Reads the bytes of a stored direct-message attachment.
+    ///
+    /// # Errors
+    /// Returns an error when the path is missing or unreadable.
+    pub async fn read_dm_attachment(&self, storage_path: &str) -> Result<Vec<u8>> {
+        self.storage.get(storage_path).await
+    }
+
+    /// Opens a stored direct-message attachment for streaming download.
+    ///
+    /// # Errors
+    /// Returns an error when the path is missing or unreadable.
+    pub async fn open_dm_attachment(&self, storage_path: &str) -> Result<tokio::fs::File> {
+        self.storage.open(storage_path).await
+    }
+
+    /// Removes a stored direct-message attachment best-effort.
+    pub async fn discard_dm_attachment(&self, storage_path: &str) {
         let _ = self.storage.delete(storage_path).await;
     }
 

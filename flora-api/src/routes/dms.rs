@@ -8,12 +8,15 @@ use std::collections::{HashMap, HashSet};
 
 use axum::{
     Router,
-    extract::{Path, Query, State},
-    http::StatusCode,
-    response::Json,
+    body::Body,
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{Json, Response},
     routing::{delete, get, patch, post},
 };
+use futures::TryStreamExt;
 use serde::{Deserialize, Serialize};
+use tokio_util::io::{ReaderStream, StreamReader};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
@@ -133,6 +136,15 @@ pub struct DmMessageResponse {
     pub sender_avatar_url: Option<String>,
     /// Message content.
     pub content: String,
+    /// Attachment file name, when the message carries one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment_name: Option<String>,
+    /// Attachment MIME type, when the message carries one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment_mime: Option<String>,
+    /// Attachment size in bytes, when the message carries one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment_size_bytes: Option<i64>,
     /// Creation timestamp.
     pub created_at: String,
     /// Last update timestamp.
@@ -148,6 +160,7 @@ pub struct DmMessageListResponse {
 
 impl From<DmMessage> for DmMessageResponse {
     fn from(msg: DmMessage) -> Self {
+        let attachment = msg.attachment();
         Self {
             id: msg.id.to_string(),
             conversation_id: msg.conversation_id.to_string(),
@@ -155,6 +168,9 @@ impl From<DmMessage> for DmMessageResponse {
             sender_name: None,
             sender_avatar_url: None,
             content: msg.content,
+            attachment_name: attachment.as_ref().map(|a| a.name.clone()),
+            attachment_mime: attachment.as_ref().map(|a| a.mime.clone()),
+            attachment_size_bytes: attachment.as_ref().map(|a| a.size_bytes),
             created_at: msg.created_at.to_rfc3339(),
             updated_at: msg.updated_at.to_rfc3339(),
         }
@@ -325,6 +341,16 @@ pub fn create_dms_router() -> Router<AppState> {
         .route(
             "/{conversation_id}/messages/{message_id}",
             delete(delete_message),
+        )
+        .route(
+            "/{conversation_id}/messages/{message_id}/attachment",
+            // FileService::store_dm_attachment enforces FLORA_STORAGE__MAX_UPLOAD_BYTES
+            // while streaming, so axum's 2 MiB default body cap must not reject first.
+            post(upload_attachment).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/{conversation_id}/messages/{message_id}/attachment",
+            get(download_attachment),
         )
 }
 
@@ -604,6 +630,9 @@ async fn post_message(
                     sender_name: resp.sender_name.clone(),
                     sender_avatar_url: resp.sender_avatar_url.clone(),
                     content: resp.content.clone(),
+                    attachment_name: resp.attachment_name.clone(),
+                    attachment_mime: resp.attachment_mime.clone(),
+                    attachment_size_bytes: resp.attachment_size_bytes,
                     created_at: resp.created_at.clone(),
                     updated_at: resp.updated_at.clone(),
                 },
@@ -692,6 +721,9 @@ async fn edit_message(
                     sender_name: resp.sender_name.clone(),
                     sender_avatar_url: resp.sender_avatar_url.clone(),
                     content: resp.content.clone(),
+                    attachment_name: resp.attachment_name.clone(),
+                    attachment_mime: resp.attachment_mime.clone(),
+                    attachment_size_bytes: resp.attachment_size_bytes,
                     created_at: resp.created_at.clone(),
                     updated_at: resp.updated_at.clone(),
                 },
@@ -748,6 +780,12 @@ async fn delete_message(
 
     let message = finish_tenant_tx(tenant, outcome).await?;
 
+    // Best-effort: the message row is already gone; a storage failure must not
+    // turn the primary delete into an error.
+    if let Some(path) = message.attachment_path.as_deref() {
+        state.file_service.discard_dm_attachment(path).await;
+    }
+
     realtime::publish(
         &state.realtime_hub,
         HubEnvelope::for_conversation(
@@ -762,6 +800,9 @@ async fn delete_message(
                     sender_name: None,
                     sender_avatar_url: None,
                     content: message.content,
+                    attachment_name: message.attachment_name.clone(),
+                    attachment_mime: message.attachment_mime.clone(),
+                    attachment_size_bytes: message.attachment_size_bytes,
                     created_at: message.created_at.to_rfc3339(),
                     updated_at: message.updated_at.to_rfc3339(),
                 },
@@ -769,4 +810,203 @@ async fn delete_message(
         ),
     );
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/dms/{conversation_id}/messages/{message_id}/attachment` —
+/// Attaches (or replaces) the single file of an authored direct message.
+#[expect(
+    clippy::too_many_lines,
+    reason = "multipart parsing, staged-byte cleanup and the tenant write share one error path"
+)]
+async fn upload_attachment(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path((conversation_id, message_id)): Path<(Uuid, Uuid)>,
+    mut multipart: Multipart,
+) -> Result<Json<DmMessageResponse>> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let mut cleanup_path: Option<String> = None;
+
+    let outcome = async {
+        let _conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+
+        let message = PgDmRepository::find_message_by_id_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+        )
+        .await?
+        .ok_or_else(|| Error::MessageNotFound(message_id.to_string()))?;
+        if message.sender_id != user_id {
+            return Err(Error::Forbidden("Not the message author".to_string()));
+        }
+
+        let mut stored = None;
+        while let Some(field) = multipart
+            .next_field()
+            .await
+            .map_err(|e| Error::Validation {
+                field: "multipart".to_string(),
+                message: format!("invalid multipart payload: {e}"),
+            })?
+        {
+            if field.name() != Some("file") {
+                continue;
+            }
+            if stored.is_some() {
+                return Err(Error::Validation {
+                    field: "file".to_string(),
+                    message: "only one attachment is supported per message".to_string(),
+                });
+            }
+            let name = field
+                .file_name()
+                .map_or_else(|| "file".to_string(), ToString::to_string);
+            let mime = field.content_type().map_or_else(
+                || "application/octet-stream".to_string(),
+                ToString::to_string,
+            );
+            let reader = StreamReader::new(TryStreamExt::map_err(field, |e| {
+                std::io::Error::other(e.to_string())
+            }));
+            let attachment = state
+                .file_service
+                .store_dm_attachment(org_id, conversation_id, message_id, &name, &mime, reader)
+                .await?;
+            cleanup_path = Some(attachment.storage_path.clone());
+            stored = Some(attachment);
+        }
+
+        let attachment = stored.ok_or_else(|| Error::Validation {
+            field: "file".to_string(),
+            message: "file field is required".to_string(),
+        })?;
+        let updated = PgDmRepository::set_attachment_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+            &attachment,
+        )
+        .await?;
+        let author = find_member_user(&state, tenant.executor(), org_id, updated.sender_id).await?;
+        Ok((
+            DmMessageResponse::with_author(updated, author.as_ref()),
+            message.attachment_path,
+        ))
+    }
+    .await;
+
+    match finish_tenant_tx(tenant, outcome).await {
+        Ok((resp, previous_path)) => {
+            if let Some(path) = previous_path {
+                state.file_service.discard_dm_attachment(&path).await;
+            }
+            realtime::publish(
+                &state.realtime_hub,
+                HubEnvelope::for_conversation(
+                    org_id,
+                    conversation_id,
+                    RealtimeEvent::DirectMessageUpdated {
+                        conversation_id,
+                        message: DmMessageEventPayload {
+                            id: resp.id.clone(),
+                            conversation_id: resp.conversation_id.clone(),
+                            sender_id: resp.sender_id.clone(),
+                            sender_name: resp.sender_name.clone(),
+                            sender_avatar_url: resp.sender_avatar_url.clone(),
+                            content: resp.content.clone(),
+                            attachment_name: resp.attachment_name.clone(),
+                            attachment_mime: resp.attachment_mime.clone(),
+                            attachment_size_bytes: resp.attachment_size_bytes,
+                            created_at: resp.created_at.clone(),
+                            updated_at: resp.updated_at.clone(),
+                        },
+                    },
+                ),
+            );
+            Ok(Json(resp))
+        }
+        Err(err) => {
+            if let Some(path) = cleanup_path {
+                state.file_service.discard_dm_attachment(&path).await;
+            }
+            Err(err)
+        }
+    }
+}
+
+/// `GET /api/v1/dms/{conversation_id}/messages/{message_id}/attachment` —
+/// Downloads a direct-message attachment as one of the two participants.
+async fn download_attachment(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path((conversation_id, message_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response> {
+    let org_id = require_org(&auth)?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let _conversation = PgDmRepository::find_for_participant_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            user_id,
+        )
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
+
+        let message = PgDmRepository::find_message_by_id_in_tx(
+            tenant.executor(),
+            org_id,
+            conversation_id,
+            message_id,
+        )
+        .await?
+        .ok_or_else(|| Error::MessageNotFound(message_id.to_string()))?;
+        let attachment = message
+            .attachment()
+            .ok_or_else(|| Error::FileNotFound(message_id.to_string()))?;
+        let file = state
+            .file_service
+            .open_dm_attachment(&attachment.storage_path)
+            .await?;
+        Ok((attachment, file))
+    }
+    .await;
+
+    let (attachment, file) = finish_tenant_tx(tenant, outcome).await?;
+
+    let disposition = format!(
+        "attachment; filename=\"{}\"",
+        attachment.name.replace('"', "_")
+    );
+    let mut response = Response::new(Body::from_stream(ReaderStream::new(file)));
+    let headers = response.headers_mut();
+    let _ = headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&attachment.mime)
+            .unwrap_or(HeaderValue::from_static("application/octet-stream")),
+    );
+    let _ = headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&disposition).unwrap_or(HeaderValue::from_static("attachment")),
+    );
+    let _ = headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    let _ = headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }

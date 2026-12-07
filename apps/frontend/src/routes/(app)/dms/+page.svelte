@@ -12,6 +12,8 @@
 		deleteDmMessage,
 		markDmRead,
 		getDmPresence,
+		uploadDmAttachment,
+		downloadDmAttachment,
 		toDmMessage,
 		type DmConversation,
 		type DmMessage
@@ -36,6 +38,7 @@
 	let isLoadingMessages = $state(false);
 	let isOpening = $state(false);
 	let isSending = $state(false);
+	let pendingAttachment = $state<File | null>(null);
 	let loadError = $state('');
 	let messageError = $state('');
 	let sendError = $state('');
@@ -279,6 +282,7 @@
 	function setSelectedConversation(nextId: string) {
 		if (nextId === selectedConversationId) return;
 		selectedConversationId = nextId;
+		pendingAttachment = null;
 		peerOnline = null;
 		draft = '';
 		editingMessageId = null;
@@ -551,12 +555,49 @@
 			if (messages.every((item) => item.id !== message.id)) {
 				messages = [...messages, message];
 			}
+			if (pendingAttachment) {
+				const file = pendingAttachment;
+				pendingAttachment = null;
+				try {
+					const withAttachment = await uploadDmAttachment(conversationId, message.id, file);
+					messages = messages.map((item) =>
+						item.id === withAttachment.id ? withAttachment : item
+					);
+				} catch (error) {
+					sendError = apiErrorMessage(error, 'dms.attachmentError');
+				}
+			}
 			draft = '';
 			await scrollToLatest();
 		} catch (error) {
 			sendError = apiErrorMessage(error, 'dms.sendError');
 		} finally {
 			isSending = false;
+		}
+	}
+
+	function onAttachmentSelected(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		pendingAttachment = input.files?.[0] ?? null;
+		// Reset so selecting the same file again still fires `change`.
+		input.value = '';
+	}
+
+	async function downloadAttachment(message: DmMessage) {
+		if (!message.attachment) return;
+		messageActionError = '';
+		try {
+			const blob = await downloadDmAttachment(message.conversationId, message.id);
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement('a');
+			anchor.href = url;
+			anchor.download = message.attachment.name;
+			document.body.append(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 0);
+		} catch (error) {
+			messageActionError = apiErrorMessage(error, 'dms.attachmentError');
 		}
 	}
 
@@ -772,6 +813,16 @@
 										</form>
 									{:else}
 										<p class="mt-1 text-sm whitespace-pre-wrap">{message.content}</p>
+										{#if message.attachment}
+											<Button
+												size="xs"
+												variant="outline"
+												class="mt-1"
+												onclick={() => void downloadAttachment(message)}
+											>
+												{format('dms.downloadAttachment', { name: message.attachment.name })}
+											</Button>
+										{/if}
 										{#if isOwnMessage(message)}
 											<div class="mt-1 flex gap-1">
 												<Button
@@ -835,6 +886,29 @@
 					{#if sendError}
 						<p class="mb-2 text-sm text-destructive" role="alert">{sendError}</p>
 					{/if}
+					<div class="mb-2 flex items-center gap-2">
+						<label
+							class="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
+						>
+							<input
+								type="file"
+								class="sr-only"
+								onchange={onAttachmentSelected}
+								disabled={!selectedConversation || isSending}
+							/>
+							{t['dms.attach']}
+						</label>
+						{#if pendingAttachment}
+							<span class="max-w-40 truncate text-xs">{pendingAttachment.name}</span>
+							<button
+								type="button"
+								class="text-xs text-destructive"
+								onclick={() => (pendingAttachment = null)}
+							>
+								{t['dms.removeAttachment']}
+							</button>
+						{/if}
+					</div>
 					<div class="flex items-end gap-2">
 						<textarea
 							class="min-h-10 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"

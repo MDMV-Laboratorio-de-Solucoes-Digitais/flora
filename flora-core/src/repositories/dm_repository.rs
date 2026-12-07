@@ -5,7 +5,7 @@ use sqlx::{FromRow, PgConnection, PgPool, Row};
 use uuid::Uuid;
 
 use crate::error::{Error, Result};
-use crate::models::{DmConversation, DmConversationSummary, DmMessage};
+use crate::models::{DmAttachment, DmConversation, DmConversationSummary, DmMessage};
 use crate::traits::DmRepository;
 
 /// `PostgreSQL` implementation of the `DmRepository` trait.
@@ -277,10 +277,13 @@ impl PgDmRepository {
     ) -> Result<Vec<DmMessage>> {
         let limit = limit.clamp(1, 100);
         let messages = sqlx::query_as::<_, DmMessage>(
-            "SELECT id, conversation_id, organization_id, sender_id, content, created_at, updated_at
+            "SELECT id, conversation_id, organization_id, sender_id, content,
+                    attachment_name, attachment_mime, attachment_size_bytes,
+                    attachment_checksum, attachment_path, created_at, updated_at
              FROM (
                  SELECT id, conversation_id, organization_id, sender_id, content,
-                        created_at, updated_at
+                        attachment_name, attachment_mime, attachment_size_bytes,
+                        attachment_checksum, attachment_path, created_at, updated_at
                  FROM dm_messages
                  WHERE conversation_id = $1 AND organization_id = $2
                  ORDER BY created_at DESC, id DESC
@@ -313,7 +316,9 @@ impl PgDmRepository {
     ) -> Result<Vec<DmMessage>> {
         let limit = limit.clamp(1, 100);
         let messages = sqlx::query_as::<_, DmMessage>(
-            "SELECT id, conversation_id, organization_id, sender_id, content, created_at, updated_at
+            "SELECT id, conversation_id, organization_id, sender_id, content,
+                    attachment_name, attachment_mime, attachment_size_bytes,
+                    attachment_checksum, attachment_path, created_at, updated_at
              FROM dm_messages
              WHERE conversation_id = $1 AND organization_id = $2 AND id > $3
              ORDER BY created_at ASC, id ASC
@@ -344,7 +349,8 @@ impl PgDmRepository {
                  (id, conversation_id, organization_id, sender_id, content)
              VALUES ($1, $2, $3, $4, $5)
              RETURNING id, conversation_id, organization_id, sender_id, content,
-                       created_at, updated_at",
+                       attachment_name, attachment_mime, attachment_size_bytes,
+                       attachment_checksum, attachment_path, created_at, updated_at",
         )
         .bind(message.id)
         .bind(message.conversation_id)
@@ -383,7 +389,8 @@ impl PgDmRepository {
     ) -> Result<Option<DmMessage>> {
         let message = sqlx::query_as::<_, DmMessage>(
             "SELECT id, conversation_id, organization_id, sender_id, content,
-                    created_at, updated_at
+                    attachment_name, attachment_mime, attachment_size_bytes,
+                    attachment_checksum, attachment_path, created_at, updated_at
              FROM dm_messages
              WHERE id = $3 AND conversation_id = $2 AND organization_id = $1",
         )
@@ -415,12 +422,54 @@ impl PgDmRepository {
              SET content = $4, updated_at = NOW()
              WHERE id = $3 AND conversation_id = $2 AND organization_id = $1
              RETURNING id, conversation_id, organization_id, sender_id, content,
-                       created_at, updated_at",
+                       attachment_name, attachment_mime, attachment_size_bytes,
+                       attachment_checksum, attachment_path, created_at, updated_at",
         )
         .bind(org_id)
         .bind(conversation_id)
         .bind(message_id)
         .bind(content)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?
+        .ok_or_else(|| Error::MessageNotFound(message_id.to_string()))?;
+        Ok(updated)
+    }
+
+    /// Stores (or replaces) the attachment metadata of an authored message,
+    /// through an already tenant-bound transaction executor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the update fails or the message does not exist.
+    pub async fn set_attachment_in_tx(
+        executor: &mut PgConnection,
+        org_id: Uuid,
+        conversation_id: Uuid,
+        message_id: Uuid,
+        attachment: &DmAttachment,
+    ) -> Result<DmMessage> {
+        let updated = sqlx::query_as::<_, DmMessage>(
+            "UPDATE dm_messages
+             SET attachment_name = $4,
+                 attachment_mime = $5,
+                 attachment_size_bytes = $6,
+                 attachment_checksum = $7,
+                 attachment_path = $8,
+                 updated_at = NOW()
+             WHERE id = $3 AND conversation_id = $2 AND organization_id = $1
+             RETURNING id, conversation_id, organization_id, sender_id, content,
+                       attachment_name, attachment_mime, attachment_size_bytes,
+                       attachment_checksum, attachment_path, created_at, updated_at",
+        )
+        .bind(org_id)
+        .bind(conversation_id)
+        .bind(message_id)
+        .bind(&attachment.name)
+        .bind(&attachment.mime)
+        .bind(attachment.size_bytes)
+        .bind(&attachment.checksum)
+        .bind(&attachment.storage_path)
         .fetch_optional(&mut *executor)
         .await
         .map_err(Error::from_sqlx)?
