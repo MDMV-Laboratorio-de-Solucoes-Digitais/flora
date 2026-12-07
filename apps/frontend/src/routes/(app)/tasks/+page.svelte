@@ -319,6 +319,7 @@
 				type="file"
 				accept=".csv,text/csv"
 				class="sr-only"
+				aria-label={t['tasks.import']}
 				onchange={importTasks}
 			/>
 			<Button variant="outline" onclick={refresh} disabled={isLoading}>{t['tasks.refresh']}</Button>
