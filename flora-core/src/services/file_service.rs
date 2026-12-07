@@ -299,6 +299,14 @@ impl FileService {
         self.storage.get(storage_path).await
     }
 
+    /// Opens a stored direct-message attachment for streaming download.
+    ///
+    /// # Errors
+    /// Returns an error when the path is missing or unreadable.
+    pub async fn open_dm_attachment(&self, storage_path: &str) -> Result<tokio::fs::File> {
+        self.storage.open(storage_path).await
+    }
+
     /// Removes a stored direct-message attachment best-effort.
     pub async fn discard_dm_attachment(&self, storage_path: &str) {
         let _ = self.storage.delete(storage_path).await;

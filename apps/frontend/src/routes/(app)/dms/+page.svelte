@@ -282,6 +282,7 @@
 	function setSelectedConversation(nextId: string) {
 		if (nextId === selectedConversationId) return;
 		selectedConversationId = nextId;
+		pendingAttachment = null;
 		peerOnline = null;
 		draft = '';
 		editingMessageId = null;
@@ -578,6 +579,8 @@
 	function onAttachmentSelected(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		pendingAttachment = input.files?.[0] ?? null;
+		// Reset so selecting the same file again still fires `change`.
+		input.value = '';
 	}
 
 	async function downloadAttachment(message: DmMessage) {
@@ -589,8 +592,10 @@
 			const anchor = document.createElement('a');
 			anchor.href = url;
 			anchor.download = message.attachment.name;
+			document.body.append(anchor);
 			anchor.click();
-			URL.revokeObjectURL(url);
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 0);
 		} catch (error) {
 			messageActionError = apiErrorMessage(error, 'dms.attachmentError');
 		}

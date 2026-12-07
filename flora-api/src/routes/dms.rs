@@ -9,14 +9,14 @@ use std::collections::{HashMap, HashSet};
 use axum::{
     Router,
     body::Body,
-    extract::{Multipart, Path, Query, State},
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
     http::{HeaderValue, StatusCode, header},
     response::{Json, Response},
     routing::{delete, get, patch, post},
 };
 use futures::TryStreamExt;
 use serde::{Deserialize, Serialize};
-use tokio_util::io::StreamReader;
+use tokio_util::io::{ReaderStream, StreamReader};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
@@ -344,7 +344,9 @@ pub fn create_dms_router() -> Router<AppState> {
         )
         .route(
             "/{conversation_id}/messages/{message_id}/attachment",
-            post(upload_attachment),
+            // FileService::store_dm_attachment enforces FLORA_STORAGE__MAX_UPLOAD_BYTES
+            // while streaming, so axum's 2 MiB default body cap must not reject first.
+            post(upload_attachment).layer(DefaultBodyLimit::disable()),
         )
         .route(
             "/{conversation_id}/messages/{message_id}/attachment",
@@ -976,21 +978,21 @@ async fn download_attachment(
         let attachment = message
             .attachment()
             .ok_or_else(|| Error::FileNotFound(message_id.to_string()))?;
-        let bytes = state
+        let file = state
             .file_service
-            .read_dm_attachment(&attachment.storage_path)
+            .open_dm_attachment(&attachment.storage_path)
             .await?;
-        Ok((attachment, bytes))
+        Ok((attachment, file))
     }
     .await;
 
-    let (attachment, bytes) = finish_tenant_tx(tenant, outcome).await?;
+    let (attachment, file) = finish_tenant_tx(tenant, outcome).await?;
 
     let disposition = format!(
         "attachment; filename=\"{}\"",
         attachment.name.replace('"', "_")
     );
-    let mut response = Response::new(Body::from(bytes));
+    let mut response = Response::new(Body::from_stream(ReaderStream::new(file)));
     let headers = response.headers_mut();
     let _ = headers.insert(
         header::CONTENT_TYPE,
@@ -1001,5 +1003,10 @@ async fn download_attachment(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&disposition).unwrap_or(HeaderValue::from_static("attachment")),
     );
+    let _ = headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    let _ = headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
 }

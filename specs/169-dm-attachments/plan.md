@@ -5,7 +5,7 @@
 1. `flora-core/src/migrations/sql/20261207000001_dm_attachments.sql`: 5 colunas + CHECK all-or-nothing.
 2. `flora-core/src/models/dm.rs`: campos `Option` em `DmMessage`.
 3. `flora-core/src/repositories/dm_repository.rs`: colunas em todos os SELECT/RETURNING + `set_attachment_in_tx`.
-4. `flora-core/src/services/file_service.rs`: `StoredDmAttachment`, `store_dm_attachment` (streaming + sniff), `read_dm_attachment`, `discard_dm_attachment`.
+4. `flora-core/src/services/file_service.rs`: `DmAttachment`, `store_dm_attachment` (streaming + sniff), `read_dm_attachment`, `discard_dm_attachment`.
 5. `flora-api/src/routes/dms.rs`: DTO `attachment`, upload multipart, download, limpeza no delete; rotas novas.
 
 ## Frontend

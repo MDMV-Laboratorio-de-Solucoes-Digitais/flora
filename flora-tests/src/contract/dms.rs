@@ -108,7 +108,14 @@ mod db_dms {
 
         let pool = PgPool::connect(&url).await?;
         flora_core::migrations::run_migrations(&pool).await?;
-        let config = Config::default();
+        let mut config = Config::default();
+        // Config::default() reads STORAGE_LOCAL_PATH (absent in CI); use a
+        // writable per-run temp root so attachment contracts never depend on
+        // /var/flora/storage existing on the runner.
+        config.storage.local_path = std::env::temp_dir()
+            .join(format!("flora-dm-contracts-{}", Uuid::now_v7()))
+            .to_string_lossy()
+            .into_owned();
         let state = make_test_state(pool, &config);
         Ok(Some((state, config)))
     }
