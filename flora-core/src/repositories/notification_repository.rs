@@ -142,6 +142,38 @@ impl PgNotificationRepository {
         Ok(())
     }
 
+    /// Marks unread notifications of one type for a target as read, through an
+    /// already tenant-bound transaction executor.
+    ///
+    /// Used when the underlying resource is read (e.g. a DM conversation), so a
+    /// user is not left with a stale unread entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn mark_target_as_read_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        user_id: Uuid,
+        event_type: crate::models::NotificationType,
+        target_id: Uuid,
+    ) -> Result<u64> {
+        let result = sqlx::query(
+            "UPDATE notifications
+             SET is_read = true, updated_at = NOW()
+             WHERE organization_id = $1 AND user_id = $2
+               AND event_type = $3 AND target_id = $4 AND is_read = false",
+        )
+        .bind(organization_id)
+        .bind(user_id)
+        .bind(event_type)
+        .bind(target_id)
+        .execute(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected())
+    }
+
     /// Creates a notification through an already tenant-bound transaction executor.
     ///
     /// Conflict-safe: an existing unread notification for the same

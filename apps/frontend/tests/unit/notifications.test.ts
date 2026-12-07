@@ -42,6 +42,7 @@ describe('notifications helpers', () => {
 		expect(notificationEventLabel('WorkspaceActivity')).toBe(
 			t['notifications.type.WorkspaceActivity']
 		);
+		expect(notificationEventLabel('DirectMessage')).toBe(t['notifications.type.DirectMessage']);
 		expect(notificationEventLabel('CustomEvent')).toBe('CustomEvent');
 	});
 
@@ -71,7 +72,8 @@ describe('notifications helpers', () => {
 		expect(resolveNotificationHref({ eventType: 'TaskCompleted', targetUrl: '//evil.test' })).toBe(
 			'/tasks'
 		);
-		expect(resolveNotificationHref({ eventType: 'Mention', targetUrl: '/dms' })).toBe('/channels');
+		expect(resolveNotificationHref({ eventType: 'DirectMessage', targetUrl: '/dms' })).toBe('/dms');
+		expect(resolveNotificationHref({ eventType: 'Mention', targetUrl: '/evil' })).toBe('/channels');
 		expect(resolveNotificationHref({ eventType: 'Invitation', targetUrl: null })).toBe('/settings');
 	});
 });

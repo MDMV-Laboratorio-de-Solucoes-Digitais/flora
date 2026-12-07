@@ -121,6 +121,7 @@ export const t = {
 	'notifications.type.Invitation': 'Convite',
 	'notifications.type.RoleChange': 'Alteração de papel',
 	'notifications.type.WorkspaceActivity': 'Atividade no workspace',
+	'notifications.type.DirectMessage': 'Mensagem direta',
 
 	// Canais e mensagens
 	'channels.title': 'Canais',
