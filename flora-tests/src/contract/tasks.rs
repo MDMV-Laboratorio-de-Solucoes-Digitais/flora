@@ -5,7 +5,7 @@
 mod db {
     use axum::{
         body::Body,
-        http::{Request, StatusCode},
+        http::{HeaderMap, Request, StatusCode},
     };
     use chrono::{Duration, Utc};
     use flora_api::routes::tasks::create_tasks_router;
@@ -786,6 +786,169 @@ mod db {
         );
 
         delete_tasks_in_workspaces(pool, &[ws_a]).await?;
+        Ok(())
+    }
+    fn multipart_csv(workspace_id: &str, csv: &str) -> (String, Vec<u8>) {
+        let boundary = format!("----flora{}", Uuid::now_v7());
+        let mut body = Vec::new();
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"workspace_id\"\r\n\r\n{workspace_id}\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"tasks.csv\"\r\nContent-Type: text/csv\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(csv.as_bytes());
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        (boundary, body)
+    }
+
+    async fn raw_request(
+        state: AppState,
+        request: Request<Body>,
+    ) -> anyhow::Result<(StatusCode, HeaderMap, Vec<u8>)> {
+        let resp = app(state).oneshot(request).await?;
+        let status = resp.status();
+        let headers = resp.headers().clone();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await?
+            .to_vec();
+        Ok((status, headers, bytes))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 171)"]
+    async fn db_task_export_csv_scoped_to_workspace_and_org() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let alice = seed_member(&state, &config).await?;
+        let bob = seed_member(&state, &config).await?;
+        let _ = create_task(&state, &alice, "primeira").await?;
+        let _ = create_task(&state, &alice, "segunda, com vírgula").await?;
+        let _ = create_task(&state, &alice, "=SUM(A1)").await?;
+        let _ = create_task(&state, &bob, "de bob").await?;
+
+        let request = Request::builder()
+            .method("GET")
+            .uri(format!("/export?workspace_id={}", alice.workspace_id))
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .body(Body::empty())?;
+        let (status, headers, bytes) = raw_request(state.clone(), request).await?;
+        anyhow::ensure!(status == StatusCode::OK, "export: {status}");
+        anyhow::ensure!(
+            headers
+                .get("content-type")
+                .and_then(|value| value.to_str().ok())
+                == Some("text/csv; charset=utf-8"),
+            "content-type must be CSV"
+        );
+        anyhow::ensure!(
+            headers
+                .get("content-disposition")
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.contains("flora-tasks.csv")),
+            "content-disposition must name the file"
+        );
+        let body = String::from_utf8(bytes)?;
+        let body = body.strip_prefix('\u{feff}').unwrap_or(&body);
+        anyhow::ensure!(
+            body.starts_with("id,title,description,status,assignee_id,created_at,updated_at\n"),
+            "unexpected header: {body}"
+        );
+        anyhow::ensure!(body.contains("primeira"), "first task missing: {body}");
+        anyhow::ensure!(
+            body.contains("\"segunda, com vírgula\""),
+            "comma field must be quoted: {body}"
+        );
+        anyhow::ensure!(!body.contains("de bob"), "cross-workspace leak: {body}");
+        anyhow::ensure!(
+            body.contains("'=SUM(A1)"),
+            "formula prefix must be neutralized: {body}"
+        );
+
+        // Workspace from another org is rejected by the tenant guard (422).
+        let request = Request::builder()
+            .method("GET")
+            .uri(format!("/export?workspace_id={}", bob.workspace_id))
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .body(Body::empty())?;
+        let (status, _, _) = raw_request(state, request).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "cross-org workspace must be rejected: {status}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 171)"]
+    async fn db_task_import_csv_creates_valid_rows_and_reports_invalid() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let alice = seed_member(&state, &config).await?;
+        let csv = "title,description,status\n\
+                   importada um,desc,InProgress\n\
+                   ,sem título,Todo\n\
+                   importada dois,,Done\n\
+                   importada três,,Weird\n";
+        let (boundary, body) = multipart_csv(&alice.workspace_id, csv);
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import")
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let (status, _, bytes) = raw_request(state.clone(), request).await?;
+        anyhow::ensure!(status == StatusCode::OK, "import: {status}");
+        let summary: Value = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(summary["imported"] == 2, "imported: {summary}");
+        anyhow::ensure!(summary["skipped"] == 2, "skipped: {summary}");
+        let errors = summary["errors"]
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("missing errors: {summary}"))?;
+        anyhow::ensure!(errors.len() == 2, "errors: {summary}");
+
+        let workspace_id = Uuid::parse_str(&alice.workspace_id)?;
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT title, status::text FROM tasks WHERE workspace_id = $1 ORDER BY title",
+        )
+        .bind(workspace_id)
+        .fetch_all(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(rows.len() == 2, "two tasks must be created: {rows:?}");
+        anyhow::ensure!(
+            rows[0] == ("importada dois".to_string(), "Done".to_string()),
+            "status must be imported: {rows:?}"
+        );
+        anyhow::ensure!(rows[1].0 == "importada um", "titles: {rows:?}");
+
+        // Import into a workspace from another org is rejected by the tenant guard.
+        let bob = seed_member(&state, &config).await?;
+        let (boundary, body) = multipart_csv(&bob.workspace_id, "title\nintrusa\n");
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import")
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let (status, _, _) = raw_request(state, request).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "cross-org import must be rejected: {status}"
+        );
         Ok(())
     }
 }

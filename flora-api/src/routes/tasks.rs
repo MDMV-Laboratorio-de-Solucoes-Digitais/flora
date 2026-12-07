@@ -2,9 +2,9 @@
 
 use axum::{
     Router,
-    extract::{Path, Query, State},
-    http::StatusCode,
-    response::Json,
+    extract::{DefaultBodyLimit, Multipart, Path, Query, State},
+    http::{HeaderValue, StatusCode, header},
+    response::{Json, Response},
     routing::{delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ use flora_core::error::{Error, Result};
 use flora_core::models::{Notification, NotificationType, Pagination, Task, TaskStatus};
 use flora_core::repositories::{PgTaskRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
+use flora_core::utils::csv;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -116,9 +117,37 @@ pub struct TaskResponse {
     pub created_at: String,
 }
 
+/// One skipped CSV row and why it was skipped.
+#[derive(Debug, Serialize)]
+pub struct TaskImportError {
+    /// 1-based CSV record number (the header is record 1); a quoted newline
+    /// inside a field does not advance it.
+    pub line: usize,
+    /// Human-readable reason.
+    pub message: String,
+}
+
+/// Result of a CSV import.
+#[derive(Debug, Serialize)]
+pub struct TaskImportSummary {
+    /// Rows created.
+    pub imported: usize,
+    /// Rows rejected.
+    pub skipped: usize,
+    /// Per-row rejection reasons.
+    pub errors: Vec<TaskImportError>,
+}
+
 /// Creates the tasks router.
 pub fn create_tasks_router() -> Router<AppState> {
     Router::new()
+        .route("/export", get(export_tasks))
+        .route(
+            "/import",
+            // The CSV is parsed in memory; cap the request far above the axum
+            // 2 MiB default but below an unbounded upload.
+            post(import_tasks).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
+        )
         .route("/", get(list_tasks))
         .route("/", post(create_task))
         .route("/{id}", get(get_task))
@@ -517,6 +546,254 @@ async fn delete_task(
             .await?;
         tracing::info!(task_id = %task_id, "Task soft-deleted");
         Ok(StatusCode::NO_CONTENT)
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
+}
+
+/// Maximum accepted size of a task CSV import.
+const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+
+/// Neutralizes spreadsheet formula prefixes (CWE-1236) in exported text.
+fn csv_safe(value: &str) -> String {
+    if value.starts_with(['=', '+', '-', '@']) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    }
+}
+
+/// `GET /api/v1/tasks/export?workspace_id=` — Exports a workspace's active tasks as CSV.
+async fn export_tasks(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Query(query): Query<ListTasksQuery>,
+) -> Result<Response> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let workspace_id = query.workspace_id.ok_or_else(|| Error::Validation {
+        field: "workspace_id".to_string(),
+        message: "workspace_id is required for export".to_string(),
+    })?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        let tasks =
+            PgTaskRepository::list_all_for_export_in_tx(tenant.executor(), org_id, workspace_id)
+                .await?;
+
+        let header = csv::write_row(&[
+            "id",
+            "title",
+            "description",
+            "status",
+            "assignee_id",
+            "created_at",
+            "updated_at",
+        ]);
+        // UTF-8 BOM so Excel on Windows keeps pt-BR accents readable.
+        let mut body = format!("\u{feff}{header}\n");
+        for task in tasks {
+            let assignee = task
+                .assignee_id
+                .map_or_else(String::new, |id| id.to_string());
+            let safe_title = csv_safe(&task.title);
+            let safe_description = csv_safe(task.description.as_deref().unwrap_or(""));
+            let row = csv::write_row(&[
+                &task.id.to_string(),
+                &safe_title,
+                &safe_description,
+                &task.status.to_string(),
+                &assignee,
+                &task.created_at.to_rfc3339(),
+                &task.updated_at.to_rfc3339(),
+            ]);
+            body.push_str(&row);
+            body.push('\n');
+        }
+        Ok(body)
+    }
+    .await;
+
+    let body = finish_tenant_tx(tenant, outcome).await?;
+    let mut response = Response::new(axum::body::Body::from(body));
+    let headers = response.headers_mut();
+    let _ = headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    let _ = headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"flora-tasks.csv\""),
+    );
+    Ok(response)
+}
+
+/// `POST /api/v1/tasks/import` — Creates tasks from a multipart CSV file.
+///
+/// Required form fields: `workspace_id` and `file`. The CSV header must contain
+/// `title`; `description` and `status` are optional. Invalid rows are reported
+/// per line and do not abort the valid ones.
+#[expect(
+    clippy::too_many_lines,
+    reason = "multipart parsing, per-row validation and the tenant write share one error path"
+)]
+async fn import_tasks(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    mut multipart: Multipart,
+) -> Result<Json<TaskImportSummary>> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let user_id = auth.user_id;
+
+    let mut workspace_id = None;
+    let mut file_bytes = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| Error::Validation {
+            field: "multipart".to_string(),
+            message: format!("invalid multipart payload: {e}"),
+        })?
+    {
+        match field.name() {
+            Some("workspace_id") => {
+                let text = field.text().await.map_err(|e| Error::Validation {
+                    field: "workspace_id".to_string(),
+                    message: format!("invalid workspace_id: {e}"),
+                })?;
+                workspace_id =
+                    Some(Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
+                        field: "workspace_id".to_string(),
+                        message: "workspace_id must be a valid UUID".to_string(),
+                    })?);
+            }
+            Some("file") => {
+                if file_bytes.is_some() {
+                    return Err(Error::Validation {
+                        field: "file".to_string(),
+                        message: "only one CSV file is supported per request".to_string(),
+                    });
+                }
+                file_bytes = Some(field.bytes().await.map_err(|e| Error::Validation {
+                    field: "file".to_string(),
+                    message: format!("invalid file payload: {e}"),
+                })?);
+            }
+            _ => {}
+        }
+    }
+
+    let workspace_id = workspace_id.ok_or_else(|| Error::Validation {
+        field: "workspace_id".to_string(),
+        message: "workspace_id form field is required".to_string(),
+    })?;
+    let file_bytes = file_bytes.ok_or_else(|| Error::Validation {
+        field: "file".to_string(),
+        message: "file form field is required".to_string(),
+    })?;
+    let csv_text = String::from_utf8(file_bytes.to_vec()).map_err(|_| Error::Validation {
+        field: "file".to_string(),
+        message: "CSV must be UTF-8".to_string(),
+    })?;
+
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+
+        let records = csv::parse(&csv_text)?;
+        let header = records.first().ok_or_else(|| Error::Validation {
+            field: "file".to_string(),
+            message: "CSV is empty".to_string(),
+        })?;
+        let column = |name: &str| {
+            header
+                .iter()
+                .position(|value| value.trim().eq_ignore_ascii_case(name))
+        };
+        let title_index = column("title").ok_or_else(|| Error::Validation {
+            field: "file".to_string(),
+            message: "CSV header must contain a title column".to_string(),
+        })?;
+        let description_index = column("description");
+        let status_index = column("status");
+
+        let mut summary = TaskImportSummary {
+            imported: 0,
+            skipped: 0,
+            errors: Vec::new(),
+        };
+        for (offset, row) in records.iter().enumerate().skip(1) {
+            let line = offset + 1;
+            if row.iter().all(|value| value.trim().is_empty()) {
+                continue;
+            }
+            let title = row.get(title_index).map_or("", String::as_str).trim();
+            if title.is_empty() {
+                summary.skipped += 1;
+                summary.errors.push(TaskImportError {
+                    line,
+                    message: "title is required".to_string(),
+                });
+                continue;
+            }
+            if title.chars().count() > 255 {
+                summary.skipped += 1;
+                summary.errors.push(TaskImportError {
+                    line,
+                    message: "title exceeds 255 characters".to_string(),
+                });
+                continue;
+            }
+            let description = description_index
+                .and_then(|index| row.get(index))
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+                .map(ToString::to_string);
+            if description
+                .as_deref()
+                .is_some_and(|value| value.chars().count() > 5000)
+            {
+                summary.skipped += 1;
+                summary.errors.push(TaskImportError {
+                    line,
+                    message: "description exceeds 5000 characters".to_string(),
+                });
+                continue;
+            }
+            let status = match status_index
+                .and_then(|index| row.get(index))
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+            {
+                Some(raw) => match TaskStatus::from_str(raw) {
+                    Ok(status) => status,
+                    Err(message) => {
+                        summary.skipped += 1;
+                        summary.errors.push(TaskImportError { line, message });
+                        continue;
+                    }
+                },
+                None => TaskStatus::Todo,
+            };
+
+            let mut task = Task::new(workspace_id, org_id, user_id, title);
+            task.description = description;
+            task.status = status;
+            let _ = PgTaskRepository::create_in_tx(tenant.executor(), &task).await?;
+            summary.imported += 1;
+        }
+        Ok(Json(summary))
     }
     .await;
 
