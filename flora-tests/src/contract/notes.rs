@@ -132,6 +132,10 @@ mod db {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 172)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers CRUD, validation boundaries and soft delete"
+    )]
     async fn db_note_crud_roundtrip_within_workspace() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {
             return Ok(());
@@ -206,6 +210,32 @@ mod db {
             "empty title must be rejected: {status} {invalid}"
         );
 
+        let (status, oversized) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{note_id}"),
+            &alice.token,
+            Some(json!({ "content": "x".repeat(50_001) })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "oversized content must be rejected: {status} {oversized}"
+        );
+
+        let (status, blank) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &alice.token,
+            Some(json!({ "workspace_id": alice.workspace_id, "title": "   " })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "whitespace-only title must be rejected: {status} {blank}"
+        );
+
         let (status, _) = call(
             state.clone(),
             "DELETE",
@@ -215,6 +245,18 @@ mod db {
         )
         .await?;
         anyhow::ensure!(status == StatusCode::NO_CONTENT, "delete: {status}");
+        let (status, after_delete) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{note_id}"),
+            &alice.token,
+            Some(json!({ "title": "depois" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "patch after delete must be 404: {status} {after_delete}"
+        );
         let (status, gone) = call(
             state.clone(),
             "GET",
