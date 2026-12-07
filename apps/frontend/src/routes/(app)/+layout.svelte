@@ -19,6 +19,7 @@
 		LogOut,
 		ChevronLeft,
 		Files,
+		FileText,
 		MessageCircle
 	} from '@lucide/svelte';
 	import SearchBox from '$lib/components/search/SearchBox.svelte';
@@ -180,6 +181,15 @@
 					>
 						<CheckSquare class="h-4 w-4 {isSidebarOpen ? 'mr-2' : ''}" />
 						{#if isSidebarOpen}<span>{t['nav.tasks']}</span>{/if}
+					</Button>
+					<Button
+						variant="ghost"
+						class="w-full justify-start {isSidebarOpen ? 'px-3' : 'justify-center px-0'}"
+						href="/notes"
+						aria-label={isSidebarOpen ? undefined : t['nav.notes']}
+					>
+						<FileText class="h-4 w-4 {isSidebarOpen ? 'mr-2' : ''}" />
+						{#if isSidebarOpen}<span>{t['nav.notes']}</span>{/if}
 					</Button>
 					<Button
 						variant="ghost"

@@ -9,6 +9,7 @@ pub mod dms;
 pub mod files;
 pub mod health;
 pub mod hitl;
+pub mod notes;
 pub mod notifications;
 pub mod org;
 pub mod rbac;
@@ -42,6 +43,7 @@ pub fn create_router(app_state: AppState) -> Router {
         )
         .nest("/api/v1/channels", channels::create_channels_router())
         .nest("/api/v1/dms", dms::create_dms_router())
+        .nest("/api/v1/notes", notes::create_notes_router())
         .nest("/api/v1/tasks", tasks::create_tasks_router())
         .nest("/api/v1/files", files::create_files_router())
         .nest("/api/v1/search", search::create_search_router())

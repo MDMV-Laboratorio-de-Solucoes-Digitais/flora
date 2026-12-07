@@ -2257,3 +2257,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: exportar tarefas de um workspace em CSV e reimportar criando tarefas válidas com inválidas reportadas; provado por 2 contratos DB + gates.
 - **Evidência `[EV]`**: fmt/clippy/workspace 185 passed; tasks 11/11 em PG18; gate PASS 12 legs/126; frontend 0/0, lint 0, 132 unit. `[NV]` e2e remoto.
 - **Rollback**: reverter merge.
+
+## Ciclo 172 — notas markdown leves (2026-12-07)
+
+- **session_title**: `flora - notas markdown leves (172)` · **session_id**: `orch-20261207T-172-notes` · branch `feature/172-notes` sobre `github/dev@b753f5f67`.
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` · score 4×3×3×¼×⅓ = **3.0/3125**. Primeira fatia da Fase 7, item P1 do OBJETIVO.
+- **DoD**: membro cria/lista/lê/edita/exclui nota do seu workspace; outra org não vê; UI com editor + preview escapado. Prova: 2 contratos DB, gates e unit do renderer.
+- **Evidência `[EV]`**: fmt/clippy/workspace 185 passed; notes 2/2 em PG18; gate PASS 13 legs/128; frontend 0/0, lint 0, 134 unit. `[NV]` e2e remoto.
+- **Rollback**: reverter merge; tabela `notes` pode permanecer sem uso.
