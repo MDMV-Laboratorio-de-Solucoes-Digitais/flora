@@ -5,5 +5,6 @@
   at both creation sites (runtime org creation + dev seed).
 - Contracts: tasks 12->13 (gate total 131->132); notifications Member
   fixture gains `task:assign`.
-- Rollback: revert the merge commit on dev; no schema migration.
+- Migration `20261208000001_member_task_assign.sql` backfills `task:assign`/`TaskAssign` on pre-existing builtin Member roles (data-only; appends to the JSONB permission list).
+- Rollback: revert the merge commit on dev (the backfilled permission string becomes inert; no schema change to undo).
 - Version bump/tag remain SWE decisions (manifests stay 0.1.0).
