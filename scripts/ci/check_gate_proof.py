@@ -6,11 +6,12 @@ Cycle 181 (T4-181a): a required CI job publishes a commit status
 ``GITHUB_SHA`` it ran for. A deploy workflow must run this script after a
 full checkout and before GHCR login, image build or Coolify webhook.
 
-On a deploy (``--event push`` with ``GITHUB_TOKEN`` in the environment) the
-verifier waits up to ``--wait-seconds`` (default 600) for the proofs, polling
-every 15 s with bounded exponential backoff. The token is inherited by ``gh``
-from the environment and is never printed. Without a token, outside a push, or
-in ``--self-test``, waiting is zero and behaviour is immediate/deterministic.
+On a deploy event (``push``/``workflow_dispatch`` with a token in the
+environment — ``GITHUB_TOKEN`` or ``GH_TOKEN``) the verifier waits up to
+``--wait-seconds`` (default 1800) for the proofs, polling every 15 s with
+bounded exponential backoff. The token is inherited by ``gh`` from the
+environment and is never printed. Without a token, on a PR event, or in
+``--self-test``, waiting is zero and behaviour is immediate/deterministic.
 
 A proof is accepted only when the status is the latest decision for its
 context on that SHA, the latest check-run for the job has ``head_sha == sha``
@@ -50,18 +51,28 @@ REQUIRED_JOBS = ("frontend-build", "rust-build", "db-tests", "dependency-review"
 # in rust.yml, so it cannot publish a proof on push/manual runs.
 PR_ONLY_JOBS = frozenset({"dependency-review"})
 PR_EVENTS = frozenset({"pull_request", "merge_group"})
+DEPLOY_EVENTS = frozenset({"push", "workflow_dispatch"})
 TREE_RE = re.compile(r"^[0-9a-f]{40,64}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40,64}$")
 WORKFLOW_REF_RE = re.compile(r"\.github/workflows/([A-Za-z0-9_.-]+\.yml)@")
 JOB_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 RUN_URL_RE = re.compile(r"/(?:actions/)?runs/(\d+)")
 
-DEFAULT_WAIT_SECONDS = 600
+DEFAULT_WAIT_SECONDS = 1800
 POLL_INTERVAL_SECONDS = 15.0
 POLL_BACKOFF = 1.5
 MAX_POLL_INTERVAL_SECONDS = 30.0
 BAD_STATES = frozenset({"failure", "error"})
-PENDING_MARKERS = ("missing proof status", "no completed/success check-run")
+# Pending = the proof cannot exist yet: no proof status at all, no completed
+# check-run, or the latest check-run is still undecided (in_progress/queued/
+# pending with no failure conclusion). A completed failure is NEVER pending.
+PENDING_MARKERS = (
+    "missing proof status",
+    "no completed/success check-run",
+    "status='in_progress'",
+    "status='queued'",
+    "status='pending'",
+)
 
 
 class ProofError(Exception):
@@ -75,16 +86,34 @@ def applicable_jobs(event: str) -> tuple[str, ...]:
     return tuple(job for job in REQUIRED_JOBS if job not in PR_ONLY_JOBS)
 
 
+def has_api_token() -> bool:
+    """True when either token variable the deploy workflows export is present."""
+    return bool(
+        os.environ.get("GITHUB_TOKEN")
+        or os.environ.get("GH_TOKEN")
+        or os.environ.get("GH_ENTERPRISE_TOKEN")
+    )
+
+
 def default_wait_seconds(event: str) -> int:
-    """Deploy pushes with a token wait; local/pr/manual runs stay immediate."""
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    return DEFAULT_WAIT_SECONDS if event == "push" and token else 0
+    """Deploy events (push/manual) with a token wait; PR/local runs stay immediate.
+
+    182: the default deadline is 1800s — the slowest required proof
+    (rust-build/db-tests) takes ~4-5 min of runtime plus queue time, and a
+    600s ceiling raced it when runners queued. The workflows export the
+    token as ``GH_TOKEN``, so both variable names must count here.
+    """
+    return DEFAULT_WAIT_SECONDS if event in DEPLOY_EVENTS and has_api_token() else 0
 
 
 def _tokens() -> list[str]:
     return [
         value
-        for value in (os.environ.get("GITHUB_TOKEN"), os.environ.get("GH_TOKEN"))
+        for value in (
+            os.environ.get("GITHUB_TOKEN"),
+            os.environ.get("GH_TOKEN"),
+            os.environ.get("GH_ENTERPRISE_TOKEN"),
+        )
         if value
     ]
 
@@ -287,10 +316,37 @@ def format_timeout(wait_seconds: int, failures: list[str], event: str, tree: str
 
 
 def is_pending(failures: list[str]) -> bool:
-    """Only absent/not-yet-decided proofs are worth waiting for."""
-    return bool(failures) and all(
-        any(marker in line for marker in PENDING_MARKERS) for line in failures
-    )
+    """Only absent/not-yet-decided proofs are worth waiting for.
+
+    182: a still-running check-run line (`status='in_progress'`) is pending
+    only while its job has no failure-conclusion line; once any job shows a
+    completed failure the whole poll stops immediately (fail fast).
+
+    Structural rule (ACR r2 L1/L2): a check-run line is undecided when its
+    status is not `completed` — any non-completed status counts, not just
+    the enumerated ones. Terminal non-success conclusions
+    (failure/error/timed_out/cancelled/skipped/action_required) veto
+    pending for the whole poll, so this can never wait on a decided run.
+    """
+    if not failures:
+        return False
+    terminal_lower = " ".join(failures).lower()
+    if any(
+        f"conclusion='{conclusion}'" in terminal_lower
+        for conclusion in ("failure", "error", "timed_out", "cancelled", "skipped", "action_required")
+    ):
+        return False
+    if any("state='failure'" in line or "state='error'" in line for line in failures):
+        return False
+
+    def line_is_pending(line: str) -> bool:
+        if any(marker in line for marker in PENDING_MARKERS):
+            return True
+        if "latest check-run" in line and "status='completed'" not in line:
+            return True
+        return False
+
+    return all(line_is_pending(line) for line in failures)
 
 
 def poll_for_proof(
@@ -411,11 +467,12 @@ def self_test() -> int:
         conclusion: str = "success",
         created: str = t0,
         html_url: str = "https://github.com/acme/flora/actions/runs/123",
+        status_value: str = "completed",
     ) -> dict:
         return {
             "name": job,
             "head_sha": head,
-            "status": "completed",
+            "status": status_value,
             "conclusion": conclusion,
             "created_at": created,
             "html_url": html_url,
@@ -532,7 +589,7 @@ def self_test() -> int:
 
     late_clock = Clock()
     late_failures, _, late_attempts, late_timeout = poll_for_proof(
-        sequence([missing, complete]), check, 600,
+        sequence([missing, complete]), check, 1800,
         sleep=late_clock.sleep, clock=late_clock,
     )
     if late_failures or late_timeout or late_attempts != 2 or late_clock.sleeps != [15.0]:
@@ -540,6 +597,51 @@ def self_test() -> int:
             f"proof appearing after short wait should PASS ({late_failures!r}, "
             f"attempts={late_attempts}, sleeps={late_clock.sleeps!r}, timeout={late_timeout})"
         )
+
+    # 182 regression (runs 48132530086/48135249548/48148900448, 2026-12-08):
+    # the live shape is "proof missing + latest check-run in_progress" for
+    # the still-running jobs. The poll must keep waiting for that shape
+    # (previously is_pending was false and it exited after 1 attempt).
+    running_runs = [
+        check_run("frontend-build"),
+        check_run("rust-build", status_value="in_progress", conclusion=None),
+        check_run("db-tests", status_value="in_progress", conclusion=None),
+    ]
+    running_statuses = [status("frontend-build")]
+    running_failures, _ = evaluate("push", sha, tree, running_statuses, running_runs, repo="acme/flora")
+    if not is_pending(running_failures):
+        failures.append(
+            f"in-progress shape must be pending (regression 182): {running_failures!r}"
+        )
+    live_clock = Clock()
+    live_failures, _, live_attempts, live_timeout = poll_for_proof(
+        sequence([(running_statuses, running_runs), complete]), check, 1800,
+        sleep=live_clock.sleep, clock=live_clock,
+    )
+    if live_failures or live_timeout or live_attempts != 2:
+        failures.append(
+            f"in-progress proofs must PASS after landing ({live_failures!r}, "
+            f"attempts={live_attempts}, timeout={live_timeout})"
+        )
+
+    # Fail fast: a completed failure anywhere stops the poll immediately.
+    failed_runs = [
+        check_run("frontend-build"),
+        check_run("rust-build", conclusion="failure"),
+        check_run("db-tests", status_value="in_progress", conclusion=None),
+    ]
+    fast_clock = Clock()
+    fast_failures, _, fast_attempts, fast_timeout = poll_for_proof(
+        sequence([([status("frontend-build")], failed_runs)]), check, 1800,
+        sleep=fast_clock.sleep, clock=fast_clock,
+    )
+    if not fast_failures or fast_timeout or fast_attempts != 1:
+        failures.append(
+            f"completed failure must stop the poll immediately ({fast_failures!r}, "
+            f"attempts={fast_attempts}, timeout={fast_timeout})"
+        )
+    if is_pending(fast_failures):
+        failures.append("completed failure must never be classified pending")
 
     old_token = os.environ.get("GITHUB_TOKEN")
     old_gh_token = os.environ.get("GH_TOKEN")
@@ -562,7 +664,12 @@ def self_test() -> int:
             failures.append(f"timeout message leaked data or omitted context: {message!r}")
         if _redact("gh failed: SUPER_SECRET_TEST_TOKEN") != "gh failed: [REDACTED]":
             failures.append("token redaction failed")
-        if default_wait_seconds("push") != 600 or default_wait_seconds("pull_request") != 0:
+        if (
+            default_wait_seconds("push") != 1800
+            or default_wait_seconds("workflow_dispatch") != 1800
+            or default_wait_seconds("pull_request") != 0
+            or DEFAULT_WAIT_SECONDS != 1800
+        ):
             failures.append("default wait policy is wrong when a token is present")
     finally:
         if old_token is None:
@@ -575,6 +682,29 @@ def self_test() -> int:
             os.environ["GH_TOKEN"] = old_gh_token
     if default_wait_seconds("push") != 0:
         failures.append("default wait must be 0 without a token")
+
+    # 182: GH_TOKEN-only must also enable the wait (the deploy workflows
+    # export GH_TOKEN, not GITHUB_TOKEN — regression for the dev deploys
+    # that failed at 18:37/18:51/20:01Z with a 0s deadline).
+    saved_github = os.environ.pop("GITHUB_TOKEN", None)
+    saved_gh = os.environ.get("GH_TOKEN")
+    os.environ["GH_TOKEN"] = "SUPER_SECRET_TEST_TOKEN"
+    try:
+        if (
+            default_wait_seconds("push") != 1800
+            or default_wait_seconds("workflow_dispatch") != 1800
+            or not has_api_token()
+        ):
+            failures.append("GH_TOKEN-only must enable the deploy-event wait")
+    finally:
+        if saved_github is not None:
+            os.environ["GITHUB_TOKEN"] = saved_github
+        if saved_gh is None:
+            os.environ.pop("GH_TOKEN", None)
+        else:
+            os.environ["GH_TOKEN"] = saved_gh
+    if has_api_token():
+        failures.append("token presence check must be false after cleanup")
 
     if required_permissions_failures(RUST_FIXTURE):
         failures.append("valid required-job permissions fixture was rejected")
@@ -642,7 +772,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--event", default=os.environ.get("GITHUB_EVENT_NAME", ""), help="GitHub event name")
     parser.add_argument(
         "--wait-seconds", type=int, default=None,
-        help="deadline for proofs (default 600 on push with GITHUB_TOKEN, else 0)",
+        help="deadline for proofs (default 1800 on deploy events with a token, else 0)",
     )
     parser.add_argument("--self-test", action="store_true", help="run offline decision-function tests")
     args = parser.parse_args(argv)

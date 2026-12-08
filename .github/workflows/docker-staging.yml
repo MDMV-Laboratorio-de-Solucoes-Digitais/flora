@@ -41,7 +41,7 @@ jobs:
       - name: Gate proof (same SHA/tree)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME"
+        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME" --wait-seconds 1800
 
       - name: Fail closed when the deploy webhook is missing
         if: ${{ (github.event_name == 'push' || inputs.deploy) && env.DEPLOY_WEBHOOK == '' }}

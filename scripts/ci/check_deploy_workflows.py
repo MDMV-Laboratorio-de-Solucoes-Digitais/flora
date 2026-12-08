@@ -62,16 +62,18 @@ DEPLOY_IF = "github.event_name == 'push' || inputs.deploy"
 FAIL_CLOSED_IF = f"if: ${{{{ ({DEPLOY_IF}) && env.DEPLOY_WEBHOOK == '' }}}}"
 WEBHOOK_IF = f"if: ${{{{ {DEPLOY_IF} }}}}"
 
-# 181: one canonical invocation, repeated in the four deploy workflows. Any
-# deviation (different SHA, tree override, extra flags) is rejected below.
+# 182: the wait is pinned explicitly in the canonical line (1800s) so the
+# deadline never depends on token-variable detection; the script default
+# matches. Any deviation (different SHA, tree override, other flags) is
+# rejected below.
 GATE_PROOF_LINE = (
     '        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" '
-    '--repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME"'
+    '--repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME" --wait-seconds 1800'
 )
 GATE_PROOF_STEP = """      - name: Gate proof (same SHA/tree)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME"
+        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME" --wait-seconds 1800
 """
 CHECKOUT_WITH_HISTORY = re.compile(
     r"uses: actions/checkout@v4\s*\n\s*with:\s*\n\s*fetch-depth: 0"
@@ -318,6 +320,8 @@ def self_test() -> int:
             '        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" '
             '--repo "$GITHUB_REPOSITORY" --tree "$GITHUB_REF"',
         ),
+        # 182: the explicit wait pin is part of the canonical line.
+        "wait pin removed": (" --wait-seconds 1800", ""),
         "checks read removed": ("  checks: read\n", ""),
         "shallow checkout": ("          fetch-depth: 0\n", ""),
     }
