@@ -947,4 +947,98 @@ mod db_search {
         );
         Ok(())
     }
+    async fn insert_note(
+        state: &AppState,
+        workspace_id: Uuid,
+        organization_id: Uuid,
+        author_id: Uuid,
+        title: &str,
+        content: &str,
+        is_deleted: bool,
+    ) -> anyhow::Result<Uuid> {
+        let id = Uuid::now_v7();
+        let _ = sqlx::query(
+            "INSERT INTO notes (id, organization_id, workspace_id, author_id, title, content, is_deleted)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .bind(workspace_id)
+        .bind(author_id)
+        .bind(title)
+        .bind(content)
+        .bind(is_deleted)
+        .execute(state.db_pool.as_ref())
+        .await?;
+        Ok(id)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 174)"]
+    async fn db_search_pg_returns_notes_with_tenant_isolation() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let other = seed_member(&state, &config).await?;
+        let note_id = insert_note(
+            &state,
+            seed.workspace.id,
+            seed.org.id,
+            seed.user.id,
+            "runbook único xyz174",
+            "conteúdo com segredo-174",
+            false,
+        )
+        .await?;
+        let deleted_id = insert_note(
+            &state,
+            seed.workspace.id,
+            seed.org.id,
+            seed.user.id,
+            "nota apagada xyz174",
+            "não deve aparecer",
+            true,
+        )
+        .await?;
+        let app = search_app(state);
+
+        let (status, body) = authed_get_json(
+            app.clone(),
+            "/search?q=xyz174&type=note".to_string(),
+            &seed.token,
+            seed.org.id,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "note search: {status} {body}");
+        let results = body["results"].as_array().cloned().unwrap_or_default();
+        anyhow::ensure!(
+            results
+                .iter()
+                .any(|r| r["id"] == note_id.to_string() && r["type"] == "note"),
+            "note not found: {body}"
+        );
+        anyhow::ensure!(
+            !results.iter().any(|r| r["id"] == deleted_id.to_string()),
+            "deleted note must not appear: {body}"
+        );
+
+        let (status, body) = authed_get_json(
+            app,
+            "/search?q=xyz174".to_string(),
+            &other.token,
+            other.org.id,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "other org search: {status} {body}"
+        );
+        let results = body["results"].as_array().cloned().unwrap_or_default();
+        anyhow::ensure!(
+            !results.iter().any(|r| r["id"] == note_id.to_string()),
+            "cross-org leak: {body}"
+        );
+        Ok(())
+    }
 }
