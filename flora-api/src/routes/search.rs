@@ -21,7 +21,7 @@ use crate::extractors::AuthExtractor;
 pub struct SearchQuery {
     /// The search query string.
     pub q: String,
-    /// Optional type filter (comma-separated: messages, tasks, files).
+    /// Optional type filter (comma-separated: messages, tasks, files, notes).
     #[serde(rename = "type")]
     pub result_type: Option<String>,
     /// Maximum number of results.
@@ -158,6 +158,7 @@ async fn search_pg(
     let include_messages = include_type(types, &["message", "messages"]);
     let include_tasks = include_type(types, &["task", "tasks"]);
     let include_files = include_type(types, &["file", "files"]);
+    let include_notes = include_type(types, &["note", "notes"]);
 
     let mut merged: Vec<(SearchResult, f32, chrono::DateTime<chrono::Utc>, Uuid)> = Vec::new();
 
@@ -299,6 +300,58 @@ async fn search_pg(
             merged.push((
                 SearchResult {
                     result_type: "file".to_string(),
+                    id: row.id.to_string(),
+                    snippet: row.snippet.unwrap_or_default(),
+                },
+                row.rank,
+                row.created_at,
+                row.id,
+            ));
+        }
+    }
+
+    if include_notes {
+        let rows = sqlx::query_as::<_, PgSearchRow>(
+            r"
+            WITH q AS (
+                SELECT COALESCE(
+                    websearch_to_tsquery('simple', $2),
+                    plainto_tsquery('simple', $2)
+                ) AS tsq
+            )
+            SELECT
+                n.id,
+                left(
+                    regexp_replace(
+                        coalesce(n.title, '') || ' ' || coalesce(n.content, ''),
+                        '\s+',
+                        ' ',
+                        'g'
+                    ),
+                    200
+                ) AS snippet,
+                ts_rank_cd(n.search_tsv, q.tsq)::real AS rank,
+                n.created_at
+            FROM notes n, q
+            WHERE n.organization_id = $1
+              AND n.is_deleted = false
+              AND q.tsq IS NOT NULL
+              AND q.tsq <> ''::tsquery
+              AND n.search_tsv @@ q.tsq
+            ORDER BY rank DESC, n.created_at DESC, n.id DESC
+            LIMIT $3
+            ",
+        )
+        .bind(org_id)
+        .bind(query)
+        .bind(limit_i64)
+        .fetch_all(&mut *executor)
+        .await?;
+
+        for row in rows {
+            merged.push((
+                SearchResult {
+                    result_type: "note".to_string(),
                     id: row.id.to_string(),
                     snippet: row.snippet.unwrap_or_default(),
                 },

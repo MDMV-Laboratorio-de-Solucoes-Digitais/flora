@@ -44,7 +44,7 @@ FLOORS = {
     "messaging": 11,
     "dms": 23,
     "websocket": 9,
-    "search": 8,
+    "search": 9,
     "notifications": 6,
     "files": 8,
     "tasks": 11,

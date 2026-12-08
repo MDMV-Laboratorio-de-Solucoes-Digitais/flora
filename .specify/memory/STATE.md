@@ -2273,3 +2273,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: `restore_formula(neutralize_formula(v)) == v` para `= + - @`, `'texto` preservado, e contrato de import cria `=SUM(A1)` de `'=SUM(A1)`. Prova: unit + contrato + gates.
 - **Evidência `[EV]`**: fmt/clippy 0; workspace 187 passed/129 ignored; contrato de import 1/1 em PG18; gate PASS 128 (sem mudança de piso). `[NV]` e2e remoto.
 - **Rollback**: reverter merge.
+
+## Ciclo 174 — busca de notas (2026-12-07)
+
+- **session_title**: `flora - busca de notas (174)` · **session_id**: `orch-20261207T-174-notes-search` · branch `feature/174-notes-search` sobre `github/dev@0723941be`.
+- **Decisão 80/20**: `IMPLEMENTAÇÃO` · score 3×4×2×½×½ = **6.0/3125**. Integra o módulo de notas recém-entregue ao consumidor de busca.
+- **DoD**: nota do workspace aparece em `/api/v1/search?q=` como `note` para a org dona, some após delete e não vaza para outra org. Prova: contrato DB + gates.
+- **Evidência `[EV]`**: fmt/clippy 0; workspace 187 passed/0 failed; search 9/9 em PG18; gate PASS 129; frontend 0/0, lint 0, 134 unit. `[NV]` e2e remoto.
+- **Rollback**: reverter merge.
