@@ -15,13 +15,30 @@ use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::Pagination;
+use flora_core::models::{Pagination, Permission};
 use flora_core::rls::{TenantTx, begin_tenant};
 use flora_core::services::StagedUpload;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
+use crate::tenant::{
+    ensure_any_permission_in_tx, ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx,
+};
+
+/// File-upload policy (181): file writers, or any admin.
+const FILE_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::FileWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// File-delete policy (181): deleters, or any admin. The owner may always
+/// delete their own file (pre-existing rule); admins moderate others' files.
+const FILE_DELETE_PERMISSIONS: &[Permission] = &[
+    Permission::FileDelete,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
 
 /// Request body for legacy metadata-only upload.
 #[derive(Debug, Deserialize)]
@@ -305,6 +322,15 @@ async fn upload_file_multipart(
     let outcome = async {
         ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, ws).await?;
+        // 181: persisting an upload requires the declared file-write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            FILE_WRITE_PERMISSIONS,
+        )
+        .await?;
         state
             .file_service
             .persist_staged_upload_in_tx(tenant.executor(), staged)
@@ -364,6 +390,15 @@ async fn upload_file_metadata(
     let outcome = async {
         ensure_member_in_tx(&state, tenant.executor(), org_id, user_id).await?;
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        // 181: uploading requires the declared file-write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            FILE_WRITE_PERMISSIONS,
+        )
+        .await?;
         state
             .file_service
             .create_file_in_tx(tenant.executor(), org_id, input, user_id, req.size_bytes)
@@ -479,10 +514,18 @@ async fn delete_file(
         if file.organization_id != org_id {
             return Err(Error::FileNotFound(file_id.to_string()));
         }
+        // 181: the owner may delete their own file; anyone else needs the
+        // declared delete permission (or admin) to moderate it.
         if file.owner_id != user_id {
-            return Err(Error::Forbidden(
-                "only the file owner can delete it".to_string(),
-            ));
+            ensure_any_permission_in_tx(
+                &state,
+                tenant.executor(),
+                org_id,
+                user_id,
+                FILE_DELETE_PERMISSIONS,
+            )
+            .await
+            .map_err(|_| Error::Forbidden("only the file owner can delete it".to_string()))?;
         }
         state
             .file_service
