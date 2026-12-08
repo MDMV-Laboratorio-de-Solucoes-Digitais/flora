@@ -191,6 +191,7 @@ export const t = {
 	'search.resultsLabel': 'Resultados da busca',
 	'search.type.message': 'Mensagem',
 	'search.type.task': 'Tarefa',
+	'search.type.note': 'Nota',
 	'search.type.file': 'Arquivo',
 
 	// Arquivos
