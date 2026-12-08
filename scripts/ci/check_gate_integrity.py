@@ -47,11 +47,11 @@ FLOORS = {
     "search": 9,
     "notifications": 6,
     "files": 8,
-    "tasks": 11,
+    "tasks": 12,
     "workspace": 3,
     "rbac": 6,
     "bootstrap": 13,
-    "notes": 2,
+    "notes": 3,
     "hitl": 3,
 }
 

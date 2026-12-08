@@ -65,8 +65,10 @@ mod db {
                 &format!("taskorg-{uniq}"),
             ))
             .await?;
+        let mut role = Role::new(org.id, "Owner");
+        role.permissions = json!(["*"]);
         let role = PgRoleRepository::new((*state.db_pool).clone())
-            .create(Role::new(org.id, "Owner"))
+            .create(role)
             .await?;
         let _m = PgMembershipRepository::new((*state.db_pool).clone())
             .create(Membership::new(user.id, org.id, role.id))
@@ -109,6 +111,67 @@ mod db {
             org_id: org.id,
             token,
         })
+    }
+
+    /// Seeds a read-only Viewer in an existing org (cycle 177).
+    async fn seed_viewer(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+    ) -> anyhow::Result<String> {
+        seed_actor_with_permissions(state, config, org_id, json!(["task:read"])).await
+    }
+
+    /// Seeds an actor in an existing org with the given role permissions (177).
+    async fn seed_actor_with_permissions(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+        permissions: Value,
+    ) -> anyhow::Result<String> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(User::new(
+                &format!("task-viewer-{uniq}@example.test"),
+                "Task Viewer",
+            ))
+            .await?;
+        let mut role = Role::new(org_id, "Viewer");
+        role.permissions = permissions;
+        let role = PgRoleRepository::new((*state.db_pool).clone())
+            .create(role)
+            .await?;
+        let _m = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org_id, role.id))
+            .await?;
+        let jti = format!("jti-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _s = PgSessionRepository::new((*state.db_pool).clone())
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org_id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        Ok(encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org_id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        ))
     }
 
     fn app(state: AppState) -> axum::Router {
@@ -955,6 +1018,173 @@ mod db {
         anyhow::ensure!(
             status == StatusCode::UNPROCESSABLE_ENTITY,
             "cross-org import must be rejected: {status}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 177)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers Viewer denial, reads, import and the Member matrix"
+    )]
+    async fn db_viewer_cannot_write_or_delete_tasks() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let alice = seed_member(&state, &config).await?;
+        let viewer_token = seed_viewer(&state, &config, alice.org_id).await?;
+
+        let (status, created) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &alice.token,
+            Some(json!({
+                "title": "Tarefa comprometida",
+                "workspace_id": alice.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "create: {status} {created}");
+        let task_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing task id: {created}"))?
+            .to_string();
+
+        // Viewer can read (membership) but cannot write/delete/import (177).
+        let (status, listed) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", alice.workspace_id),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "viewer list: {status} {listed}");
+
+        let (status, body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &viewer_token,
+            Some(json!({
+                "title": "intrusa",
+                "workspace_id": alice.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer create must be 403: {status} {body}"
+        );
+
+        let (status, body) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{task_id}"),
+            &viewer_token,
+            Some(json!({ "title": "hackeada" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer patch must be 403: {status} {body}"
+        );
+
+        let (status, body) = call(
+            state.clone(),
+            "DELETE",
+            &format!("/{task_id}"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer delete must be 403: {status} {body}"
+        );
+
+        let (boundary, body) = multipart_csv(&alice.workspace_id, "title\nintrusa\n");
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import")
+            .header("Authorization", format!("Bearer {viewer_token}"))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let (status, _, _) = raw_request(state.clone(), request).await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer import must be 403: {status}"
+        );
+
+        let (status, kept) = call(
+            state.clone(),
+            "GET",
+            &format!("/{task_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && kept["title"] == "Tarefa comprometida",
+            "task must survive viewer attempts: {status} {kept}"
+        );
+
+        // L1: the forbidden import must not have created the intrusa task.
+        let (status, listed) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", alice.workspace_id),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "owner list: {status} {listed}");
+        anyhow::ensure!(
+            !listed
+                .as_array()
+                .is_some_and(|items| items.iter().any(|t| t["title"] == "intrusa")),
+            "viewer import must not create tasks: {listed}"
+        );
+
+        // Member matrix (177): writer creates but cannot delete.
+        let member_token =
+            seed_actor_with_permissions(&state, &config, alice.org_id, json!(["task:write"]))
+                .await?;
+        let (status, created) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &member_token,
+            Some(json!({
+                "title": "Tarefa do membro",
+                "workspace_id": alice.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "member create must succeed: {status} {created}"
+        );
+        let member_task_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing member task id: {created}"))?
+            .to_string();
+        let (status, body) = call(
+            state.clone(),
+            "DELETE",
+            &format!("/{member_task_id}"),
+            &member_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "member delete must be 403: {status} {body}"
         );
         Ok(())
     }

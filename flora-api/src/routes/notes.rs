@@ -15,13 +15,25 @@ use uuid::Uuid;
 use validator::Validate;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{CreateNoteInput, Note, UpdateNoteInput};
+use flora_core::models::{CreateNoteInput, Note, Permission, UpdateNoteInput};
 use flora_core::repositories::PgNoteRepository;
 use flora_core::rls::{TenantTx, begin_tenant};
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
+use crate::tenant::{
+    ensure_any_permission_in_tx, ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx,
+};
+
+/// Write policy for notes (177): workspace writers, or any admin.
+const NOTE_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::WorkspaceWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// Delete policy for notes (177): workspace or org admins only.
+const NOTE_DELETE_PERMISSIONS: &[Permission] = &[Permission::WorkspaceAdmin, Permission::OrgAdmin];
 
 /// Query params for listing notes.
 #[derive(Debug, Deserialize)]
@@ -144,6 +156,14 @@ async fn create_note(
         ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, user_id).await?;
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, input.workspace_id)
             .await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            NOTE_WRITE_PERMISSIONS,
+        )
+        .await?;
 
         let mut note = Note::new(input.workspace_id, org_id, user_id, &input.title);
         if let Some(content) = input.content {
@@ -194,6 +214,14 @@ async fn update_note(
         input.title = input.title.map(|title| title.trim().to_string());
         input.validate().map_err(Error::from)?;
         ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, user_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            NOTE_WRITE_PERMISSIONS,
+        )
+        .await?;
         let title = input.title.as_deref();
         let updated = PgNoteRepository::update_in_tx(
             tenant.executor(),
@@ -223,6 +251,14 @@ async fn delete_note(
 
     let outcome = async {
         ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, user_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            NOTE_DELETE_PERMISSIONS,
+        )
+        .await?;
         let deleted =
             PgNoteRepository::soft_delete_in_tx(tenant.executor(), org_id, note_id).await?;
         if !deleted {

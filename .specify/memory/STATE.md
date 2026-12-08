@@ -2325,3 +2325,10 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: `changes` decide `ui`/`deps`; e2e só com `ui` (cache + frozen lockfile); vet só com `deps`; 4 required intactos e PR verde.
 - **Evidência `[EV]`**: YAML OK; gate PASS 129; deploy contract + self-test PASS. `[NV]` skip em docs-only e execução ao vivo até o PR.
 - **Rollback**: reverter merge.
+
+## Estado verificado — 2026-12-08 (ciclo 177 — permissões finas; em curso)
+
+- `[EV]` Reconciliação pós-#686: PR #687 merged (dev `dceaa4663`); `main` é ancestral de `dev`.
+- `[EV]` Ciclo 177 (`feature/177-fine-grained-permissions`): enforcement das permissões declaradas do papel nas mutações de tarefas (create/update/import `task:write`, delete `task:delete|admin`) e notas (create/update `workspace:write|admin`, delete admin), via helper `ensure_any_permission_in_tx` em `tenant.rs`; leituras inalteradas. Contratos novos `db_viewer_cannot_write_or_delete_tasks` / `_notes` provam 403 para Viewer e sucesso para Owner; fixtures Owner pré-existentes ganham wildcard `*` (semântica de bootstrap). Locais PG18 (`flora177` descartável): notes 3/3, tasks 12/12, notifications 6/6 (fixture Member corrigida pós-ACR C1/CI RED inicial), fmt/clippy PASS, `check_gate_integrity.py` PASS (13 legs/131 contratos; tasks 11->12, notes 2->3). Evidência: `.specify/validations/177-fine-grained-permissions/evidence.md`.
+- `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` do ciclo e deploy/produção.
+- Limitação registrada: UI não oculta botões para Viewer (403 via `apiErrorMessage` existente); `task:assign` e enforcement em channels/files/messages ficam para ciclos seguintes.
