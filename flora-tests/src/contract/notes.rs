@@ -427,6 +427,10 @@ mod db {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 177)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers Viewer denial, reads and the Member matrix"
+    )]
     async fn db_viewer_cannot_write_or_delete_notes() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {
             return Ok(());
