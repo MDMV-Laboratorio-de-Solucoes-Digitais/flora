@@ -2351,3 +2351,10 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[EV]` Ciclo 178 (`feature/178-task-assign`): enforcement de `task:assign|workspace:admin|org:admin` nas transições de atribuição de tarefas (create com outro responsável; PATCH que troca o responsável não-nulo) — self-assign e unassign permanecem no nível de escrita. Papel Member ganha `task:assign`/`TaskAssign` nos dois sites de criação (`org.rs`, `dev-seed.sql`); fixture Member de `notifications` ganha `task:assign`. Contratos PG18 em DB descartável `flora178`: tasks 13/13 (novo `db_task_assign_requires_permission`), notes 3/3, notifications 6/6; fmt/clippy PASS; `check_gate_integrity.py` PASS (13 legs/132; tasks 12->13). Evidência: `.specify/validations/178-task-assign/evidence.md`.
 - `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` do ciclo e deploy/produção.
 - Limitação registrada: UI ainda não é permission-aware (follow-up: expor permissões ao frontend); enforcement em channels/files/messages segue como follow-up.
+
+
+## Estado verificado — 2026-12-08 (ciclo 178 — fechamento; append-only)
+
+- `[EV]` ACR r1 do #697: CORRECT (C0/H0/M1/L2). M1 endereçado com migração de dados `20261208000001_member_task_assign.sql` (backfill de `task:assign`/`TaskAssign` em papéis Member builtin já persistidos; provada em `flora180`: UPDATE 1 e idempotente no 2º run). Branch atualizada com `dev` pós-#689/#698 (merge limpo `dc1f5d405`); contratos tasks 13/13, notifications 6/6, notes 3/3 em PG18 descartável; oracle 132 PASS. Evidência: `.specify/validations/178-task-assign/evidence.md`.
+- `[EV]` Reconciliação 179 herdada e mergeada via #698 (`dev@ab9d48faf`; `main` ancestral de `dev` exit 0); sessão paralela anterior concluída (#689 mergeado, canários fechados) — nenhum path alheio tocado além da herança formal registrada no ledger.
+- `[NV]` CI remoto no head final do #697, ACR r2 incremental, promoção `dev -> main` do ciclo e deploy/produção.
