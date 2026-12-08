@@ -2289,3 +2289,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: feature branch valida uma vez (PR), concorrência cancela só PR, cache Rust/Bun ativo, Postgres descartável em tmpfs, mesmos 4 required e 129 contratos.
 - **Evidência `[EV]`**: YAML parse OK; gate PASS (129); deploy contract + self-test PASS. `[NV]` ganho de duração e validação ao vivo até o PR rodar.
 - **Rollback**: reverter merge.
+
+## Ciclo 176 — CI Fase B1: gating de jobs advisory (2026-12-08)
+
+- **session_title**: `flora - CI fase B1, gating de jobs advisory (176)` · **session_id**: `orch-20261208T-176-ci-b1` · branch `feature/176-ci-advisory-gating` sobre `github/dev@35b0d3f3b`.
+- **Decisão 80/20**: `GOVERNANÇA`/infraestrutura · Fase B1 do assessment `ci-cd-repaginacao` · score 3×4×2×½×1 = **12/3125**.
+- **DoD**: `changes` decide `ui`/`deps`; e2e só com `ui` (cache + frozen lockfile); vet só com `deps`; 4 required intactos e PR verde.
+- **Evidência `[EV]`**: YAML OK; gate PASS 129; deploy contract + self-test PASS. `[NV]` skip em docs-only e execução ao vivo até o PR.
+- **Rollback**: reverter merge.
