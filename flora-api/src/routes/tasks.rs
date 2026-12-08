@@ -731,7 +731,7 @@ async fn import_tasks(
                 continue;
             }
             let title =
-                csv::restore_formula(row.get(title_index).map_or("", String::as_str).trim());
+                csv::restore_formula(row.get(title_index).map_or("", String::as_str)).trim();
             if title.is_empty() {
                 summary.skipped += 1;
                 summary.errors.push(TaskImportError {
