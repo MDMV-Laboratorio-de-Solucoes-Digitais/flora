@@ -1,3 +1,15 @@
+# STATE — sessão 2026-12-08 (ciclo 179 — reconciliação)
+
+**Atualizado:** 2026-12-08T16:22Z · **session_title:** `flora - reconciliação main-dev pós-693 e fechamento do ciclo 177` · **session_id:** `20261208T1500-flora-80-20-ciclo177` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Fechamento do ciclo 177 (repaginação CI B2)
+
+- PR #689 mesclado em `dev` às **2026-12-08T16:16:51Z**, merge commit `f62841c4fa37fa652f907f6235b72bb47d50ef12`, head exato `6ac82e374d3b251ee72e68ec93fa6a4c2ff246ea`, com os quatro required contexts `completed/success` nesse SHA **[EV gh api]**. Roteiro/evidência: `.specify/validations/177-ci-repaginacao-b2/`; ACR em três rodadas (r1 `INCORRECT` com bloqueio HIGH corrigido, r2 `CORRECT`, incremental `CORRECT`); canários r2 #694/#695/#696 PASS.
+- O SWE promoveu `dev → main` em `#693` (`main` @ `a523f7dc2`) enquanto o ciclo 177 fechava; por isso `main` não era ancestral de `dev`. Esta unidade 179 faz a reconciliação `main → dev` por merge, com árvore idêntica (`git diff --stat origin/dev..HEAD` vazio) **[EV]**.
+- Não houve merge de `main` nem deploy por agente. PR #697 (`feature/178-task-assign`) pertence à sessão ativa `orch-20261208T-178-assign` (heartbeat 15:49:54Z) e permanece intacto **[EV ledger]**. Estado de produção e protection segue **[NV]**.
+
+---
+
 # STATE — sessão 2026-12-08 (ciclo 177)
 
 **Atualizado:** 2026-12-08T15:10Z · **session_title:** `flora - ciclo 80/20: reconciliação 177 e repaginação CI B2` · **session_id:** `20261208T1500-flora-80-20-ciclo177` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
