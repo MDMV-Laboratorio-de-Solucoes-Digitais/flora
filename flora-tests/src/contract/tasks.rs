@@ -921,21 +921,23 @@ mod db {
 
         let workspace_id = Uuid::parse_str(&alice.workspace_id)?;
         let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT title, status::text FROM tasks WHERE workspace_id = $1 ORDER BY title",
+            "SELECT title, status::text FROM tasks WHERE workspace_id = $1 ORDER BY id",
         )
         .bind(workspace_id)
         .fetch_all(&*state.db_pool)
         .await?;
         anyhow::ensure!(rows.len() == 3, "three tasks must be created: {rows:?}");
+        // Match by title: ORDER BY title would depend on the database collation.
+        let by_title = |wanted: &str| rows.iter().find(|(title, _)| title == wanted);
         anyhow::ensure!(
-            rows[0] == ("=SUM(A1)".to_string(), "Todo".to_string()),
+            by_title("=SUM(A1)").is_some_and(|(_, status)| status == "Todo"),
             "the exported formula guard must be restored: {rows:?}"
         );
         anyhow::ensure!(
-            rows[1] == ("importada dois".to_string(), "Done".to_string()),
+            by_title("importada dois").is_some_and(|(_, status)| status == "Done"),
             "status must be imported: {rows:?}"
         );
-        anyhow::ensure!(rows[2].0 == "importada um", "titles: {rows:?}");
+        anyhow::ensure!(by_title("importada um").is_some(), "titles: {rows:?}");
 
         // Import into a workspace from another org is rejected by the tenant guard.
         let bob = seed_member(&state, &config).await?;

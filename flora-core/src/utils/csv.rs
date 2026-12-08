@@ -182,6 +182,7 @@ mod tests {
         assert_eq!(restore_formula("'=x"), "=x");
         assert_eq!(restore_formula("'texto"), "'texto");
         assert_eq!(restore_formula("texto"), "texto");
+        assert_eq!(restore_formula("''=x"), "''=x");
     }
 
     #[test]

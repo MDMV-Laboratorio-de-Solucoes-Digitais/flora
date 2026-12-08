@@ -750,9 +750,10 @@ async fn import_tasks(
             }
             let description = description_index
                 .and_then(|index| row.get(index))
-                .map(|value| value.trim())
+                .map(|value| csv::restore_formula(value))
+                .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .map(|value| csv::restore_formula(value).to_string());
+                .map(ToString::to_string);
             if description
                 .as_deref()
                 .is_some_and(|value| value.chars().count() > 5000)
