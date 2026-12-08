@@ -16,5 +16,5 @@ Path gating dos required, agregador (Fase B2), merge queue (Fase C).
 
 - **SC-001**: YAML válido e `check_gate_integrity.py` PASS (4 required, 129).
 - **SC-002**: `check_deploy_workflows.py` + self-test PASS.
-- **SC-003**: no PR do ciclo, `changes` roda e `e2e`/`vet` executam (o diff toca workflow); o caminho de skip fica provado por lógica do filtro e `[NV]` até um PR docs-only real.
+- **SC-003**: no PR do ciclo, `changes` roda, `e2e` executa (o diff toca o workflow) e `vet` é pulado (sem paths de dependência); o skip de `e2e` fica `[NV]` até um PR docs-only real.
 - **SC-004**: `e2e-browser` permanece verde quando executa.

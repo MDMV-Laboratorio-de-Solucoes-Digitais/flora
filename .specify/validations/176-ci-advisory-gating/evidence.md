@@ -8,7 +8,7 @@ Ambiente: worktree `.specify/queue/worktrees/176-ci-advisory-gating`; 2026-12-08
 | E2 | `python3 scripts/ci/check_gate_integrity.py` | PASS: 4 required não-vácuos, `cargo build/test --workspace`, 13 legs / 129 | PASS | terminal |
 | E3 | `python3 scripts/ci/check_deploy_workflows.py` | PASS (4 deploys branch-guarded) | PASS | terminal |
 | E4 | `python3 scripts/ci/check_deploy_workflows.py --self-test` | PASS | PASS | terminal |
-| E5 | PR do ciclo: `changes` e jobs advisory | `ui=true`/`deps=true` (diff toca workflow) → e2e/vet executam | pendente | checks do PR |
+| E5 | PR do ciclo: `changes` e jobs advisory | `ui=true` (diff toca o workflow) → e2e executou e passou; `deps=false` (sem Cargo/lock/deny/supply-chain) → vet pulado, como esperado | PASS | checks do PR |
 | E6 | skip em PR docs-only | `ui=false`/`deps=false` → e2e/vet pulados | `[NV]` (só verificável em PR documental futuro) | - |
 
 ## Notas
