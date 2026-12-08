@@ -35,6 +35,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -616,6 +617,17 @@ def self_test() -> int:
         found = static_failures(text)
         if not all(any(item == want for item in found) for want in expected) or (expected and not found):
             failures.append(f"{label}: static guard mismatch {found!r}")
+
+    # Live-path regression: the verifier really shells out to git in deploy mode.
+    # A missing `import subprocess` made this path raise NameError even while
+    # every pure decision test passed (ACR on head 79b068d, 2026-12-08).
+    try:
+        live_head = git_rev("HEAD")
+        live_tree = git_rev("HEAD^{tree}")
+        if not SHA_RE.fullmatch(live_head) or not TREE_RE.fullmatch(live_tree):
+            failures.append(f"live git path returned invalid objects: {live_head!r} {live_tree!r}")
+    except Exception as exc:  # noqa: BLE001 - self-test must surface any crash
+        failures.append(f"live git path crashed: {type(exc).__name__}: {exc}")
 
     print("gate-proof-self-test: " + ("PASS" if not failures else "FAIL"))
     for line in failures:
