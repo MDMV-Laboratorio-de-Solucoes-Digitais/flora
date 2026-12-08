@@ -1,0 +1,8 @@
+Canario 177 - arquivo temporario sem dominio declarado.
+
+Este arquivo nao corresponde a nenhum filtro ui, deps, shared ou docs: ele existe
+para observar o fallback fail-open para full (unknown=true) e a execucao dos jobs
+advisory e dos quatro required checks.
+
+Referencias: https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/689
+e https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore
