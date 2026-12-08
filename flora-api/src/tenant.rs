@@ -10,7 +10,8 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::repositories::{PgMembershipRepository, PgWorkspaceRepository};
+use flora_core::models::Permission;
+use flora_core::repositories::{PgMembershipRepository, PgRoleRepository, PgWorkspaceRepository};
 use flora_core::traits::{MembershipRepository, WorkspaceRepository};
 
 use crate::state::AppState;
@@ -128,4 +129,39 @@ pub async fn ensure_user_in_org_in_tx(
         });
     }
     Ok(())
+}
+
+/// Ensure the caller's membership role holds at least one of `any_of` permissions.
+///
+/// Resolves membership → role inside the tenant transaction and fails closed:
+/// no membership, no role, or no matching permission yields `Error::Forbidden`.
+/// Membership checks (`ensure_user_in_org_in_tx`) remain separate so error
+/// semantics for assignee guards stay unchanged.
+///
+/// # Errors
+///
+/// Returns `Error::Forbidden` when the caller lacks every listed permission,
+/// or the underlying database error.
+pub async fn ensure_any_permission_in_tx(
+    state: &AppState,
+    conn: &mut PgConnection,
+    org_id: Uuid,
+    user_id: Uuid,
+    any_of: &[Permission],
+) -> Result<()> {
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let membership = membership_repo
+        .find_by_user_and_organization_in_tx(conn, user_id, org_id)
+        .await?
+        .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+    let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+    let role = role_repo
+        .find_by_id_and_organization_in_tx(conn, membership.role_id, org_id)
+        .await?
+        .ok_or_else(|| Error::Forbidden("Insufficient permissions".to_string()))?;
+    if any_of.iter().any(|perm| role.has_permission(*perm)) {
+        Ok(())
+    } else {
+        Err(Error::Forbidden("Insufficient permissions".to_string()))
+    }
 }
