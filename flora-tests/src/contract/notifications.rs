@@ -146,7 +146,8 @@ mod db_notifications {
             ))
             .await?;
         let mut member_role = Role::new(org.id, "Member");
-        member_role.permissions = json!(["task:write", "workspace:write", "task:read"]);
+        member_role.permissions =
+            json!(["task:write", "task:assign", "workspace:write", "task:read"]);
         let role = role_repo.create(member_role).await?;
         let workspace = workspace_repo
             .create(Workspace::new(org.id, &format!("WS {uniq}"), None))

@@ -203,6 +203,7 @@ async fn create_org(
                 "message:write",
                 "task:read",
                 "task:write",
+                "task:assign",
                 "file:read",
                 "file:write",
                 "notification:read"

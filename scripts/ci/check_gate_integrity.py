@@ -47,7 +47,7 @@ FLOORS = {
     "search": 9,
     "notifications": 6,
     "files": 8,
-    "tasks": 12,
+    "tasks": 13,
     "workspace": 3,
     "rbac": 6,
     "bootstrap": 13,

@@ -42,6 +42,15 @@ const TASK_DELETE_PERMISSIONS: &[Permission] = &[
     Permission::OrgAdmin,
 ];
 
+/// Assign policy for tasks (178): assigning to another user requires the
+/// dedicated permission, or any admin. Self-assignment and unassigning stay
+/// at plain write level.
+const TASK_ASSIGN_PERMISSIONS: &[Permission] = &[
+    Permission::TaskAssign,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
 /// Query parameters for `GET /tasks`. Omitting the workspace keeps the legacy
 /// organization-wide view; supplying it scopes the list to that workspace.
 #[derive(Debug, Deserialize)]
@@ -355,6 +364,17 @@ async fn create_task(
         // Assignee (when provided) must belong to the session's verified org (BOLA guard).
         if let Some(assignee_id) = req.assignee_id {
             ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+            // 178: assigning to another user requires task:assign (or admin).
+            if assignee_id != user_id {
+                ensure_any_permission_in_tx(
+                    &state,
+                    tenant.executor(),
+                    org_id,
+                    user_id,
+                    TASK_ASSIGN_PERMISSIONS,
+                )
+                .await?;
+            }
         }
 
         let mut task = Task::new(req.workspace_id, org_id, user_id, &req.title);
@@ -467,6 +487,22 @@ async fn update_task(
         }
         let old_assignee_id = existing.assignee_id;
         let new_assignee_id = req.assignee_id.unwrap_or(old_assignee_id);
+
+        // 178: reassigning to another user requires task:assign (or admin);
+        // unassigning (null) and self-assignment stay at write level.
+        if new_assignee_id != old_assignee_id
+            && let Some(assignee_id) = new_assignee_id
+            && assignee_id != user_id
+        {
+            ensure_any_permission_in_tx(
+                &state,
+                tenant.executor(),
+                org_id,
+                user_id,
+                TASK_ASSIGN_PERMISSIONS,
+            )
+            .await?;
+        }
 
         let status = req
             .status
