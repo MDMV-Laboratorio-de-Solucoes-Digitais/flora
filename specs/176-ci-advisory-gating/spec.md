@@ -11,7 +11,7 @@
 
 Como mantenedor, quero que `e2e-browser` e `supply-chain-vet` só rodem quando o diff pode afetá-los, mantendo os 4 required idênticos.
 
-**Independent Test**: o PR do ciclo roda `changes`; o log mostra `ui=true`/`deps=true` porque toca o workflow; um PR docs-only futuro deve pular e2e/vet.
+**Independent Test**: o PR do ciclo roda `changes`; o log mostra `ui=true` (toca o workflow) e `deps=false` (sem paths de dependência), então o e2e executa e o vet é pulado; um PR docs-only futuro deve pular e2e/vet.
 
 **Acceptance Scenarios**:
 

@@ -1,7 +1,7 @@
 # Shape - 176
 
 1. `rust.yml`:
-   - job `changes` (checkout + `dorny/paths-filter@v4` com `id: filter`), outputs `ui`/`deps`.
+   - job `changes` (checkout + `dorny/paths-filter` pinado por SHA (v4.0.3) com `id: filter`), outputs `ui`/`deps`.
    - `e2e-browser`: `needs: changes`, `if: needs.changes.outputs.ui == 'true'`; cache Bun + `--frozen-lockfile`.
    - `supply-chain-vet`: `needs: changes`, `if: needs.changes.outputs.deps == 'true'`.
    - Filtros:
