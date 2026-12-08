@@ -109,7 +109,11 @@ def default_wait_seconds(event: str) -> int:
 def _tokens() -> list[str]:
     return [
         value
-        for value in (os.environ.get("GITHUB_TOKEN"), os.environ.get("GH_TOKEN"))
+        for value in (
+            os.environ.get("GITHUB_TOKEN"),
+            os.environ.get("GH_TOKEN"),
+            os.environ.get("GH_ENTERPRISE_TOKEN"),
+        )
         if value
     ]
 
@@ -317,14 +321,32 @@ def is_pending(failures: list[str]) -> bool:
     182: a still-running check-run line (`status='in_progress'`) is pending
     only while its job has no failure-conclusion line; once any job shows a
     completed failure the whole poll stops immediately (fail fast).
+
+    Structural rule (ACR r2 L1/L2): a check-run line is undecided when its
+    status is not `completed` — any non-completed status counts, not just
+    the enumerated ones. Terminal non-success conclusions
+    (failure/error/timed_out/cancelled/skipped/action_required) veto
+    pending for the whole poll, so this can never wait on a decided run.
     """
     if not failures:
         return False
-    if any("conclusion='failure'" in line or "conclusion='error'" in line for line in failures):
+    terminal_lower = " ".join(failures).lower()
+    if any(
+        f"conclusion='{conclusion}'" in terminal_lower
+        for conclusion in ("failure", "error", "timed_out", "cancelled", "skipped", "action_required")
+    ):
         return False
-    return all(
-        any(marker in line for marker in PENDING_MARKERS) for line in failures
-    )
+    if any("state='failure'" in line or "state='error'" in line for line in failures):
+        return False
+
+    def line_is_pending(line: str) -> bool:
+        if any(marker in line for marker in PENDING_MARKERS):
+            return True
+        if "latest check-run" in line and "status='completed'" not in line:
+            return True
+        return False
+
+    return all(line_is_pending(line) for line in failures)
 
 
 def poll_for_proof(
