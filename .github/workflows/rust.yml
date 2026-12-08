@@ -1,9 +1,18 @@
 name: Rust CI
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  merge_group:
 
 concurrency:
   group: rust-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # PRs supersede each other; never cancel a push (deploy source) or a queued merge.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Rust 1.98.1 still enables incremental in CI; it only adds overhead there.
+  CARGO_INCREMENTAL: '0' 
 
 jobs:
   rust-build:
@@ -27,6 +36,10 @@ jobs:
           cargo --version
       # 026/029: Seed verification gate (ADR-0001). Strict clippy covers all targets;
       # test-only `expect_used` is scoped at module level, not suppressed globally.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: flora-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format check
         run: cargo fmt --all -- --check
       - name: Clippy (strict, all targets)
@@ -58,9 +71,12 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: flora
+          # Disposable cluster: skip initdb fsync.
+          POSTGRES_INITDB_ARGS: "--no-sync"
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres -d flora"
           --health-interval 10s
           --health-timeout 5s
@@ -84,6 +100,10 @@ jobs:
           rustup component add rustfmt clippy
           rustc --version
           cargo --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: flora-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # 037: a filtered `cargo test` that matches zero tests still exits 0.
       # Each leg therefore sums the libtest "N passed" counters and fails below a floor.
       # Floors = number of discovered `#[ignore]` tests per filter (cargo test -- --list).
@@ -164,9 +184,12 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: flora
+          # Disposable cluster: skip initdb fsync.
+          POSTGRES_INITDB_ARGS: "--no-sync"
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres -d flora"
           --health-interval 10s
           --health-timeout 5s
@@ -194,6 +217,10 @@ jobs:
           rustup toolchain install 1.98.1 --profile minimal --no-self-update
           rustup default 1.98.1
           rustup component add clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: flora-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: oven-sh/setup-bun@v2
       - name: Install frontend dependencies
         working-directory: apps/frontend

@@ -2281,3 +2281,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: nota do workspace aparece em `/api/v1/search?q=` como `note` para a org dona, some após delete e não vaza para outra org. Prova: contrato DB + gates.
 - **Evidência `[EV]`**: fmt/clippy 0; workspace 187 passed/0 failed; search 9/9 em PG18; gate PASS 129; frontend 0/0, lint 0, 134 unit. `[NV]` e2e remoto.
 - **Rollback**: reverter merge.
+
+## Ciclo 175 — repaginação do CI/CD, Fase A (2026-12-08)
+
+- **session_title**: `flora - repaginação do CI/CD fase A (175)` · **session_id**: `orch-20261208T-175-ci` · branch `feature/175-ci-cd-repaginacao` sobre `github/dev@7e24d378b`.
+- **Decisão 80/20**: `GOVERNANÇA`/`IMPLEMENTAÇÃO` de infraestrutura · assessment `ci-cd-repaginacao` com Veredito go/ADAPT · Fase A sem mudar required checks.
+- **DoD**: feature branch valida uma vez (PR), concorrência cancela só PR, cache Rust/Bun ativo, Postgres descartável em tmpfs, mesmos 4 required e 129 contratos.
+- **Evidência `[EV]`**: YAML parse OK; gate PASS (129); deploy contract + self-test PASS. `[NV]` ganho de duração e validação ao vivo até o PR rodar.
+- **Rollback**: reverter merge.
