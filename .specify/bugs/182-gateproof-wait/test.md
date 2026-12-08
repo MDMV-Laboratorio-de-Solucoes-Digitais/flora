@@ -1,0 +1,12 @@
+# Bug test — 182 gate-proof wait window
+
+Local: `check_gate_proof.py --self-test` PASS (incl. the faithful
+live-shape regression: missing proof + `in_progress` lines poll until
+complete; completed-failure fail-fast; GH_TOKEN-only/`workflow_dispatch`
+wait policy; live-shape is_pending regression);
+`check_deploy_workflows.py` + `--self-test` PASS (incl. wait-pin mutation);
+`check_gate_integrity.py` PASS; `check_ci_path_policy.py` PASS.
+Remote: PR required checks SUCCESS on final head; the push-to-dev
+docker-staging run after merge is the live proof that the verifier now
+waits (expected: poll attempts > 1 or immediate PASS with proofs already
+landed, then image build + webhook steps proceed).
