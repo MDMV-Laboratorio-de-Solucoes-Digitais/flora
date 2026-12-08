@@ -12,7 +12,9 @@ use sqlx::{Acquire, PgConnection};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{Notification, NotificationType, Pagination, Task, TaskStatus};
+use flora_core::models::{
+    Notification, NotificationType, Pagination, Permission, Task, TaskStatus,
+};
 use flora_core::repositories::{PgTaskRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
 use flora_core::utils::csv;
@@ -22,7 +24,23 @@ use std::str::FromStr;
 
 use crate::AppState;
 use crate::extractors::AuthExtractor;
-use crate::tenant::{ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx};
+use crate::tenant::{
+    ensure_any_permission_in_tx, ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx,
+};
+
+/// Write policy for tasks (177): task writers, or any admin.
+const TASK_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::TaskWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// Delete policy for tasks (177): task deleters, or any admin.
+const TASK_DELETE_PERMISSIONS: &[Permission] = &[
+    Permission::TaskDelete,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
 
 /// Query parameters for `GET /tasks`. Omitting the workspace keeps the legacy
 /// organization-wide view; supplying it scopes the list to that workspace.
@@ -326,6 +344,14 @@ async fn create_task(
         // selector, not proof of authorization. Reject a workspace outside the session's
         // verified organization before creating the task (defense in depth alongside RLS).
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, req.workspace_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            TASK_WRITE_PERMISSIONS,
+        )
+        .await?;
         // Assignee (when provided) must belong to the session's verified org (BOLA guard).
         if let Some(assignee_id) = req.assignee_id {
             ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
@@ -416,6 +442,14 @@ async fn update_task(
 
     let outcome = async {
         require_member_in_tx(tenant.executor(), user_id, org_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            TASK_WRITE_PERMISSIONS,
+        )
+        .await?;
         let existing = state
             .task_service
             .get_task_in_tx(tenant.executor(), task_id)
@@ -529,6 +563,14 @@ async fn delete_task(
 
     let outcome = async {
         require_member_in_tx(tenant.executor(), user_id, org_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            TASK_DELETE_PERMISSIONS,
+        )
+        .await?;
         let existing = state
             .task_service
             .get_task_in_tx(tenant.executor(), task_id)
@@ -702,6 +744,14 @@ async fn import_tasks(
     let outcome = async {
         require_member_in_tx(tenant.executor(), user_id, org_id).await?;
         ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            TASK_WRITE_PERMISSIONS,
+        )
+        .await?;
 
         let records = csv::parse(&csv_text)?;
         let header = records.first().ok_or_else(|| Error::Validation {
