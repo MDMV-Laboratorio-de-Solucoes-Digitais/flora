@@ -4,6 +4,9 @@ on:
   push:
     branches: [dev, main]
   merge_group:
+  # Nightly full run: permanent safety net for weak path selection (cycle 177).
+  schedule:
+    - cron: '17 3 * * *'
 
 concurrency:
   group: rust-ci-${{ github.ref }}
@@ -25,6 +28,8 @@ jobs:
     outputs:
       ui: ${{ steps.filter.outputs.ui }}
       deps: ${{ steps.filter.outputs.deps }}
+      shared: ${{ steps.filter.outputs.shared }}
+      unknown: ${{ steps.filter.outputs.unknown }}
     steps:
       - uses: actions/checkout@v4
       # v4.0.3
@@ -49,6 +54,49 @@ jobs:
               - 'Cargo.lock'
               - 'deny.toml'
               - 'supply-chain/**'
+            # Versioned in scripts/ci/ci-path-policy.json; check_ci_path_policy.py
+            # fails if this list drifts from the policy file.
+            shared:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'deny.toml'
+              - 'supply-chain/**'
+              - '.github/workflows/**'
+              - 'scripts/ci/**'
+              - '.specify/memory/constitution.md'
+              - 'docs/governance/**'
+              - 'Dockerfile'
+              - 'docker-compose.yml'
+            docs:
+              - 'docs/**'
+              - 'specs/**'
+              - '.specify/**'
+              - '**/*.md'
+            # Any file outside the declared domains forces the advisory jobs to run.
+            unknown:
+              - '**'
+              - '!apps/frontend/**'
+              - '!flora-api/**'
+              - '!flora-core/**'
+              - '!flora-messaging/**'
+              - '!flora-search/**'
+              - '!flora-tests/**'
+              - '!Cargo.toml'
+              - '!Cargo.lock'
+              - '!deny.toml'
+              - '!supply-chain/**'
+              - '!.github/workflows/**'
+              - '!scripts/ci/**'
+              - '!.specify/memory/constitution.md'
+              - '!docs/governance/**'
+              - '!Dockerfile'
+              - '!docker-compose.yml'
+              - '!docs/**'
+              - '!specs/**'
+              - '!.specify/**'
+              - '!**/*.md'
+              - '!dev-seed.sql'
+              - '!scripts/dev-smoke-session.sql'
 
   rust-build:
     runs-on: ubuntu-latest
@@ -181,7 +229,7 @@ jobs:
   # promotion to required checks requires CODEOWNERS and a review window (Fatia B).
   supply-chain-vet:
     needs: changes
-    if: needs.changes.outputs.deps == 'true'
+    if: github.event_name == 'schedule' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.shared == 'true' || needs.changes.outputs.unknown == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
@@ -212,7 +260,7 @@ jobs:
   # jti is single-use, so Playwright runs with retries: 0 and workers: 1.
   e2e-browser:
     needs: changes
-    if: needs.changes.outputs.ui == 'true'
+    if: github.event_name == 'schedule' || needs.changes.outputs.ui == 'true' || needs.changes.outputs.shared == 'true' || needs.changes.outputs.unknown == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true

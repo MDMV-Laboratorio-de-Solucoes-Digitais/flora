@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "description": "Conjunto versionado de caminhos que exigem execucao completa dos jobs advisory. Espelhado literalmente no filtro 'shared' de .github/workflows/rust.yml; check_ci_path_policy.py falha se divergirem.",
+  "shared": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "deny.toml",
+    "supply-chain/**",
+    ".github/workflows/**",
+    "scripts/ci/**",
+    ".specify/memory/constitution.md",
+    "docs/governance/**",
+    "Dockerfile",
+    "docker-compose.yml"
+  ],
+  "docs": [
+    "docs/**",
+    "specs/**",
+    ".specify/**",
+    "**/*.md"
+  ],
+  "unknown_policy": "arquivo que nao pertence a nenhum dominio declarado (ui, deps, shared, docs) dispara execucao completa; never skip by default"
+}
