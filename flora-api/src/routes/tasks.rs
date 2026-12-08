@@ -555,15 +555,6 @@ async fn delete_task(
 /// Maximum accepted size of a task CSV import.
 const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
 
-/// Neutralizes spreadsheet formula prefixes (CWE-1236) in exported text.
-fn csv_safe(value: &str) -> String {
-    if value.starts_with(['=', '+', '-', '@']) {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    }
-}
-
 /// `GET /api/v1/tasks/export?workspace_id=` — Exports a workspace's active tasks as CSV.
 async fn export_tasks(
     State(state): State<AppState>,
@@ -603,8 +594,9 @@ async fn export_tasks(
             let assignee = task
                 .assignee_id
                 .map_or_else(String::new, |id| id.to_string());
-            let safe_title = csv_safe(&task.title);
-            let safe_description = csv_safe(task.description.as_deref().unwrap_or(""));
+            let safe_title = csv::neutralize_formula(&task.title);
+            let safe_description =
+                csv::neutralize_formula(task.description.as_deref().unwrap_or(""));
             let row = csv::write_row(&[
                 &task.id.to_string(),
                 &safe_title,
@@ -738,7 +730,8 @@ async fn import_tasks(
             if row.iter().all(|value| value.trim().is_empty()) {
                 continue;
             }
-            let title = row.get(title_index).map_or("", String::as_str).trim();
+            let title =
+                csv::restore_formula(row.get(title_index).map_or("", String::as_str).trim());
             if title.is_empty() {
                 summary.skipped += 1;
                 summary.errors.push(TaskImportError {
@@ -759,7 +752,7 @@ async fn import_tasks(
                 .and_then(|index| row.get(index))
                 .map(|value| value.trim())
                 .filter(|value| !value.is_empty())
-                .map(ToString::to_string);
+                .map(|value| csv::restore_formula(value).to_string());
             if description
                 .as_deref()
                 .is_some_and(|value| value.chars().count() > 5000)
