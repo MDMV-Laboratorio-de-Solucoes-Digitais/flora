@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-08 (ciclo 181 — Tier 4, fatia 1: prova de gate)
+
+**Atualizado:** 2026-12-08T18:05Z · **session_title:** `flora - Tier 4: prova de gate do mesmo SHA no deploy` · **session_id:** `20261208T1800-flora-tier4-181` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `T4-181a` — cada required job publica um status `gate-proof/<tree>/<job>` somente após sucesso no mesmo SHA; os quatro deploy workflows falham fechado antes de login/build/webhook quando a prova não existe ou diverge. Mantém gatilhos, required contexts e proteção intactos nesta fatia.
+- **Pontuação:** impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 3 = **900/3125**. Fecha o item `CI-04a` (deploy sem prova de gate) e muda a prioridade do restante.
+- **Consumidor nomeado:** operador de deploy e autores de PR que dependem de deploy correto por SHA.
+- **Comportamento observável:** com SHA/tree divergentes ou prova ausente, o job de deploy falha antes de publicar imagem/chamar webhook; com prova válida, continua.
+- **Comando de prova:** `python3 scripts/ci/check_deploy_workflows.py` e `--self-test`; mutações em cópia temporária (prova removida, prova depois do login, SHA trocado, tree divergente) devem falhar com exit 1.
+- **DoD:** `CI-04a` fechado; PR mesclado em `dev` com required GREEN, roteiro e ACR; agregador `if: always()` e pools de cache ficam para fatias seguintes; nenhuma mudança de proteção nesta fatia.
+
+---
+
 # STATE — sessão 2026-12-08 (ciclo 179 — reconciliação)
 
 **Atualizado:** 2026-12-08T16:22Z · **session_title:** `flora - reconciliação main-dev pós-693 e fechamento do ciclo 177` · **session_id:** `20261208T1500-flora-80-20-ciclo177` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`

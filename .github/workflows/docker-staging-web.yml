@@ -22,6 +22,7 @@ concurrency:
 
 permissions:
   contents: read
+  checks: read
   packages: write
 
 jobs:
@@ -32,6 +33,15 @@ jobs:
       DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_STAGING_WEB_DEPLOY_WEBHOOK }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 181: refuse a deploy whose gate proof is absent or from another
+      # SHA/tree. Must stay before GHCR login, image build and Coolify webhook.
+      - name: Gate proof (same SHA/tree)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME"
 
       - name: Fail closed when the deploy webhook is missing
         if: ${{ (github.event_name == 'push' || inputs.deploy) && env.DEPLOY_WEBHOOK == '' }}
