@@ -16,6 +16,11 @@ jobs:
   frontend-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # 181: publish a non-required proof of success on this exact SHA/tree.
+    # The deploy verifier reads it before login/build/webhook.
+    permissions:
+      contents: read
+      statuses: write
     env:
       # MWG/skills telemetry is opt-out by default; keep it off in CI (cycle 165).
       DISABLE_TELEMETRY: '1'
@@ -45,3 +50,21 @@ jobs:
         run: bun run test:unit -- --run --project server
       - name: Build
         run: bun run build
+      # Last step: a failing step above means no proof is published. Fork PRs get
+      # a read-only token; deploy proof is only consumed on dev/main pushes.
+      - name: Publish gate proof (gate-proof/<tree>/frontend-build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_HEAD_REPO:-}" ] && [ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::notice::Fork PR has a read-only token; no gate proof is published."
+            exit 0
+          fi
+          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success \
+            -f "context=gate-proof/$tree/frontend-build" \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f "description=frontend-build succeeded on $GITHUB_SHA (tree $tree)"

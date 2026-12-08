@@ -113,6 +113,10 @@ jobs:
   rust-build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # 181: publish a non-required proof of success on this exact SHA/tree.
+    permissions:
+      contents: read
+      statuses: write
     steps:
       - uses: actions/checkout@v4
       - name: CI path policy (versioned shared set)
@@ -158,6 +162,24 @@ jobs:
         run: python3 scripts/ci/check_deploy_workflows.py
       - name: Deploy workflow validator self-test
         run: python3 scripts/ci/check_deploy_workflows.py --self-test
+      # Last step: a failing step above means no proof is published. Fork PRs get
+      # a read-only token; deploy proof is only consumed on dev/main pushes.
+      - name: Publish gate proof (gate-proof/<tree>/rust-build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_HEAD_REPO:-}" ] && [ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::notice::Fork PR has a read-only token; no gate proof is published."
+            exit 0
+          fi
+          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success \
+            -f "context=gate-proof/$tree/rust-build" \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f "description=rust-build succeeded on $GITHUB_SHA (tree $tree)"
 
   db-tests:
     runs-on: ubuntu-latest
@@ -239,6 +261,24 @@ jobs:
           run_leg bootstrap     contract::bootstrap::tests::db_ 13
           run_leg notes         contract::notes::db::db_     3
           run_leg hitl          contract::hitl::db::db_      3
+      # Last step: a failing leg above means no proof is published. Fork PRs get
+      # a read-only token; deploy proof is only consumed on dev/main pushes.
+      - name: Publish gate proof (gate-proof/<tree>/db-tests)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_HEAD_REPO:-}" ] && [ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::notice::Fork PR has a read-only token; no gate proof is published."
+            exit 0
+          fi
+          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success \
+            -f "context=gate-proof/$tree/db-tests" \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f "description=db-tests succeeded on $GITHUB_SHA (tree $tree)"
 
   # 028: FASE 0 closure — informational supply-chain gates. Neither blocks merges yet;
   # promotion to required checks requires CODEOWNERS and a review window (Fatia B).
@@ -261,6 +301,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      statuses: write
     steps:
       - uses: actions/checkout@v4
       - name: Dependency review (PR diff only)
@@ -270,6 +311,25 @@ jobs:
           fail-on-scopes: runtime
           license-check: false
           warn-only: false
+      # PR-only job, so this proof is N/A on push (versioned contract above).
+      # Last step: a failing review means no proof is published. Fork PRs get a
+      # read-only token; deploy proof is only consumed on dev/main pushes.
+      - name: Publish gate proof (gate-proof/<tree>/dependency-review)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_HEAD_REPO:-}" ] && [ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::notice::Fork PR has a read-only token; no gate proof is published."
+            exit 0
+          fi
+          tree="$(git rev-parse "$GITHUB_SHA^{tree}")"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success \
+            -f "context=gate-proof/$tree/dependency-review" \
+            -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f "description=dependency-review succeeded on $GITHUB_SHA (tree $tree)"
 
   # 030: one Chromium smoke. Informational (non-required); the injected session
   # jti is single-use, so Playwright runs with retries: 0 and workers: 1.
