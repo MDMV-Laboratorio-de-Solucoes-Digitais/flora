@@ -41,4 +41,6 @@ uuid.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
 tokio-test.workspace = true

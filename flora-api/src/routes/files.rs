@@ -178,7 +178,17 @@ async fn validate_tenant_scope(
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
     let outcome = async {
         ensure_member_in_tx(state, tenant.executor(), org_id, user_id).await?;
-        ensure_workspace_in_org_in_tx(state, tenant.executor(), org_id, workspace_id).await
+        ensure_workspace_in_org_in_tx(state, tenant.executor(), org_id, workspace_id).await?;
+        // 181: the upload write permission is checked in this preflight, so
+        // a denied upload never stages bytes (the persist path re-checks).
+        ensure_any_permission_in_tx(
+            &*state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            FILE_WRITE_PERMISSIONS,
+        )
+        .await
     }
     .await;
     finish_tenant_tx(tenant, outcome).await
@@ -515,7 +525,8 @@ async fn delete_file(
             return Err(Error::FileNotFound(file_id.to_string()));
         }
         // 181: the owner may delete their own file; anyone else needs the
-        // declared delete permission (or admin) to moderate it.
+        // declared delete permission (or admin) to moderate it. Only a
+        // Forbidden guard denial is remapped — real DB errors propagate.
         if file.owner_id != user_id {
             ensure_any_permission_in_tx(
                 &state,
@@ -525,7 +536,13 @@ async fn delete_file(
                 FILE_DELETE_PERMISSIONS,
             )
             .await
-            .map_err(|_| Error::Forbidden("only the file owner can delete it".to_string()))?;
+            .map_err(|err| {
+                if matches!(err, Error::Forbidden(_)) {
+                    Error::Forbidden("only the file owner can delete it".to_string())
+                } else {
+                    err
+                }
+            })?;
         }
         state
             .file_service

@@ -1231,6 +1231,50 @@ mod db_messaging {
             "viewer edit must be 403: {status} {body}"
         );
 
+        // Non-author Viewer delete: authorship message preserved (181 L2).
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}/messages/{msg_id}"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer delete must be 403: {status} {body}"
+        );
+
+        // Author with channel:write (posts via the list) but neither
+        // message:edit nor message:write cannot edit own message (181 L2).
+        let (_noedit, noedit_token) =
+            seed_actor(&state, &config, seed.org.id, json!(["channel:write"])).await?;
+        let (status, own) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &noedit_token,
+            Some(json!({ "content": "mine" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "noedit post: {status} {own}");
+        let own_id = own["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing own message id: {own}"))?
+            .to_string();
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}/messages/{own_id}"),
+            &noedit_token,
+            Some(json!({ "content": "edited without permission" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without message:edit/message:write-list must be 403: {status} {body}"
+        );
+
         let (status, body) = authed_json(
             app.clone(),
             "PATCH",

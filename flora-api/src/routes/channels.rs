@@ -725,17 +725,18 @@ async fn delete_message(
         }
         // 181: authors need delete permission (or admin); admins moderate
         // other users' messages. Non-author without the list stays 403 with
-        // the pre-existing authorship message (no permission oracle).
-        let guard = ensure_any_permission_in_tx(
+        // the pre-existing authorship message (no permission oracle); only a
+        // Forbidden guard denial is remapped — real DB errors propagate.
+        ensure_any_permission_in_tx(
             &state,
             tenant.executor(),
             org_id,
             user_id,
             MESSAGE_DELETE_PERMISSIONS,
         )
-        .await;
-        guard.map_err(|err| {
-            if existing.sender_id == user_id {
+        .await
+        .map_err(|err| {
+            if existing.sender_id == user_id || !matches!(err, Error::Forbidden(_)) {
                 err
             } else {
                 Error::Forbidden("Not the message author".to_string())

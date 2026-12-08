@@ -1081,7 +1081,7 @@ mod db_files {
         let admin = seed_actor_org(&state, &config, &seed.org, serde_json::json!(["*"])).await?;
         let app = files_app(state.clone());
 
-        // Viewer upload (multipart) is denied before any bytes persist (181).
+        // Viewer upload (multipart) is denied at the preflight guard (181).
         let boundary = "flora-181-boundary";
         let body = multipart_body(
             boundary,
@@ -1106,6 +1106,29 @@ mod db_files {
             resp.status(),
             StatusCode::FORBIDDEN,
             "viewer upload must be 403"
+        );
+
+        // Viewer metadata-only upload is denied by the same policy (181 L2).
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/files")
+            .header("authorization", format!("Bearer {}", viewer.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::json!({
+                    "workspace_id": seed.workspace.id,
+                    "name": "meta.txt",
+                    "file_type": "text/plain",
+                    "size_bytes": 3
+                })
+                .to_string(),
+            ))?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(
+            resp.status(),
+            StatusCode::FORBIDDEN,
+            "viewer metadata upload must be 403"
         );
 
         // Member uploads (fixture role carries file:write); owner deletes own.
