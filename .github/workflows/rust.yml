@@ -36,6 +36,9 @@ jobs:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
         id: filter
         with:
+          # Without this, negated patterns are independent matchers, not exclusions:
+          # '**' makes `unknown` true for every file (ACR on PR #689, 2026-12-08).
+          predicate-quantifier: 'some-with-excludes'
           filters: |
             ui:
               - 'apps/frontend/**'
@@ -45,20 +48,26 @@ jobs:
               - 'flora-search/**'
               - 'flora-tests/**'
               - 'Cargo.toml'
+              - '**/Cargo.toml'
               - 'Cargo.lock'
+              - '**/Cargo.lock'
               - '.github/workflows/rust.yml'
               - 'dev-seed.sql'
               - 'scripts/dev-smoke-session.sql'
             deps:
               - 'Cargo.toml'
+              - '**/Cargo.toml'
               - 'Cargo.lock'
+              - '**/Cargo.lock'
               - 'deny.toml'
               - 'supply-chain/**'
             # Versioned in scripts/ci/ci-path-policy.json; check_ci_path_policy.py
             # fails if this list drifts from the policy file.
             shared:
               - 'Cargo.toml'
+              - '**/Cargo.toml'
               - 'Cargo.lock'
+              - '**/Cargo.lock'
               - 'deny.toml'
               - 'supply-chain/**'
               - '.github/workflows/**'
@@ -82,10 +91,13 @@ jobs:
               - '!flora-search/**'
               - '!flora-tests/**'
               - '!Cargo.toml'
+              - '!**/Cargo.toml'
               - '!Cargo.lock'
+              - '!**/Cargo.lock'
               - '!deny.toml'
               - '!supply-chain/**'
               - '!.github/workflows/**'
+              - '!.github/workflows/rust.yml'
               - '!scripts/ci/**'
               - '!.specify/memory/constitution.md'
               - '!docs/governance/**'
@@ -103,6 +115,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: CI path policy (versioned shared set)
+        shell: bash
+        run: python3 scripts/ci/check_ci_path_policy.py
       - name: Set up Rust
         shell: bash
         run: |

@@ -65,13 +65,23 @@ def main() -> int:
     checks: list[str] = []
 
     policy = json.loads(POLICY.read_text(encoding="utf-8"))
-    if policy.get("version") != 1:
-        failures.append("ci-path-policy: unsupported version (expected 1)")
+    if policy.get("version") != 2:
+        failures.append("ci-path-policy: unsupported version (expected 2)")
     else:
-        checks.append("policy version 1")
+        checks.append("policy version 2")
 
     rust_text = RUST.read_text(encoding="utf-8")
     ci_text = CI.read_text(encoding="utf-8")
+
+    quantifier = policy.get("predicate_quantifier")
+    expected_line = "predicate-quantifier: 'some-with-excludes'"
+    if quantifier != "some-with-excludes" or expected_line not in rust_text:
+        failures.append(
+            "unknown exclusions require predicate-quantifier 'some-with-excludes' "
+            f"(policy={quantifier!r}, workflow_has_line={expected_line in rust_text})"
+        )
+    else:
+        checks.append("predicate-quantifier some-with-excludes present")
 
     shared_policy = policy.get("shared", [])
     shared_workflow = parse_filter_block(rust_text, "shared")
@@ -82,11 +92,30 @@ def main() -> int:
     else:
         checks.append("shared set mirrored in rust.yml (%d paths)" % len(shared_policy))
 
+    docs_policy = policy.get("docs", [])
+    docs_workflow = parse_filter_block(rust_text, "docs")
+    if docs_policy != docs_workflow:
+        failures.append(
+            "docs set drift: policy=%r workflow=%r" % (docs_policy, docs_workflow)
+        )
+    else:
+        checks.append("docs set mirrored in rust.yml (%d paths)" % len(docs_policy))
+
     unknown = parse_filter_block(rust_text, "unknown")
     if not unknown or unknown[0] != "**":
         failures.append("unknown filter must start with '**' (fail-open to full)")
     else:
         checks.append("unknown fallback present (%d patterns)" % len(unknown))
+
+    missing_exclusions: list[str] = []
+    for name in ("ui", "deps", "shared", "docs"):
+        for pattern in parse_filter_block(rust_text, name):
+            if f"!{pattern}" not in unknown:
+                missing_exclusions.append(f"{name}:{pattern}")
+    if missing_exclusions:
+        failures.append("unknown does not exclude declared domains: %r" % missing_exclusions)
+    else:
+        checks.append("unknown excludes all declared domains")
 
     jobs = parse_yaml_jobs(rust_text)
     jobs.update(parse_yaml_jobs(ci_text))
