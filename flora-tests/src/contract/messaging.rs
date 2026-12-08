@@ -1231,7 +1231,8 @@ mod db_messaging {
             "viewer edit must be 403: {status} {body}"
         );
 
-        // Non-author Viewer delete: authorship message preserved (181 L2).
+        // Non-author Viewer delete: still 403 (authorship remap is internal;
+        // the wire body is the generic sanitized forbidden — see error.rs).
         let (status, body) = authed_json(
             app.clone(),
             "DELETE",

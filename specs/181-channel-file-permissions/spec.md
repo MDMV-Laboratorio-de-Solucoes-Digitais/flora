@@ -33,8 +33,8 @@ mensagem ou o arquivo de outro usuário.
 5. Given admin, when apaga mensagem/arquivo de terceiro, then sucesso.
 6. Given não-autor sem admin, when edita/apaga mensagem alheia, then 403 (regra atual).
 7. Given Viewer via WebSocket (`SendMessage`), when posta, then erro
-  `FORBIDDEN` e nenhuma mensagem persistida (provado por unidade no
-  crate `flora-api`; o harness de contrato WS existente é handshake-only).
+  `FORBIDDEN` e nenhuma mensagem persistida (provado por contrato de
+  socket real em `contract::websocket`, com servidor efêmero em processo).
 
 ## Requirements
 

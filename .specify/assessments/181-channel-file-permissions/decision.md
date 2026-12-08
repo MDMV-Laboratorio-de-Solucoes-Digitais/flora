@@ -30,7 +30,7 @@ Reads stay membership-gated, per the 177 decision. The WebSocket post path gets 
 
 DoD: Viewer-role actor gets 403 on channel create, message post/edit/
 delete and file upload; Member flows unchanged; admin deletes another
-user's message/file where policy allows; new contracts prove message
-and file matrices; messaging floor 11->12, files floor 8->9 (total
-132->134). WebSocket message path is out of scope this cycle (named
-follow-up: the WS handler posts messages without the HTTP guard).
+user's message/file where policy allows; new contracts prove message,
+file and WebSocket matrices; floors messaging 11->12, files 8->9,
+websocket 9->10 (total 132->135). The WebSocket post path enforces the
+same message-write list as HTTP (proven by a real-socket contract).
