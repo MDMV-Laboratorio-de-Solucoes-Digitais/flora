@@ -113,6 +113,16 @@ mod db {
         config: &Config,
         org_id: Uuid,
     ) -> anyhow::Result<String> {
+        seed_actor_with_permissions(state, config, org_id, json!(["workspace:read"])).await
+    }
+
+    /// Seeds an actor in an existing org with the given role permissions (177).
+    async fn seed_actor_with_permissions(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+        permissions: Value,
+    ) -> anyhow::Result<String> {
         let uniq = Uuid::now_v7().simple().to_string();
         let user = PgUserRepository::new((*state.db_pool).clone())
             .create(User::new(
@@ -121,7 +131,7 @@ mod db {
             ))
             .await?;
         let mut role = Role::new(org_id, "Viewer");
-        role.permissions = json!(["workspace:read"]);
+        role.permissions = permissions;
         let role = PgRoleRepository::new((*state.db_pool).clone())
             .create(role)
             .await?;
@@ -505,6 +515,42 @@ mod db {
         anyhow::ensure!(
             status == StatusCode::OK && kept["title"] == "Comprometida",
             "note must survive viewer attempts: {status} {kept}"
+        );
+
+        // Member matrix (177): writer creates but cannot delete.
+        let member_token =
+            seed_actor_with_permissions(&state, &config, alice.org_id, json!(["workspace:write"]))
+                .await?;
+        let (status, created) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &member_token,
+            Some(json!({
+                "workspace_id": alice.workspace_id,
+                "title": "Nota do membro"
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "member create must succeed: {status} {created}"
+        );
+        let member_note_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing member note id: {created}"))?
+            .to_string();
+        let (status, body) = call(
+            state.clone(),
+            "DELETE",
+            &format!("/{member_note_id}"),
+            &member_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "member delete must be 403: {status} {body}"
         );
         Ok(())
     }

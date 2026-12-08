@@ -119,6 +119,16 @@ mod db {
         config: &Config,
         org_id: Uuid,
     ) -> anyhow::Result<String> {
+        seed_actor_with_permissions(state, config, org_id, json!(["task:read"])).await
+    }
+
+    /// Seeds an actor in an existing org with the given role permissions (177).
+    async fn seed_actor_with_permissions(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+        permissions: Value,
+    ) -> anyhow::Result<String> {
         let uniq = Uuid::now_v7().simple().to_string();
         let user = PgUserRepository::new((*state.db_pool).clone())
             .create(User::new(
@@ -127,7 +137,7 @@ mod db {
             ))
             .await?;
         let mut role = Role::new(org_id, "Viewer");
-        role.permissions = json!(["task:read"]);
+        role.permissions = permissions;
         let role = PgRoleRepository::new((*state.db_pool).clone())
             .create(role)
             .await?;
@@ -1118,6 +1128,59 @@ mod db {
         anyhow::ensure!(
             status == StatusCode::OK && kept["title"] == "Tarefa comprometida",
             "task must survive viewer attempts: {status} {kept}"
+        );
+
+        // L1: the forbidden import must not have created the intrusa task.
+        let (status, listed) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", alice.workspace_id),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "owner list: {status} {listed}");
+        anyhow::ensure!(
+            !listed
+                .as_array()
+                .is_some_and(|items| items.iter().any(|t| t["title"] == "intrusa")),
+            "viewer import must not create tasks: {listed}"
+        );
+
+        // Member matrix (177): writer creates but cannot delete.
+        let member_token =
+            seed_actor_with_permissions(&state, &config, alice.org_id, json!(["task:write"]))
+                .await?;
+        let (status, created) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &member_token,
+            Some(json!({
+                "title": "Tarefa do membro",
+                "workspace_id": alice.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "member create must succeed: {status} {created}"
+        );
+        let member_task_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing member task id: {created}"))?
+            .to_string();
+        let (status, body) = call(
+            state.clone(),
+            "DELETE",
+            &format!("/{member_task_id}"),
+            &member_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "member delete must be 403: {status} {body}"
         );
         Ok(())
     }
