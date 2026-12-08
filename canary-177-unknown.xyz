@@ -1,0 +1,8 @@
+Canario 177 (rodada 2) - arquivo sem dominio declarado.
+
+Arquivo top-level que nao casa com nenhum filtro ui, deps, shared ou docs.
+Esperado: unknown=true com predicate-quantifier some-with-excludes, advisory
+executam e os quatro required checks permanecem verdes.
+
+Referencias: https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/689
+e https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore
