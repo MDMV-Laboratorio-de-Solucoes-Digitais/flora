@@ -32,6 +32,9 @@ mensagem ou o arquivo de outro usuário.
 4. Given autor sem `message:delete` nem admin, when apaga a própria, then 403.
 5. Given admin, when apaga mensagem/arquivo de terceiro, then sucesso.
 6. Given não-autor sem admin, when edita/apaga mensagem alheia, then 403 (regra atual).
+7. Given Viewer via WebSocket (`SendMessage`), when posta, then erro
+  `FORBIDDEN` e nenhuma mensagem persistida (provado por unidade no
+  crate `flora-api`; o harness de contrato WS existente é handshake-only).
 
 ## Requirements
 
@@ -45,8 +48,11 @@ mensagem ou o arquivo de outro usuário.
 - FR-006: delete_file permite dono (regra atual) ou quem tem
   `file:delete|workspace:admin|org:admin`.
 - FR-007: contratos novos provam as matrizes de mensagens e arquivos;
-  floors messaging 11->12 e files 8->9 (total 134); nenhum papel do seed muda.
-- Fora de escopo: caminho WebSocket de postagem (follow-up nomeado).
+  floors messaging 11->12, files 8->9 e websocket 9->10 (total 135); nenhum papel do seed muda.
+- FR-008: o caminho WebSocket de postagem (`SendMessage`) exige a mesma
+  lista de `message:write`, negando com erro `FORBIDDEN/Insufficient
+  permissions` (fechamento do resíduo M1 da ACR sobre o head inicial).
+- Fora de escopo: UI permission-aware (expor permissões ao frontend).
 
 ## Success Criteria
 

@@ -17,15 +17,16 @@ Decision (mirroring 177 policies; authorship rules unchanged and kept):
 - post message: `message:write|channel:write|workspace:admin|org:admin`
 - edit own message: `message:edit|message:write|workspace:admin|org:admin`
   (author check first, unchanged)
-- delete own message: `message:delete|workspace:admin|org:admin`
-  (author check first, unchanged; admins bypass authorship for delete
-  only — see below)
+- delete message: `message:delete|workspace:admin|org:admin` — authors
+  need this list to delete their own; any holder of the list (incl.
+  admins) moderates others' messages; authorship check/message kept
+  for non-holders
 - upload file (multipart + metadata): `file:write|workspace:admin|org:admin`
 - delete file: `file:delete|workspace:admin|org:admin`; owner-without-
   delete may still delete own file (author/owner path preserved);
   admins may delete others' files (new bypass, owner rule relaxed for admins)
 
-Reads stay membership-gated, per the 177 decision.
+Reads stay membership-gated, per the 177 decision. The WebSocket post path gets the same message-write guard (ACR r1 M1 residual closed in-scope: real socket contract with an already-locked tokio-tungstenite dev-dependency).
 
 DoD: Viewer-role actor gets 403 on channel create, message post/edit/
 delete and file upload; Member flows unchanged; admin deletes another
