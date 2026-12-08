@@ -119,7 +119,9 @@ mod db {
         config: &Config,
         org_id: Uuid,
     ) -> anyhow::Result<String> {
-        seed_actor_with_permissions(state, config, org_id, json!(["task:read"])).await
+        seed_actor_with_permissions(state, config, org_id, json!(["task:read"]))
+            .await
+            .map(|(_, token)| token)
     }
 
     /// Seeds an actor in an existing org with the given role permissions (177).
@@ -128,7 +130,7 @@ mod db {
         config: &Config,
         org_id: Uuid,
         permissions: Value,
-    ) -> anyhow::Result<String> {
+    ) -> anyhow::Result<(Uuid, String)> {
         let uniq = Uuid::now_v7().simple().to_string();
         let user = PgUserRepository::new((*state.db_pool).clone())
             .create(User::new(
@@ -162,15 +164,19 @@ mod db {
                 updated_at: now,
             })
             .await?;
-        Ok(encode_token(
-            &FloraClaims::new(
-                user.id,
-                jti,
-                org_id,
-                &user.email,
-                config.app.session_ttl_secs,
+        let user_id = user.id;
+        Ok((
+            user_id,
+            encode_token(
+                &FloraClaims::new(
+                    user_id,
+                    jti,
+                    org_id,
+                    &user.email,
+                    config.app.session_ttl_secs,
+                ),
+                &config.app.jwt_secret,
             ),
-            &config.app.jwt_secret,
         ))
     }
 
@@ -1152,7 +1158,7 @@ mod db {
         );
 
         // Member matrix (177): writer creates but cannot delete.
-        let member_token =
+        let (_member_id, member_token) =
             seed_actor_with_permissions(&state, &config, alice.org_id, json!(["task:write"]))
                 .await?;
         let (status, created) = call(
@@ -1185,6 +1191,121 @@ mod db {
         anyhow::ensure!(
             status == StatusCode::FORBIDDEN,
             "member delete must be 403: {status} {body}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 178)"]
+    async fn db_task_assign_requires_permission() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let alice = seed_member(&state, &config).await?;
+        let (writer_id, writer_token) =
+            seed_actor_with_permissions(&state, &config, alice.org_id, json!(["task:write"]))
+                .await?;
+        let (_assigner_id, assigner_token) = seed_actor_with_permissions(
+            &state,
+            &config,
+            alice.org_id,
+            json!(["task:write", "task:assign"]),
+        )
+        .await?;
+
+        // Writer without task:assign cannot create a task assigned to alice.
+        let (status, body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &writer_token,
+            Some(json!({
+                "title": "atribuída sem permissão",
+                "workspace_id": alice.workspace_id,
+                "assignee_id": alice.user_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "writer assign-create must be 403: {status} {body}"
+        );
+
+        // Writer without task:assign still creates unassigned and self-assigned tasks.
+        let (status, created) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &writer_token,
+            Some(json!({
+                "title": "sem responsável",
+                "workspace_id": alice.workspace_id
+            })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "create: {status} {created}");
+        let task_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing task id: {created}"))?
+            .to_string();
+
+        let (status, body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &writer_token,
+            Some(json!({
+                "title": "para si",
+                "workspace_id": alice.workspace_id,
+                "assignee_id": writer_id.to_string()
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "writer self-assign must succeed: {status} {body}"
+        );
+
+        // Writer cannot reassign the unassigned task to alice, but can unassign.
+        let (status, body) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{task_id}"),
+            &writer_token,
+            Some(json!({ "assignee_id": alice.user_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "writer reassign must be 403: {status} {body}"
+        );
+
+        // Assigner (task:assign) assigns successfully.
+        let (status, body) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{task_id}"),
+            &assigner_token,
+            Some(json!({ "assignee_id": alice.user_id })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && body["assignee_id"] == alice.user_id,
+            "assigner reassign must succeed: {status} {body}"
+        );
+
+        // Writer can unassign (transition to null stays at write level).
+        let (status, body) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{task_id}"),
+            &writer_token,
+            Some(json!({ "assignee_id": Value::Null })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && body["assignee_id"].is_null(),
+            "writer unassign must succeed: {status} {body}"
         );
         Ok(())
     }

@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "description": "Conjunto versionado de caminhos que exigem execucao completa dos jobs advisory. Espelhado literalmente no filtro 'shared' de .github/workflows/rust.yml; check_ci_path_policy.py falha se divergirem. v2 corrige a semantica de exclusao (predicate-quantifier some-with-excludes) e inclui manifests aninhados.",
+  "predicate_quantifier": "some-with-excludes",
+  "shared": [
+    "Cargo.toml",
+    "**/Cargo.toml",
+    "Cargo.lock",
+    "**/Cargo.lock",
+    "deny.toml",
+    "supply-chain/**",
+    ".github/workflows/**",
+    "scripts/ci/**",
+    ".specify/memory/constitution.md",
+    "docs/governance/**",
+    "Dockerfile",
+    "docker-compose.yml"
+  ],
+  "docs": [
+    "docs/**",
+    "specs/**",
+    ".specify/**",
+    "**/*.md"
+  ],
+  "unknown_policy": "arquivo que nao pertence a nenhum dominio declarado (ui, deps, shared, docs) dispara execucao completa; exige predicate-quantifier some-with-excludes para que as negacoes funcionem como exclusao"
+}

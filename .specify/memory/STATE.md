@@ -1,3 +1,43 @@
+# STATE — sessão 2026-12-08 (ciclo 179 — reconciliação)
+
+**Atualizado:** 2026-12-08T16:22Z · **session_title:** `flora - reconciliação main-dev pós-693 e fechamento do ciclo 177` · **session_id:** `20261208T1500-flora-80-20-ciclo177` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Fechamento do ciclo 177 (repaginação CI B2)
+
+- PR #689 mesclado em `dev` às **2026-12-08T16:16:51Z**, merge commit `f62841c4fa37fa652f907f6235b72bb47d50ef12`, head exato `6ac82e374d3b251ee72e68ec93fa6a4c2ff246ea`, com os quatro required contexts `completed/success` nesse SHA **[EV gh api]**. Roteiro/evidência: `.specify/validations/177-ci-repaginacao-b2/`; ACR em três rodadas (r1 `INCORRECT` com bloqueio HIGH corrigido, r2 `CORRECT`, incremental `CORRECT`); canários r2 #694/#695/#696 PASS.
+- O SWE promoveu `dev → main` em `#693` (`main` @ `a523f7dc2`) enquanto o ciclo 177 fechava; por isso `main` não era ancestral de `dev`. Esta unidade 179 faz a reconciliação `main → dev` por merge, com árvore idêntica (`git diff --stat origin/dev..HEAD` vazio) **[EV]**.
+- Não houve merge de `main` nem deploy por agente. PR #697 (`feature/178-task-assign`) pertence à sessão ativa `orch-20261208T-178-assign` (heartbeat 15:49:54Z) e permanece intacto **[EV ledger]**. Estado de produção e protection segue **[NV]**.
+
+---
+
+# STATE — sessão 2026-12-08 (ciclo 177)
+
+**Atualizado:** 2026-12-08T15:10Z · **session_title:** `flora - ciclo 80/20: reconciliação 177 e repaginação CI B2` · **session_id:** `20261208T1500-flora-80-20-ciclo177` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Âncora e fechamento do ciclo 177 (reconciliação)
+
+- PR #687 (`chore/177-reconcile-main`) mesclado em `dev` às **2026-12-08T15:05:08Z**, merge commit `dceaa4663de644d8bf80017f5db85fe777e746da`, head exato `4c8b9b0eb596ca22f58d11c0ddd159bcc5834edf` com `frontend-build`/`rust-build`/`db-tests`/`dependency-review` `completed/success` **[EV gh api]**.
+- Após `git fetch --all`: `origin/dev dceaa4663`, `origin/main 25825d427`; `git merge-base --is-ancestor origin/main origin/dev` → exit 0; PRs abertos com base `dev` → zero **[EV]**. Topologia `dev → main` restaurada. Nenhum agente mesclou `main` nem executou deploy; estado de produção permanece **[NV]**.
+- ACR independente: `CORRECT`, apenas achados low/advisory; publicada em https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/687#issuecomment-7521002331. Roteiro/evidência versionados em `.specify/validations/177-reconcile-main/`.
+
+## Baseline de CI medido neste ciclo (INBOX 2026-12-08, item 1)
+
+- 100 workflow runs de `pull_request` (50 SHAs, 24 PRs mapeados), janela 2026-12-06T22:55:02Z → 2026-12-08T15:04:35Z **[EV gh api]**.
+- p50 duração do CI por PR: **8,75 min** (n=50) / **9,02 min** (n=24); runner-min por PR: média **18,57** (p50 19,50). p50 por job: `e2e-browser` 8,68 · `rust-build` 4,90 · `db-tests` 4,57 · `frontend-build` 0,80 min.
+- `changes` apareceu em 6/50 execuções; não há agregador `if: always()`; não há baseline para o padrão novo **[EV]**. `pull_requests[]` vazio nos runs; mapeamento via `/commits/{sha}/pulls` **[EV]**.
+
+## Bloco 5 — decisão 80/20 (registrada ANTES do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato escolhido:** `CI-177a` — tornar `changes` conservador: output `shared` versionado (lockfiles, `.github/workflows/**`, `scripts/ci/**`, toolchain/policy) e fallback “arquivo sem domínio ⇒ full” para os jobs advisory; manter os 4 required, proteção, secrets, deploy e cache intactos; acrescentar `schedule` nightly full.
+- **Pontuação:** impacto 4 × confiança 5 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 4 = **960/3125**. `fechamento=4`: fecha o item derivado `CI-01a` e muda a prioridade do restante de `CI-01`, cujas partes Tier 4 ficam com **DEFER documentado** (motivo: exigem operador; gatilho: autorização explícita do SWE).
+- **Consumidor nomeado:** autores de PR e mantenedores de CI do Flora — comportamento observável: PR tocando arquivo `shared` executa os jobs advisory em vez de pulá-los; arquivo sem domínio também executa; execução noturna completa passa a existir.
+- **Comando de prova:** `python3 scripts/ci/check_ci_path_policy.py` (novo, stdlib) + `python3 scripts/ci/check_gate_integrity.py` + `python3 scripts/ci/check_deploy_workflows.py --self-test` + parse YAML dos workflows.
+- **DoD:** ao final, `CI-01a` passa a `fechado`; gates locais PASS; PR mesclado em `dev` com checks required GREEN no head exato, roteiro e ACR concluídos. Itens Tier 4 permanecem registrados como DEFER, não silenciosos.
+- **Ineligíveis neste ciclo:** `BF-05`, `BF-06`, `REL-01`, `AUTHZ-01` (autorização/decisão humana), `MWG-01` (já entregue via #596 — ledger 354), `DOCS-01` (REFINAMENTO), `VER-01`/`OBS-01`/`RATE-01` (capacidade/não verificado).
+
+---
+
 # STATE — sessão 2026-11-17 (conflito add/add resolvido no merge PR #262)
 
 > Ambos os registros foram preservados integralmente, em ordem cronológica.
@@ -2304,3 +2344,17 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[EV]` Ciclo 177 (`feature/177-fine-grained-permissions`): enforcement das permissões declaradas do papel nas mutações de tarefas (create/update/import `task:write`, delete `task:delete|admin`) e notas (create/update `workspace:write|admin`, delete admin), via helper `ensure_any_permission_in_tx` em `tenant.rs`; leituras inalteradas. Contratos novos `db_viewer_cannot_write_or_delete_tasks` / `_notes` provam 403 para Viewer e sucesso para Owner; fixtures Owner pré-existentes ganham wildcard `*` (semântica de bootstrap). Locais PG18 (`flora177` descartável): notes 3/3, tasks 12/12, notifications 6/6 (fixture Member corrigida pós-ACR C1/CI RED inicial), fmt/clippy PASS, `check_gate_integrity.py` PASS (13 legs/131 contratos; tasks 11->12, notes 2->3). Evidência: `.specify/validations/177-fine-grained-permissions/evidence.md`.
 - `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` do ciclo e deploy/produção.
 - Limitação registrada: UI não oculta botões para Viewer (403 via `apiErrorMessage` existente); `task:assign` e enforcement em channels/files/messages ficam para ciclos seguintes.
+
+## Estado verificado — 2026-12-08 (ciclo 178 — task:assign; em curso)
+
+- `[EV]` Drenagem: PRs #689-#692 (sessão paralela ativa, heartbeat 15:30Z) GREEN porém BEHIND e de dono ativo — preservados intocados, não herdados; #693 segue aguardando o SWE.
+- `[EV]` Ciclo 178 (`feature/178-task-assign`): enforcement de `task:assign|workspace:admin|org:admin` nas transições de atribuição de tarefas (create com outro responsável; PATCH que troca o responsável não-nulo) — self-assign e unassign permanecem no nível de escrita. Papel Member ganha `task:assign`/`TaskAssign` nos dois sites de criação (`org.rs`, `dev-seed.sql`); fixture Member de `notifications` ganha `task:assign`. Contratos PG18 em DB descartável `flora178`: tasks 13/13 (novo `db_task_assign_requires_permission`), notes 3/3, notifications 6/6; fmt/clippy PASS; `check_gate_integrity.py` PASS (13 legs/132; tasks 12->13). Evidência: `.specify/validations/178-task-assign/evidence.md`.
+- `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` do ciclo e deploy/produção.
+- Limitação registrada: UI ainda não é permission-aware (follow-up: expor permissões ao frontend); enforcement em channels/files/messages segue como follow-up.
+
+
+## Estado verificado — 2026-12-08 (ciclo 178 — fechamento; append-only)
+
+- `[EV]` ACR r1 do #697: CORRECT (C0/H0/M1/L2). M1 endereçado com migração de dados `20261208000001_member_task_assign.sql` (backfill de `task:assign`/`TaskAssign` em papéis Member builtin já persistidos; provada em `flora180`: UPDATE 1 e idempotente no 2º run). Branch atualizada com `dev` pós-#689/#698 (merge limpo `dc1f5d405`); contratos tasks 13/13, notifications 6/6, notes 3/3 em PG18 descartável; oracle 132 PASS. Evidência: `.specify/validations/178-task-assign/evidence.md`.
+- `[EV]` Reconciliação 179 herdada e mergeada via #698 (`dev@ab9d48faf`; `main` ancestral de `dev` exit 0); sessão paralela anterior concluída (#689 mergeado, canários fechados) — nenhum path alheio tocado além da herança formal registrada no ledger.
+- `[NV]` CI remoto no head final do #697, ACR r2 incremental, promoção `dev -> main` do ciclo e deploy/produção.

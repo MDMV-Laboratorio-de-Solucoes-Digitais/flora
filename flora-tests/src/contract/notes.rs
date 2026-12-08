@@ -113,7 +113,9 @@ mod db {
         config: &Config,
         org_id: Uuid,
     ) -> anyhow::Result<String> {
-        seed_actor_with_permissions(state, config, org_id, json!(["workspace:read"])).await
+        seed_actor_with_permissions(state, config, org_id, json!(["workspace:read"]))
+            .await
+            .map(|(_, token)| token)
     }
 
     /// Seeds an actor in an existing org with the given role permissions (177).
@@ -122,7 +124,7 @@ mod db {
         config: &Config,
         org_id: Uuid,
         permissions: Value,
-    ) -> anyhow::Result<String> {
+    ) -> anyhow::Result<(Uuid, String)> {
         let uniq = Uuid::now_v7().simple().to_string();
         let user = PgUserRepository::new((*state.db_pool).clone())
             .create(User::new(
@@ -156,15 +158,19 @@ mod db {
                 updated_at: now,
             })
             .await?;
-        Ok(encode_token(
-            &FloraClaims::new(
-                user.id,
-                jti,
-                org_id,
-                &user.email,
-                config.app.session_ttl_secs,
+        let user_id = user.id;
+        Ok((
+            user_id,
+            encode_token(
+                &FloraClaims::new(
+                    user_id,
+                    jti,
+                    org_id,
+                    &user.email,
+                    config.app.session_ttl_secs,
+                ),
+                &config.app.jwt_secret,
             ),
-            &config.app.jwt_secret,
         ))
     }
 
@@ -522,7 +528,7 @@ mod db {
         );
 
         // Member matrix (177): writer creates but cannot delete.
-        let member_token =
+        let (_member_id, member_token) =
             seed_actor_with_permissions(&state, &config, alice.org_id, json!(["workspace:write"]))
                 .await?;
         let (status, created) = call(
