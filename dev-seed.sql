@@ -110,7 +110,7 @@ VALUES (
         "WorkspaceRead", "WorkspaceWrite",
         "ChannelRead", "ChannelWrite",
         "MessageRead", "MessageWrite",
-        "TaskRead", "TaskWrite",
+        "TaskRead", "TaskWrite", "TaskAssign",
         "FileRead", "FileWrite",
         "SearchRead",
         "NotificationRead", "NotificationWrite",
