@@ -30,6 +30,7 @@ mod db {
 
     struct Seed {
         workspace_id: String,
+        org_id: Uuid,
         token: String,
     }
 
@@ -59,8 +60,10 @@ mod db {
                 &format!("noteorg-{uniq}"),
             ))
             .await?;
+        let mut role = Role::new(org.id, "Owner");
+        role.permissions = json!(["*"]);
         let role = PgRoleRepository::new((*state.db_pool).clone())
-            .create(Role::new(org.id, "Owner"))
+            .create(role)
             .await?;
         let _membership = PgMembershipRepository::new((*state.db_pool).clone())
             .create(Membership::new(user.id, org.id, role.id))
@@ -98,8 +101,61 @@ mod db {
         );
         Ok(Seed {
             workspace_id: workspace.id.to_string(),
+            org_id: org.id,
             token,
         })
+    }
+
+    /// Seeds a read-only Viewer in an existing org (cycle 177): membership
+    /// without any write permission.
+    async fn seed_viewer(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+    ) -> anyhow::Result<String> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(User::new(
+                &format!("note-viewer-{uniq}@example.test"),
+                "Note Viewer",
+            ))
+            .await?;
+        let mut role = Role::new(org_id, "Viewer");
+        role.permissions = json!(["workspace:read"]);
+        let role = PgRoleRepository::new((*state.db_pool).clone())
+            .create(role)
+            .await?;
+        let _membership = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org_id, role.id))
+            .await?;
+        let jti = format!("jti-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _session = PgSessionRepository::new((*state.db_pool).clone())
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org_id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        Ok(encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org_id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        ))
     }
 
     fn app(state: AppState) -> axum::Router {
@@ -355,6 +411,100 @@ mod db {
         anyhow::ensure!(
             status == StatusCode::OK && kept["title"] == "privada",
             "note must survive foreign attempts: {status} {kept}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 177)"]
+    async fn db_viewer_cannot_write_or_delete_notes() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let alice = seed_member(&state, &config).await?;
+        let viewer_token = seed_viewer(&state, &config, alice.org_id).await?;
+
+        let (status, created) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &alice.token,
+            Some(json!({
+                "workspace_id": alice.workspace_id,
+                "title": "Comprometida"
+            })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "create: {status} {created}");
+        let note_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing note id: {created}"))?
+            .to_string();
+
+        // Viewer can read (membership) but cannot write or delete (177).
+        let (status, listed) = call(
+            state.clone(),
+            "GET",
+            &format!("/?workspace_id={}", alice.workspace_id),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "viewer list: {status} {listed}");
+
+        let (status, body) = call(
+            state.clone(),
+            "POST",
+            "/",
+            &viewer_token,
+            Some(json!({
+                "workspace_id": alice.workspace_id,
+                "title": "intrusa"
+            })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer create must be 403: {status} {body}"
+        );
+
+        let (status, body) = call(
+            state.clone(),
+            "PATCH",
+            &format!("/{note_id}"),
+            &viewer_token,
+            Some(json!({ "title": "hackeada" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer patch must be 403: {status} {body}"
+        );
+
+        let (status, body) = call(
+            state.clone(),
+            "DELETE",
+            &format!("/{note_id}"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer delete must be 403: {status} {body}"
+        );
+
+        let (status, kept) = call(
+            state.clone(),
+            "GET",
+            &format!("/{note_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && kept["title"] == "Comprometida",
+            "note must survive viewer attempts: {status} {kept}"
         );
         Ok(())
     }
