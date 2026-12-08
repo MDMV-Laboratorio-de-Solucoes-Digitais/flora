@@ -184,6 +184,10 @@ jobs:
   db-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # 181: publish this job's own proof on success, as the other required jobs do.
+    permissions:
+      contents: read
+      statuses: write
     services:
       postgres:
         image: postgres:18
