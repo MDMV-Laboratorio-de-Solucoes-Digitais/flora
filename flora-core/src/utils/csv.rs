@@ -28,6 +28,33 @@ pub fn write_row(fields: &[&str]) -> String {
         .join(",")
 }
 
+/// Characters a spreadsheet may interpret as the start of a formula.
+const FORMULA_PREFIXES: [char; 4] = ['=', '+', '-', '@'];
+
+/// Prefixes `'` when the value would be interpreted as a spreadsheet formula
+/// (CWE-1236). Pair with [`restore_formula`] on import.
+#[must_use]
+pub fn neutralize_formula(value: &str) -> String {
+    if value.starts_with(FORMULA_PREFIXES) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    }
+}
+
+/// Reverses [`neutralize_formula`].
+///
+/// A value that legitimately starts with `'` followed by a formula character
+/// is indistinguishable from a neutralized one and loses the quote; that
+/// ambiguity is inherent to the mitigation and is documented.
+#[must_use]
+pub fn restore_formula(value: &str) -> &str {
+    value
+        .strip_prefix('\'')
+        .filter(|rest| rest.starts_with(FORMULA_PREFIXES))
+        .unwrap_or(value)
+}
+
 /// Parses RFC 4180 CSV into records.
 ///
 /// Blank trailing lines are ignored; a record with a single empty field in
@@ -104,7 +131,7 @@ fn finish_record(records: &mut Vec<Vec<String>>, record: &mut Vec<String>, field
 
 #[cfg(test)]
 mod tests {
-    use super::{escape_field, parse, write_row};
+    use super::{escape_field, neutralize_formula, parse, restore_formula, write_row};
 
     #[test]
     fn escapes_only_when_needed() {
@@ -139,6 +166,23 @@ mod tests {
                 vec!["1".to_string(), "2".to_string()]
             ]
         );
+    }
+
+    #[test]
+    fn formula_guard_round_trips() {
+        for value in [
+            "=SUM(A1)", "+1", "- bugfix", "@user", "normal", "'texto", "",
+        ] {
+            assert_eq!(restore_formula(&neutralize_formula(value)), value);
+        }
+    }
+
+    #[test]
+    fn restores_only_the_exported_prefix() {
+        assert_eq!(restore_formula("'=x"), "=x");
+        assert_eq!(restore_formula("'texto"), "'texto");
+        assert_eq!(restore_formula("texto"), "texto");
+        assert_eq!(restore_formula("''=x"), "''=x");
     }
 
     #[test]

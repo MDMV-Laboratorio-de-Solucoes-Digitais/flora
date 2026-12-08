@@ -2265,3 +2265,11 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - **DoD**: membro cria/lista/lê/edita/exclui nota do seu workspace; outra org não vê; UI com editor + preview escapado. Prova: 2 contratos DB, gates e unit do renderer.
 - **Evidência `[EV]`**: fmt/clippy/workspace 185 passed; notes 2/2 em PG18; gate PASS 13 legs/128; frontend 0/0, lint 0, 134 unit. `[NV]` e2e remoto.
 - **Rollback**: reverter merge; tabela `notes` pode permanecer sem uso.
+
+## Ciclo 173 — round-trip do CSV de tarefas (2026-12-07)
+
+- **session_title**: `flora - round-trip do CSV de tarefas (173)` · **session_id**: `orch-20261207T-173-csv-roundtrip` · branch `feature/173-csv-roundtrip` sobre `github/dev@c7562b904`.
+- **Decisão 80/20**: `CORREÇÃO` · score 3×5×2×1×1 = **30/3125**. Bug de dados do #643 L2: o import gravava o `'` de neutralização.
+- **DoD**: `restore_formula(neutralize_formula(v)) == v` para `= + - @`, `'texto` preservado, e contrato de import cria `=SUM(A1)` de `'=SUM(A1)`. Prova: unit + contrato + gates.
+- **Evidência `[EV]`**: fmt/clippy 0; workspace 187 passed/129 ignored; contrato de import 1/1 em PG18; gate PASS 128 (sem mudança de piso). `[NV]` e2e remoto.
+- **Rollback**: reverter merge.
