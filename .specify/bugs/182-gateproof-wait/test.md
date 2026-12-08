@@ -10,3 +10,8 @@ Remote: PR required checks SUCCESS on final head; the push-to-dev
 docker-staging run after merge is the live proof that the verifier now
 waits (expected: poll attempts > 1 or immediate PASS with proofs already
 landed, then image build + webhook steps proceed).
+
+- 182b regression `proof from earlier successful run`: proof published by
+  run 123, latest same-SHA run is 999 (also successful) -> PASS; the
+  pre-existing `target_url run id from another run` negative (999 not
+  among successful runs) still fails.

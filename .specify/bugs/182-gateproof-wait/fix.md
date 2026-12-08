@@ -15,3 +15,7 @@
   on token-variable detection.
 - `scripts/ci/check_deploy_workflows.py`: canonical line/step updated;
   new self-test mutation `wait pin removed` proves the pin is enforced.
+
+- 182b: run-id cross-check widened from latest-run-only to all
+  completed/success runs of the job on the SHA (evaluate only; acceptance
+  semantics otherwise unchanged).
