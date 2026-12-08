@@ -4,6 +4,9 @@ on:
   push:
     branches: [dev, main]
   merge_group:
+  # Nightly full run: permanent safety net for weak path selection (cycle 177).
+  schedule:
+    - cron: '17 3 * * *'
 
 concurrency:
   group: ci-${{ github.ref }}
