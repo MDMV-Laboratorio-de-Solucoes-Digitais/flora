@@ -1,0 +1,3 @@
+# Validate (R4) — 189 channel-restore-ui
+
+Status: approved by roadmap execution (evidence.md): contrato messaging 14/14 em PG18 descartável (gated 403/200, isolamento org/workspace, ordem `deleted_at desc`, round-trip restore); fmt/clippy/deny/build/cargo test --workspace verdes; oracle 139 (messaging 14) + deploy-workflows verdes; frontend check/lint/build + Vitest server 153/153 verdes; E2E seed-flow 2 passed (7.3m) com fluxo apagar→seção excluídos→axe WCAG 2.2 AA sem achados→restaurar→mensagem visível e captura real `03b-channel-restored.png` (sha256 registrado). Remote required checks + ACR independente no PR head completam a elegibilidade de merge.
