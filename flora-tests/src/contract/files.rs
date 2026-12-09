@@ -133,7 +133,6 @@ mod db_files {
         org: Organization,
         workspace: Workspace,
         token: String,
-        #[expect(dead_code, reason = "seed fixture retained for symmetry/debug")]
         user_id: Uuid,
     }
 
