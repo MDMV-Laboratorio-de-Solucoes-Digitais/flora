@@ -72,6 +72,7 @@ PENDING_MARKERS = (
     "status='in_progress'",
     "status='queued'",
     "status='pending'",
+    "not yet decidable",
 )
 
 
@@ -282,10 +283,30 @@ def evaluate(
                 elif not expected_runs:
                     notes.append(f"{job}: check-run exposes no run URL; run id not cross-checked [NV]")
                 elif published_run not in expected_runs:
-                    failures.append(
-                        f"{job}: proof target_url run {published_run} does not match "
-                        f"check-run run(s) {sorted(expected_runs)}"
-                    )
+                    # 182c: a mismatch can be transient in the same snapshot
+                    # the proof was just published — the publishing run's
+                    # check-run may not read completed/success yet while a
+                    # newer run already does. Such a mismatch is pending
+                    # (the poll re-checks); a stable mismatch (publishing
+                    # run completed and absent) still fails immediately.
+                    if any(
+                        run.get("status") != "completed"
+                        and published_run in check_run_ids(run)
+                        for run in same_sha_runs
+                    ) and not any(
+                        run.get("status") == "completed"
+                        and published_run in check_run_ids(run)
+                        for run in same_sha_runs
+                    ):
+                        failures.append(
+                            f"{job}: proof run {published_run} not yet completed/success "
+                            f"in check-runs; not yet decidable"
+                        )
+                    else:
+                        failures.append(
+                            f"{job}: proof target_url run {published_run} does not match "
+                            f"check-run run(s) {sorted(expected_runs)}"
+                        )
 
         if latest_run is None:
             failures.append(
@@ -676,6 +697,38 @@ def self_test() -> int:
         failures.append(
             f"in-progress proofs must PASS after landing ({live_failures!r}, "
             f"attempts={live_attempts}, timeout={live_timeout})"
+        )
+
+    # 182c (live run 48199829221): the proof was just published, but its own
+    # run's check-run snapshot still reads in_progress while a newer
+    # PR-triggered run already completed. The mismatch is transient: the
+    # poll must wait (pending), then PASS once the snapshot settles.
+    transient_runs = [
+        check_run(
+            "frontend-build", status_value="in_progress", conclusion=None,
+            html_url="https://github.com/acme/flora/actions/runs/123/job/1",
+        ),
+        check_run(
+            "frontend-build", created=t1,
+            html_url="https://github.com/acme/flora/actions/runs/999/job/2",
+        ),
+    ] + push_runs[1:]
+    transient_failures, _ = evaluate(
+        "push", sha, tree, push_statuses, transient_runs, repo="acme/flora"
+    )
+    if not is_pending(transient_failures):
+        failures.append(
+            f"transient proof-run mismatch must be pending (182c): {transient_failures!r}"
+        )
+    transient_clock = Clock()
+    transient_done, _, transient_attempts, transient_timeout = poll_for_proof(
+        sequence([(push_statuses, transient_runs), complete]), check, 1800,
+        sleep=transient_clock.sleep, clock=transient_clock,
+    )
+    if transient_done or transient_timeout or transient_attempts != 2:
+        failures.append(
+            f"transient mismatch must PASS once settled ({transient_done!r}, "
+            f"attempts={transient_attempts}, timeout={transient_timeout})"
         )
 
     # Fail fast: a completed failure anywhere stops the poll immediately.
