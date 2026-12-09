@@ -16,6 +16,7 @@ but `is_pending` rejected the `status='in_progress'` lines.
 | 6 remote | PR required checks + independent ACR | recorded on the PR | see PR | GitHub URL |
 | 7 live post-merge (1st attempt) | push run 48155718036 after #704 merge | FAIL at 20:38:09Z after correct polling (4 attempts, deadline 1800s): `proof target_url run 48155717998 does not match check-run run(s) ['48155732581']` — second defect (proof bound to latest run only) | FAIL -> 182b | https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions/runs/48155718036 |
 | 8 182b fix | run-id cross-check over all successful same-SHA runs + regression `proof from earlier successful run` | self-test PASS; deploy oracles PASS | PASS (local) | terminal |
-| 9 live post-182b | next dev push (or rerun 48155718036) build-and-push | pending merge of 182b | [NV] until then | run URL post-merge |
+| 9 live post-182b | push run 48155718036-primeira tentativa pos-#704 | FAIL (defeito 2, ver passo 7) | FAIL -> 182b | https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions/runs/48155718036 |
+| 10 live final | push run 48199829200 (dev@5ccc989d6, pos-#705) | `gate-proof: PASS`, `proof poll: 11 attempt(s), deadline 1800s` as 00:57:16Z; GHCR login/build/webhook executaram; run `completed/success` as 00:59:49Z | PASS | https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions/runs/48199829200 |
 
 No UI surface: browser capture dispensed (CI scripts/workflows only).
