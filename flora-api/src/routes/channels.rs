@@ -60,6 +60,21 @@ const MESSAGE_DELETE_PERMISSIONS: &[Permission] = &[
     Permission::OrgAdmin,
 ];
 
+/// Channel-delete policy (185): channel deleters, or any admin. Until now
+/// `channel:delete` was declared but enforced nowhere (no route consulted it).
+const CHANNEL_DELETE_PERMISSIONS: &[Permission] = &[
+    Permission::ChannelDelete,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// Request body for renaming a channel (185).
+#[derive(Debug, Deserialize)]
+pub struct RenameChannelRequest {
+    /// The new channel name (trimmed; 1..=255 chars).
+    pub name: String,
+}
+
 /// Query params for listing channels in a workspace.
 #[derive(Debug, Deserialize)]
 pub struct ListChannelsQuery {
@@ -281,6 +296,8 @@ pub fn create_channels_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_channels))
         .route("/", post(create_channel))
+        .route("/{channel_id}", patch(rename_channel))
+        .route("/{channel_id}", delete(delete_channel))
         .route("/{channel_id}/messages", get(list_messages))
         .route("/{channel_id}/messages", post(post_message))
         .route("/{channel_id}/messages/{msg_id}", patch(edit_message))
@@ -404,6 +421,102 @@ async fn create_channel(
     let created = finish_tenant_tx(tenant, outcome).await?;
     tracing::info!(channel_id = %created.id, workspace_id = %workspace_id, user_id = %user_id, "Channel created");
     Ok((StatusCode::CREATED, Json(ChannelResponse::from(created))))
+}
+
+/// `PATCH /api/v1/channels/{channel_id}` — Renames a channel (185).
+///
+/// Requires `channel:write` (or admin). Cross-org channels return the
+/// same `ChannelNotAccessible` as message reads (no existence oracle
+/// beyond the existing convention).
+async fn rename_channel(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path(channel_id): Path<Uuid>,
+    Json(req): Json<RenameChannelRequest>,
+) -> Result<Json<ChannelResponse>> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let user_id = auth.user_id;
+    let name = req.name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 255 {
+        return Err(Error::Validation {
+            field: "name".to_string(),
+            message: "channel name must be 1..=255 characters".to_string(),
+        });
+    }
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let channel = PgChannelRepository::find_by_id_in_tx(tenant.executor(), channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        if channel.organization_id != org_id {
+            return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        }
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            CHANNEL_WRITE_PERMISSIONS,
+        )
+        .await?;
+        let updated =
+            PgChannelRepository::update_name_in_tx(tenant.executor(), org_id, channel_id, &name)
+                .await?
+                .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        Ok(Json(ChannelResponse::from(updated)))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
+}
+
+/// `DELETE /api/v1/channels/{channel_id}` — Deletes a channel (185).
+///
+/// Requires `channel:delete` (or admin). Messages cascade via the FK.
+/// Cross-org channels return `ChannelNotAccessible`, like reads.
+async fn delete_channel(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path(channel_id): Path<Uuid>,
+) -> Result<StatusCode> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let channel = PgChannelRepository::find_by_id_in_tx(tenant.executor(), channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        if channel.organization_id != org_id {
+            return Err(Error::ChannelNotAccessible(channel_id.to_string()));
+        }
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            CHANNEL_DELETE_PERMISSIONS,
+        )
+        .await?;
+        let deleted =
+            PgChannelRepository::delete_in_tx(tenant.executor(), org_id, channel_id).await?;
+        if !deleted {
+            return Err(Error::ChannelNotFound(channel_id.to_string()));
+        }
+        Ok(())
+    }
+    .await;
+
+    let () = finish_tenant_tx(tenant, outcome).await?;
+    tracing::info!(channel_id = %channel_id, user_id = %user_id, "Channel deleted");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /api/v1/channels/{channel_id}/messages` — List messages in a channel.
