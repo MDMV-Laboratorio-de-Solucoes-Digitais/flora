@@ -2423,3 +2423,8 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[NV]` CI remoto, ACR, promoção e deploy.
 - `[EV]` Execução 185: rotas + repo _in_tx + contrato (messaging 13/13) + UI gated; suítes completas verdes em PG18 descartável `flora185`.
 - `[EV]` ACR r1 do #716 INCORRECT (H1: confirmação de delete/draft vazavam entre canais; M1: delete relendo seleção pós-await) — corrigidos na mesma entrega ($effect de reset + target capturado; contrato +oversize/missing). Backend/repo/pisos já estavam corretos na r1.
+
+## Estado verificado — 2026-12-09 (ciclo 186 — fonte única de permissões; em curso)
+
+- Decisão 80/20 (v5 §F/3125): `policy` canônica — impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 4 × risco⁻¹ 5 = **600**. Consumidor: toda rota de mutação (drift entre cópias é o risco nomeado em 3 ACRs). DoD: definição única por lista em flora-core, suíte DB completa verde sem mudar expectativas, board sem select de responsável para quem não tem task:assign.
+- `[EV]` Execução 186: listas centralizadas em `flora-core` (grep = definição única), suíte DB completa **138/138 verde sem mudar expectativas**, board gated por task:assign; clippy workspace 0.
