@@ -464,8 +464,18 @@ mod db_search {
             "cross-org leak: {body}"
         );
 
+        assert_soft_deleted_channel_hidden(
+            &state,
+            &app,
+            &seed_a.token,
+            seed_a.org.id,
+            ch_a,
+            visible,
+        )
+        .await?;
+
         let (status, body) = authed_get_json(
-            app,
+            app.clone(),
             "/search?q=del019".to_string(),
             &seed_a.token,
             seed_a.org.id,
@@ -479,6 +489,55 @@ mod db_search {
 
         assert_tenant_guc_bound_and_not_leaked(&state, seed_a.org.id).await?;
 
+        Ok(())
+    }
+
+    /// 187: messages of a soft-deleted channel vanish from search while
+    /// the rows survive, and surface again once the flag is cleared.
+    async fn assert_soft_deleted_channel_hidden(
+        state: &AppState,
+        app: &Router,
+        token: &str,
+        org_id: Uuid,
+        channel_id: Uuid,
+        visible: Uuid,
+    ) -> anyhow::Result<()> {
+        // Soft-deleted channel (187): its messages must vanish from search
+        // even though the rows survive; clearing the flag brings them back.
+        let _ =
+            sqlx::query("UPDATE channels SET is_deleted = TRUE, deleted_at = NOW() WHERE id = $1")
+                .bind(channel_id)
+                .execute(state.db_pool.as_ref())
+                .await?;
+        let (status, body) =
+            authed_get_json(app.clone(), "/search?q=vis019".to_string(), token, org_id).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "search deleted-channel: {status} {body}"
+        );
+        anyhow::ensure!(
+            body["results"]
+                .as_array()
+                .is_some_and(|arr| arr.iter().all(|r| r["id"] != visible.to_string())),
+            "messages of a soft-deleted channel must not surface: {body}"
+        );
+        let _ =
+            sqlx::query("UPDATE channels SET is_deleted = FALSE, deleted_at = NULL WHERE id = $1")
+                .bind(channel_id)
+                .execute(state.db_pool.as_ref())
+                .await?;
+        let (status, body) =
+            authed_get_json(app.clone(), "/search?q=vis019".to_string(), token, org_id).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "search restored-channel: {status} {body}"
+        );
+        anyhow::ensure!(
+            body["results"]
+                .as_array()
+                .is_some_and(|arr| arr.iter().any(|r| r["id"] == visible.to_string())),
+            "messages must surface again after channel restore: {body}"
+        );
         Ok(())
     }
 

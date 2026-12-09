@@ -179,6 +179,10 @@ async fn search_pg(
             FROM messages m, q
             WHERE m.organization_id = $1
               AND m.is_deleted = false
+              AND (m.channel_id IS NULL OR EXISTS (
+                    SELECT 1 FROM channels c
+                    WHERE c.id = m.channel_id AND NOT c.is_deleted
+                  ))
               AND q.tsq IS NOT NULL
               AND q.tsq <> ''::tsquery
               AND m.search_tsv @@ q.tsq

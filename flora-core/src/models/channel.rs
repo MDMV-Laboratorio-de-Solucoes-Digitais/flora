@@ -48,6 +48,10 @@ pub struct Channel {
     pub created_at: DateTime<Utc>,
     /// When the channel was last updated.
     pub updated_at: DateTime<Utc>,
+    /// Soft-delete flag (187): deleted channels are invisible to reads.
+    pub is_deleted: bool,
+    /// When the channel was soft-deleted, if ever.
+    pub deleted_at: Option<DateTime<Utc>>,
 }
 
 impl Channel {
@@ -68,6 +72,8 @@ impl Channel {
             channel_type,
             created_at: now,
             updated_at: now,
+            is_deleted: false,
+            deleted_at: None,
         }
     }
 }

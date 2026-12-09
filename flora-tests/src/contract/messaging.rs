@@ -1330,7 +1330,7 @@ mod db_messaging {
         let app = channels_app(state.clone());
         let channel_id = insert_channel(&state, seed.workspace.id, seed.org.id, "geral").await?;
 
-        // A message so the cascade can be proven after delete.
+        // A message so preservation after soft-delete can be proven.
         let (status, on_channel) = authed_json(
             app.clone(),
             "POST",
@@ -1483,7 +1483,7 @@ mod db_messaging {
             "cross-org delete: {status}"
         );
 
-        // Admin (wildcard) deletes; messages cascade away.
+        // Admin (wildcard) deletes — soft (187): rows survive, reads 404.
         let (_admin, admin_token) = seed_actor(&state, &config, seed.org.id, json!(["*"])).await?;
         let (status, _) = authed_json(
             app.clone(),
@@ -1494,16 +1494,166 @@ mod db_messaging {
         )
         .await?;
         anyhow::ensure!(status == StatusCode::NO_CONTENT, "admin delete: {status}");
-        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE id = $1")
-            .bind(channel_id)
-            .fetch_one(&*state.db_pool)
-            .await?;
-        anyhow::ensure!(remaining == 0, "channel must be gone: {remaining} rows");
-        let msgs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE channel_id = $1")
-            .bind(channel_id)
-            .fetch_one(&*state.db_pool)
-            .await?;
-        anyhow::ensure!(msgs == 0, "messages must cascade: {msgs} rows");
+
+        // Soft-delete proof (187): the channel row and its messages survive,
+        // marked deleted with a timestamp — nothing cascades anymore.
+        let (is_deleted, deleted_at_present, msg_count): (bool, bool, i64) = sqlx::query_as(
+            "SELECT c.is_deleted, c.deleted_at IS NOT NULL, \
+                    (SELECT COUNT(*) FROM messages m WHERE m.channel_id = c.id) \
+             FROM channels c WHERE c.id = $1",
+        )
+        .bind(channel_id)
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            is_deleted && deleted_at_present && msg_count == 1,
+            "soft delete must preserve channel+messages: deleted={is_deleted} at={deleted_at_present} msgs={msg_count}"
+        );
+
+        // Reads treat it as gone: messages 404, list omits it, re-delete 404.
+        let (status, _) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels/{channel_id}/messages"),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "deleted channel messages: {status}"
+        );
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels?workspace_id={}", seed.workspace.id),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK
+                && !listed
+                    .as_array()
+                    .is_some_and(|arr| arr.iter().any(|c| c["name"] == "anuncios")),
+            "deleted channel must be omitted from list: {status} {listed}"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}"),
+            &admin_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "re-delete of soft-deleted must be 404: {status}"
+        );
+
+        // Writes to a soft-deleted channel are refused like a missing one
+        // (187): post and rename both resolve through the live-only lookup.
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &seed.token,
+            Some(json!({ "content": "nao deve gravar" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "post to deleted channel must be 404: {status}"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            Some(json!({ "name": "zumbi" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "rename of deleted channel must be 404: {status}"
+        );
+
+        // Cross-org restore is 404 (org-scoped deleted lookup) and must not
+        // resurrect the channel — the member restore below proves it stayed
+        // deleted until then.
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/restore"),
+            &other.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "cross-org restore must be 404: {status}"
+        );
+
+        // Viewer cannot restore (403); Member (channel:write) can (187).
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/restore"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer restore must be 403: {status}"
+        );
+        let (status, restored) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/restore"),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && restored["name"] == "anuncios",
+            "member restore must succeed: {status} {restored}"
+        );
+
+        // Restored: messages readable again, flag cleared, second restore 404.
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels/{channel_id}/messages"),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && listed.as_array().is_some_and(|arr| arr.len() == 1),
+            "restored messages must be readable: {status} {listed}"
+        );
+        let (is_deleted_back, deleted_at_cleared): (bool, bool) =
+            sqlx::query_as("SELECT is_deleted, deleted_at IS NULL FROM channels WHERE id = $1")
+                .bind(channel_id)
+                .fetch_one(&*state.db_pool)
+                .await?;
+        anyhow::ensure!(
+            !is_deleted_back && deleted_at_cleared,
+            "restore must clear flag and timestamp"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/restore"),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "restore of a live channel must be 404: {status}"
+        );
         Ok(())
     }
 }
