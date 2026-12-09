@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{Channel, Message, Notification, NotificationType, User};
+use flora_core::models::{Channel, Message, Notification, NotificationType, Permission, User};
 use flora_core::repositories::{
     PgChannelRepository, PgMembershipRepository, PgMessageRepository, PgNotificationRepository,
     PgUserRepository, PgWorkspaceRepository,
@@ -26,6 +26,39 @@ use sqlx::PgConnection;
 use crate::AppState;
 use crate::extractors::AuthExtractor;
 use crate::realtime::{self, HubEnvelope, MessageEventPayload, RealtimeEvent, resolve_sender_name};
+use crate::tenant::ensure_any_permission_in_tx;
+
+/// Channel-creation policy (181): channel writers, or any admin.
+const CHANNEL_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::ChannelWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// Message-post policy (181): message writers (or channel writers), or any admin.
+const MESSAGE_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::MessageWrite,
+    Permission::ChannelWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// Message-edit policy (181): editors (or writers), or any admin. Authorship
+/// is still required and checked separately before this guard.
+const MESSAGE_EDIT_PERMISSIONS: &[Permission] = &[
+    Permission::MessageEdit,
+    Permission::MessageWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// Message-delete policy (181): deleters, or any admin. Admins may moderate
+/// (delete) other users' messages; authors need this list to delete their own.
+const MESSAGE_DELETE_PERMISSIONS: &[Permission] = &[
+    Permission::MessageDelete,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
 
 /// Query params for listing channels in a workspace.
 #[derive(Debug, Deserialize)]
@@ -343,6 +376,16 @@ async fn create_channel(
             ));
         }
 
+        // 181: creating a channel requires the declared write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            CHANNEL_WRITE_PERMISSIONS,
+        )
+        .await?;
+
         let channel = Channel {
             id: Uuid::now_v7(),
             workspace_id,
@@ -448,6 +491,16 @@ async fn post_message(
         if let Some(parent_id) = req.thread_id {
             validate_thread_parent_in_tx(tenant.executor(), org_id, channel_id, parent_id).await?;
         }
+
+        // 181: posting requires the declared message/channel write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            MESSAGE_WRITE_PERMISSIONS,
+        )
+        .await?;
 
         let mut message = Message::new(channel_id, org_id, user_id, &req.content);
         message.thread_id = req.thread_id;
@@ -604,6 +657,15 @@ async fn edit_message(
         if existing.sender_id != user_id {
             return Err(Error::Forbidden("Not the message author".to_string()));
         }
+        // 181: editing also requires the declared edit/write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            MESSAGE_EDIT_PERMISSIONS,
+        )
+        .await?;
         if req.content.trim().is_empty() {
             return Err(Error::Validation {
                 field: "content".to_string(),
@@ -661,9 +723,25 @@ async fn delete_message(
         if existing.channel_id != channel_id || existing.organization_id != org_id {
             return Err(Error::MessageNotFound(msg_id.to_string()));
         }
-        if existing.sender_id != user_id {
-            return Err(Error::Forbidden("Not the message author".to_string()));
-        }
+        // 181: authors need delete permission (or admin); admins moderate
+        // other users' messages. Non-author without the list stays 403 with
+        // the pre-existing authorship message (no permission oracle); only a
+        // Forbidden guard denial is remapped — real DB errors propagate.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            MESSAGE_DELETE_PERMISSIONS,
+        )
+        .await
+        .map_err(|err| {
+            if existing.sender_id == user_id || !matches!(err, Error::Forbidden(_)) {
+                err
+            } else {
+                Error::Forbidden("Not the message author".to_string())
+            }
+        })?;
 
         PgMessageRepository::soft_delete_in_tx(tenant.executor(), msg_id).await?;
         let deleted = PgMessageRepository::find_by_id_in_tx(tenant.executor(), msg_id)

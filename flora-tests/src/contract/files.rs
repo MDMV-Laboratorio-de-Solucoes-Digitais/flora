@@ -199,7 +199,9 @@ mod db_files {
                 .await?
         };
 
-        let role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let mut role = Role::new(org.id, "Member");
+        role.permissions = serde_json::json!(["file:write", "file:read"]);
+        let role = role_repo.create(role).await?;
         let _ = membership_repo
             .create(Membership::new(user.id, org.id, role.id))
             .await?;
@@ -241,6 +243,71 @@ mod db_files {
             user_id: user.id,
             user,
             org,
+            workspace,
+            token,
+        })
+    }
+
+    /// Seeds an actor in an existing org with explicit role permissions (181).
+    async fn seed_actor_org(
+        state: &AppState,
+        config: &Config,
+        org: &Organization,
+        permissions: Value,
+    ) -> anyhow::Result<Seed> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let workspace_repo = PgWorkspaceRepository::new((*state.db_pool).clone());
+        let user = user_repo
+            .create(User::new(
+                &format!("file-actor181-{uniq}@example.test"),
+                "File Actor 181",
+            ))
+            .await?;
+        let mut role = Role::new(org.id, "Actor181");
+        role.permissions = permissions;
+        let role = role_repo.create(role).await?;
+        let _ = membership_repo
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
+        let workspace = workspace_repo
+            .create(Workspace::new(org.id, &format!("WS {uniq}"), None))
+            .await?;
+        let jti = format!("jti-f181-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _ = session_repo
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org.id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let token = jwt::encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org.id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        Ok(Seed {
+            user_id: user.id,
+            user,
+            org: org.clone(),
             workspace,
             token,
         })
@@ -998,6 +1065,109 @@ mod db_files {
             count_files_in_dir(&files_dir).await?,
             1,
             "only the accepted upload has a stored blob"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 181)"]
+    async fn db_viewer_cannot_upload_and_admin_deletes_file() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_user_org_workspace(&state, &config).await?;
+        let viewer =
+            seed_actor_org(&state, &config, &seed.org, serde_json::json!(["file:read"])).await?;
+        let admin = seed_actor_org(&state, &config, &seed.org, serde_json::json!(["*"])).await?;
+        let app = files_app(state.clone());
+
+        // Viewer upload (multipart) is denied at the preflight guard (181).
+        let boundary = "flora-181-boundary";
+        let body = multipart_body(
+            boundary,
+            &[],
+            Some(("file", "intruso.txt", "text/plain", b"nope")),
+        );
+        let req = Request::builder()
+            .method("POST")
+            .uri(format!(
+                "/api/v1/files/upload?workspace_id={}",
+                seed.workspace.id
+            ))
+            .header("authorization", format!("Bearer {}", viewer.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(
+            resp.status(),
+            StatusCode::FORBIDDEN,
+            "viewer upload must be 403"
+        );
+
+        // Viewer metadata-only upload is denied by the same policy (181 L2).
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/files")
+            .header("authorization", format!("Bearer {}", viewer.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::json!({
+                    "workspace_id": seed.workspace.id,
+                    "name": "meta.txt",
+                    "file_type": "text/plain",
+                    "size_bytes": 3
+                })
+                .to_string(),
+            ))?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(
+            resp.status(),
+            StatusCode::FORBIDDEN,
+            "viewer metadata upload must be 403"
+        );
+
+        // Member uploads (fixture role carries file:write); owner deletes own.
+        let file_id = upload_test_file(
+            &app,
+            &seed.token,
+            seed.org.id,
+            seed.workspace.id,
+            "member.txt",
+            b"hello",
+        )
+        .await?;
+
+        // Viewer (non-owner, no file:delete) cannot delete it.
+        let req = Request::builder()
+            .method("DELETE")
+            .uri(format!("/api/v1/files/{file_id}"))
+            .header("authorization", format!("Bearer {}", viewer.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .body(Body::empty())?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(
+            resp.status(),
+            StatusCode::FORBIDDEN,
+            "viewer delete must be 403"
+        );
+
+        // Admin moderates: deletes another user's file (181 bypass).
+        let req = Request::builder()
+            .method("DELETE")
+            .uri(format!("/api/v1/files/{file_id}"))
+            .header("authorization", format!("Bearer {}", admin.token))
+            .header("x-organization-id", seed.org.id.to_string())
+            .body(Body::empty())?;
+        let resp = app.clone().oneshot(req).await?;
+        assert_eq!(
+            resp.status(),
+            StatusCode::NO_CONTENT,
+            "admin delete must succeed"
         );
         Ok(())
     }

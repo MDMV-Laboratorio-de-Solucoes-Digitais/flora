@@ -15,7 +15,7 @@ mod db_websocket {
     };
     use flora_core::{
         config::Config,
-        models::{Organization, Session, User},
+        models::{Membership, Organization, Session, User},
         repositories::{
             PgFileRepository, PgMembershipRepository, PgMessageRepository,
             PgNotificationRepository, PgOrganizationRepository, PgRoleRepository,
@@ -526,6 +526,224 @@ mod db_websocket {
             status == StatusCode::UNAUTHORIZED,
             "expected 401, got {status}"
         );
+        Ok(())
+    }
+
+    /// Seeds a member (user+org+membership+session) with explicit role permissions.
+    async fn seed_member_ws(
+        state: &AppState,
+        config: &Config,
+        label: &str,
+        permissions: serde_json::Value,
+    ) -> anyhow::Result<(User, Organization, String)> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let user = user_repo
+            .create(User::new(
+                &format!("ws181-{label}-{uniq}@example.test"),
+                "WS 181 User",
+            ))
+            .await?;
+        let org = org_repo
+            .create(Organization::new(
+                &format!("WS181 {label} {uniq}"),
+                &format!("ws181-{label}-{uniq}"),
+            ))
+            .await?;
+        let mut role = flora_core::models::Role::new(org.id, "Actor181");
+        role.permissions = permissions;
+        let role = role_repo.create(role).await?;
+        let _ = membership_repo
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
+        let jti = format!("jti-ws181-{}", Uuid::now_v7());
+        seed_session(
+            state,
+            user.id,
+            org.id,
+            &jti,
+            true,
+            Utc::now() + Duration::seconds(3600),
+        )
+        .await?;
+        Ok((
+            user.clone(),
+            org.clone(),
+            token_for(config, user.id, &jti, org.id, &user.email),
+        ))
+    }
+
+    /// Seeds an additional member in an existing org (same role permissions).
+    async fn seed_extra_member_ws(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+        label: &str,
+        permissions: serde_json::Value,
+    ) -> anyhow::Result<String> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let user = user_repo
+            .create(User::new(
+                &format!("ws181-{label}-{uniq}@example.test"),
+                "WS 181 Extra",
+            ))
+            .await?;
+        let mut role = flora_core::models::Role::new(org_id, "Actor181X");
+        role.permissions = permissions;
+        let role = role_repo.create(role).await?;
+        let _ = membership_repo
+            .create(Membership::new(user.id, org_id, role.id))
+            .await?;
+        let jti = format!("jti-ws181x-{}", Uuid::now_v7());
+        seed_session(
+            state,
+            user.id,
+            org_id,
+            &jti,
+            true,
+            Utc::now() + Duration::seconds(3600),
+        )
+        .await?;
+        Ok(token_for(config, user.id, &jti, org_id, &user.email))
+    }
+
+    async fn send_and_collect(
+        addr: std::net::SocketAddr,
+        token: &str,
+        channel_id: Uuid,
+        content: &str,
+    ) -> anyhow::Result<String> {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::{
+            Message as WsMessage, client::IntoClientRequest, http::HeaderValue,
+        };
+        let url = format!("ws://{addr}/api/v1/ws");
+        let mut request = url
+            .into_client_request()
+            .map_err(|e| anyhow::anyhow!("bad ws request: {e}"))?;
+        let _ = request.headers_mut().insert(
+            "Authorization",
+            HeaderValue::from_str(&format!("Bearer {token}"))
+                .map_err(|_| anyhow::anyhow!("bad auth header"))?,
+        );
+        let (mut socket, _response) = tokio_tungstenite::connect_async(request)
+            .await
+            .map_err(|e| anyhow::anyhow!("ws connect failed: {e}"))?;
+        let payload = serde_json::json!({
+            "type": "SendMessage",
+            "payload": { "channel_id": channel_id, "content": content, "thread_id": null }
+        });
+        socket
+            .send(WsMessage::Text(payload.to_string().into()))
+            .await
+            .map_err(|e| anyhow::anyhow!("ws send failed: {e}"))?;
+        let mut collected = String::new();
+        let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(5);
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(remaining, socket.next()).await {
+                Ok(Some(Ok(WsMessage::Text(text)))) => {
+                    // Presence broadcasts can arrive before the direct
+                    // response; keep reading until the expected frame.
+                    collected.push_str(&text);
+                    if collected.contains("FORBIDDEN") || collected.contains("MessageSent") {
+                        break;
+                    }
+                }
+                Ok(Some(Ok(_))) => {}
+                Ok(None | Some(Err(_))) | Err(_) => break,
+            }
+        }
+        let _ = socket.close(None).await;
+        Ok(collected)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 181)"]
+    async fn db_ws_send_message_requires_write_permission() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (_viewer, org, viewer_token) = seed_member_ws(
+            &state,
+            &config,
+            "viewer",
+            serde_json::json!(["message:read"]),
+        )
+        .await?;
+        let writer_token = seed_extra_member_ws(
+            &state,
+            &config,
+            org.id,
+            "writer",
+            serde_json::json!(["message:write"]),
+        )
+        .await?;
+
+        let uniq = Uuid::now_v7().simple().to_string();
+        let ws_id = Uuid::now_v7();
+        let channel_id = Uuid::now_v7();
+        let _ = sqlx::query("INSERT INTO workspaces (id, organization_id, name) VALUES ($1,$2,$3)")
+            .bind(ws_id)
+            .bind(org.id)
+            .bind(format!("WS181 {uniq}"))
+            .execute(state.db_pool.as_ref())
+            .await?;
+        let _ = sqlx::query(
+            "INSERT INTO channels (id, workspace_id, organization_id, name, type)
+             VALUES ($1,$2,$3,$4,$5)",
+        )
+        .bind(channel_id)
+        .bind(ws_id)
+        .bind(org.id)
+        .bind("ws181")
+        .bind("Public")
+        .execute(state.db_pool.as_ref())
+        .await?;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        let server_state = state.clone();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, ws_router(server_state)).await;
+        });
+
+        // Viewer over WebSocket: FORBIDDEN error frame, nothing persisted (181).
+        let denied = send_and_collect(addr, &viewer_token, channel_id, "intrusa").await?;
+        anyhow::ensure!(
+            denied.contains("FORBIDDEN") && denied.contains("Insufficient permissions"),
+            "viewer ws must be denied forbidden: {denied}"
+        );
+        let persisted: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE channel_id = $1")
+                .bind(channel_id)
+                .fetch_one(state.db_pool.as_ref())
+                .await?;
+        anyhow::ensure!(persisted == 0, "viewer ws message must not persist");
+
+        // Writer over WebSocket: message event frame and a persisted row.
+        let allowed = send_and_collect(addr, &writer_token, channel_id, "permitida").await?;
+        anyhow::ensure!(
+            allowed.contains("MessageSent"),
+            "writer ws must be saved: {allowed}"
+        );
+        let persisted: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE channel_id = $1")
+                .bind(channel_id)
+                .fetch_one(state.db_pool.as_ref())
+                .await?;
+        anyhow::ensure!(persisted == 1, "writer ws message must persist");
+
+        server.abort();
         Ok(())
     }
 }

@@ -142,7 +142,9 @@ mod db_messaging {
                 &format!("msgorg-{uniq}"),
             ))
             .await?;
-        let role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let mut role = Role::new(org.id, "Member");
+        role.permissions = json!(["channel:write", "message:write", "message:edit"]);
+        let role = role_repo.create(role).await?;
         let _ = membership_repo
             .create(Membership::new(user.id, org.id, role.id))
             .await?;
@@ -568,6 +570,61 @@ mod db_messaging {
             .create(Membership::new(user.id, org_id, role_id))
             .await?;
         let jti = format!("jti-b-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _ = session_repo
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org_id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let token = jwt::encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org_id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        Ok((user, token))
+    }
+
+    /// Seeds an actor in an existing org with explicit role permissions (181).
+    async fn seed_actor(
+        state: &AppState,
+        config: &Config,
+        org_id: Uuid,
+        permissions: Value,
+    ) -> anyhow::Result<(User, String)> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let user = user_repo
+            .create(User::new(
+                &format!("actor181-{uniq}@example.test"),
+                "Actor 181",
+            ))
+            .await?;
+        let mut role = Role::new(org_id, "Actor181");
+        role.permissions = permissions;
+        let role = role_repo.create(role).await?;
+        let _ = membership_repo
+            .create(Membership::new(user.id, org_id, role.id))
+            .await?;
+        let jti = format!("jti-181-{}", Uuid::now_v7());
         let now = Utc::now();
         let _ = session_repo
             .create(Session {
@@ -1059,6 +1116,203 @@ mod db_messaging {
         .fetch_one(&pool)
         .await?;
         anyhow::ensure!(persisted == 0, "reply to deleted parent persisted");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 181)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers Viewer denial, writer flows and admin moderation"
+    )]
+    async fn db_viewer_cannot_write_channels_or_messages() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let app = channels_app(state.clone());
+        let (_viewer, viewer_token) = seed_actor(
+            &state,
+            &config,
+            seed.org.id,
+            json!(["channel:read", "message:read"]),
+        )
+        .await?;
+        let (_writer, writer_token) = seed_actor(
+            &state,
+            &config,
+            seed.org.id,
+            json!(["channel:write", "message:write", "message:edit"]),
+        )
+        .await?;
+        let (_admin, admin_token) = seed_actor(&state, &config, seed.org.id, json!(["*"])).await?;
+
+        // Viewer cannot create a channel (181); Member/writer can (201 is
+        // proven by the seed_member flows elsewhere; here the writer path).
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            "/channels".to_string(),
+            &viewer_token,
+            Some(json!({ "workspace_id": seed.workspace.id, "name": "intruso" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer create channel must be 403: {status} {body}"
+        );
+
+        let (status, created) = authed_json(
+            app.clone(),
+            "POST",
+            "/channels".to_string(),
+            &writer_token,
+            Some(json!({ "workspace_id": seed.workspace.id, "name": "geral181" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::CREATED,
+            "writer create channel must succeed: {status} {created}"
+        );
+        let channel_id = created["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing channel id: {created}"))?
+            .to_string();
+
+        // Viewer can read (membership) but cannot post.
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels/{channel_id}/messages"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "viewer list: {status} {listed}");
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &viewer_token,
+            Some(json!({ "content": "intrusa" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer post must be 403: {status} {body}"
+        );
+
+        // Writer posts; Viewer cannot edit it (not author), writer edits own.
+        let (status, msg) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &writer_token,
+            Some(json!({ "content": "original" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "post: {status} {msg}");
+        let msg_id = msg["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing message id: {msg}"))?
+            .to_string();
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}/messages/{msg_id}"),
+            &viewer_token,
+            Some(json!({ "content": "hackeada" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer edit must be 403: {status} {body}"
+        );
+
+        // Non-author Viewer delete: still 403 (authorship remap is internal;
+        // the wire body is the generic sanitized forbidden — see error.rs).
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}/messages/{msg_id}"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer delete must be 403: {status} {body}"
+        );
+
+        // Author with channel:write (posts via the list) but neither
+        // message:edit nor message:write cannot edit own message (181 L2).
+        let (_noedit, noedit_token) =
+            seed_actor(&state, &config, seed.org.id, json!(["channel:write"])).await?;
+        let (status, own) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &noedit_token,
+            Some(json!({ "content": "mine" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "noedit post: {status} {own}");
+        let own_id = own["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing own message id: {own}"))?
+            .to_string();
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}/messages/{own_id}"),
+            &noedit_token,
+            Some(json!({ "content": "edited without permission" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without message:edit/message:write-list must be 403: {status} {body}"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}/messages/{msg_id}"),
+            &writer_token,
+            Some(json!({ "content": "editada" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "writer edit: {status} {body}");
+
+        // Author without message:delete cannot delete own message (403);
+        // admin moderates (204) — authorship bypass only for the delete list.
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}/messages/{msg_id}"),
+            &writer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without delete perm must be 403: {status} {body}"
+        );
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}/messages/{msg_id}"),
+            &admin_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NO_CONTENT,
+            "admin moderation delete must succeed: {status} {body}"
+        );
         Ok(())
     }
 }

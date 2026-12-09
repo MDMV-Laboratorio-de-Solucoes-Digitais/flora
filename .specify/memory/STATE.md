@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-08 (ciclo 181 — Tier 4, fatia 1: prova de gate)
+
+**Atualizado:** 2026-12-08T18:05Z · **session_title:** `flora - Tier 4: prova de gate do mesmo SHA no deploy` · **session_id:** `20261208T1800-flora-tier4-181` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `T4-181a` — cada required job publica um status `gate-proof/<tree>/<job>` somente após sucesso no mesmo SHA; os quatro deploy workflows falham fechado antes de login/build/webhook quando a prova não existe ou diverge. Mantém gatilhos, required contexts e proteção intactos nesta fatia.
+- **Pontuação:** impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 3 = **900/3125**. Fecha o item `CI-04a` (deploy sem prova de gate) e muda a prioridade do restante.
+- **Consumidor nomeado:** operador de deploy e autores de PR que dependem de deploy correto por SHA.
+- **Comportamento observável:** com SHA/tree divergentes ou prova ausente, o job de deploy falha antes de publicar imagem/chamar webhook; com prova válida, continua.
+- **Comando de prova:** `python3 scripts/ci/check_deploy_workflows.py` e `--self-test`; mutações em cópia temporária (prova removida, prova depois do login, SHA trocado, tree divergente) devem falhar com exit 1.
+- **DoD:** `CI-04a` fechado; PR mesclado em `dev` com required GREEN, roteiro e ACR; agregador `if: always()` e pools de cache ficam para fatias seguintes; nenhuma mudança de proteção nesta fatia.
+
+---
+
 # STATE — sessão 2026-12-08 (ciclo 179 — reconciliação)
 
 **Atualizado:** 2026-12-08T16:22Z · **session_title:** `flora - reconciliação main-dev pós-693 e fechamento do ciclo 177` · **session_id:** `20261208T1500-flora-80-20-ciclo177` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
@@ -2358,3 +2374,26 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[EV]` ACR r1 do #697: CORRECT (C0/H0/M1/L2). M1 endereçado com migração de dados `20261208000001_member_task_assign.sql` (backfill de `task:assign`/`TaskAssign` em papéis Member builtin já persistidos; provada em `flora180`: UPDATE 1 e idempotente no 2º run). Branch atualizada com `dev` pós-#689/#698 (merge limpo `dc1f5d405`); contratos tasks 13/13, notifications 6/6, notes 3/3 em PG18 descartável; oracle 132 PASS. Evidência: `.specify/validations/178-task-assign/evidence.md`.
 - `[EV]` Reconciliação 179 herdada e mergeada via #698 (`dev@ab9d48faf`; `main` ancestral de `dev` exit 0); sessão paralela anterior concluída (#689 mergeado, canários fechados) — nenhum path alheio tocado além da herança formal registrada no ledger.
 - `[NV]` CI remoto no head final do #697, ACR r2 incremental, promoção `dev -> main` do ciclo e deploy/produção.
+
+## Estado verificado — 2026-12-08 (ciclo 181 — canais/arquivos; em curso)
+
+- `[EV]` Drenagem: #699 mergeado pelo SWE (17:56Z); PR #701 (reconciliação pós-#699) GREEN/CLEAN com dono ativo (ACR 18:46Z) — preservado intocado; mergeou durante o ciclo e esta branch fez fast-forward para `dev@afc2caed7`.
+- `[EV]` Ciclo 181 (`feature/181-channel-file-permissions`): enforcement das permissões declaradas nas mutações de canais/mensagens (create `channel:write`; post `message:write|channel:write`; edit `message:edit|message:write` com autoria mantida; delete `message:delete` com bypass admin) e arquivos (upload `file:write`; delete dono-ou-`file:delete|admin`). Seed Member já detém as permissões (sem migração). Contratos PG18 em DB descartável `flora181`: messaging 12/12 (novo `db_viewer_cannot_write_channels_or_messages`), files 9/9 (novo `db_viewer_cannot_upload_and_admin_deletes_file`), notifications 6/6 (fixture +`message:write`), regressões search/websocket/dms/tasks/notes verdes; fmt/clippy/oracle (13 legs/134) PASS. Evidência: `.specify/validations/181-channel-file-permissions/evidence.md`.
+- `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` do ciclo e deploy/produção.
+- Limitações registradas: caminho WebSocket de postagem sem o guard HTTP (follow-up nomeado); UI não permission-aware; leituras seguem por membership (decisão 177).
+
+- `[EV]` ACR r1 do #702: CORRECT com M1 residual (postagem WebSocket sem guard) + 4 lows — todos endereçados na mesma entrega: guard `message:write` no caminho WS com contrato de socket real (`db_ws_send_message_requires_write_permission`, viewer recebe frame FORBIDDEN e nada persiste; writer recebe `MessageSent`), guard de escrita no preflight de upload (antes de estágio), remapeamento só de `Forbidden` nas deleções, e gaps de contrato fechados (viewer delete, autor sem edit, upload metadata). Suítes finais em `flora181`: websocket 10/10, messaging 12/12, files 9/9, notifications 6/6, dms/search/tasks/notes verdes; oracle 135 PASS; clippy/fmt/deny PASS (lockfile +2 linhas — mesma versão já resolvida).
+
+## Estado verificado — 2026-12-08 (ciclo 182 — gate-proof wait; em curso)
+
+- `[EV]` Causa raiz viva (run 48148900448): `proof poll: 1 attempt(s), deadline 600s` — o wait engajava (GH_TOKEN ok), mas `is_pending()` não classificava `status='in_progress'` como pendente, então o poll saía na 1ª tentativa enquanto rust-build/db-tests rodavam (proofs aterrissaram 20:03-20:05Z). Deploys de dev vermelhos desde o #700 (18:37/18:51/20:01Z).
+- `[EV]` Ciclo 182 (`fix/182-gateproof-wait-window`): `is_pending` cobre indecisos com fail-fast em falha completa; deadline 1800s pinado na linha canônica dos 4 workflows; `workflow_dispatch` espera; token via GITHUB_TOKEN/GH_TOKEN/GH_ENTERPRISE_TOKEN. Regressão fiel à forma viva no self-test. Locais: gate-proof self-test PASS, deploy-workflows + self-test PASS (mutação `wait pin removed`), integrity 135 PASS, path-policy PASS. Evidência: `.specify/validations/182-gateproof-wait-window/evidence.md`.
+- `[NV]` CI remoto no head do PR, ACR independente, prova viva pós-merge (push em dev) e promoção `dev -> main`.
+
+- `[EV]` Prova viva parcial (run 48155718036, 20:38Z): o poll agora espera de verdade (4 tentativas, deadline 1800s), mas revelou o 2º defeito — o cross-check de run-id comparava o proof só com o run mais recente (PR-merge `48155732581`), rejeitando o proof válido do run de push (`48155717998`). Correção 182b na mesma branch: aceitar o run id de qualquer run completed/success do job no SHA (regressão no self-test). [NV] prova viva final aguarda merge.
+
+- `[EV]` Prova viva FINAL (2026-12-09T00:57Z): push run `48199829200` em `dev@5ccc989d6` (pós-#705) — `gate-proof: PASS` após `proof poll: 11 attempt(s), deadline 1800s`; login GHCR, build e webhook executaram; run `completed/success`. Deploys de dev voltam a funcionar com o verificador esperando os proofs. ACR do #705 CORRECT (C0/H0/M0/L3; L1 endereçado com fixture de run falho). Promoção #703 segue aguardando o SWE — agora com o caminho de deploy destravado nos dois lados (dev provado; main usa o mesmo verificador).
+
+- `[EV]` Irmão web no mesmo push (`48199829221`, 00:57:14Z) falhou por corrida residual do snapshot: proof recém-publicado cujo run ainda lia `in_progress` enquanto o run PR-merge já completara — mismatch não-pendente encerrou o poll 2s antes do run da API passar. Correção 182c: mismatch transitório (`not yet decidable`) é pendente; mismatch estável continua fail-fast. [NV] prova viva aguarda merge.
+
+- `[EV]` Prova viva 182c (2026-12-09T01:29Z): runs de push `48204653000` (api) e `48204652971` (web) em `dev@c56a309e1` — ambos `gate-proof: PASS` (10 tentativas) e `completed/success`; o web, que falhou no snapshot transitório às 00:57Z, deploya limpo. ACR do #707 CORRECT (C0/H0/M0/L3; L2 endurecido no head final). Ciclo 182 fechado; promoção #703 segue com o SWE (caminho de deploy destravado em dev; em `main` o mesmo verificador vale).

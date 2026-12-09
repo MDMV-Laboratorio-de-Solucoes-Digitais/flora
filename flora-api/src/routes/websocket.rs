@@ -17,7 +17,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use flora_core::models::Message;
+use flora_core::error::Error as CoreError;
+use flora_core::models::{Message, Permission};
 use flora_core::repositories::{
     PgChannelRepository, PgDmRepository, PgMessageRepository, PgUserRepository,
 };
@@ -380,8 +381,17 @@ async fn validate_dm_participant(
     }
 }
 
+/// Message-post policy for the WebSocket path (181): same list as HTTP post.
+const WS_MESSAGE_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::MessageWrite,
+    Permission::ChannelWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
 enum PersistWsOutcome {
     Forbidden,
+    InsufficientPermissions,
     Saved(Message),
 }
 
@@ -402,6 +412,20 @@ async fn persist_ws_message_in_tx(
         };
         if channel.organization_id != org_id {
             return Ok(PersistWsOutcome::Forbidden);
+        }
+        // 181: WebSocket posting enforces the same write permission as HTTP.
+        match crate::tenant::ensure_any_permission_in_tx(
+            &*state,
+            tx.executor(),
+            org_id,
+            user_id,
+            WS_MESSAGE_WRITE_PERMISSIONS,
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(CoreError::Forbidden(_)) => return Ok(PersistWsOutcome::InsufficientPermissions),
+            Err(err) => return Err(err),
         }
         if let Some(tid) = thread_id {
             crate::routes::channels::validate_thread_parent_in_tx(
@@ -505,6 +529,10 @@ async fn handle_unsubscribe_dm(
 }
 
 /// Handle sending a message to a channel.
+#[expect(
+    clippy::too_many_lines,
+    reason = "empty-content check, persist dispatch and best-effort publish share one error path"
+)]
 async fn handle_send_message(
     socket: &mut WebSocket,
     state: &AppState,
@@ -529,6 +557,14 @@ async fn handle_send_message(
             .await
         {
             Ok(PersistWsOutcome::Saved(saved)) => saved,
+            Ok(PersistWsOutcome::InsufficientPermissions) => {
+                let response = WsServerMessage::Error {
+                    code: "FORBIDDEN".to_string(),
+                    message: "Insufficient permissions".to_string(),
+                };
+                let _ = send_ws_response(socket, response).await;
+                return;
+            }
             Ok(PersistWsOutcome::Forbidden) => {
                 tracing::warn!(
                     %user_id,

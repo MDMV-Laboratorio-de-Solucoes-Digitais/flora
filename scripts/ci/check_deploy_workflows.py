@@ -7,7 +7,10 @@ would make a deploy silent, cross-environment, or able to skip the webhook:
 unfiltered/wrong-branch push triggers, missing branch guards, reused webhook
 secrets, shared image tags, cancellation of an in-flight deploy, a
 `continue-on-error` deploy step, or a missing-webhook step that would let a run
-look green while skipping the deploy.
+look green while skipping the deploy. Cycle 181 adds a gate-proof requirement:
+the `check_gate_proof.py` line must be exact, use a full checkout, and run
+before login/build/webhook, so a deploy cannot publish an image without proof
+that the required checks succeeded on the same SHA/tree.
 
 Stdlib only: no PyYAML, no network, no GitHub API in the CI path.
 
@@ -20,6 +23,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +61,29 @@ OTHER_TRIGGERS = {"pull_request", "schedule", "workflow_run", "repository_dispat
 DEPLOY_IF = "github.event_name == 'push' || inputs.deploy"
 FAIL_CLOSED_IF = f"if: ${{{{ ({DEPLOY_IF}) && env.DEPLOY_WEBHOOK == '' }}}}"
 WEBHOOK_IF = f"if: ${{{{ {DEPLOY_IF} }}}}"
+
+# 182: the wait is pinned explicitly in the canonical line (1800s) so the
+# deadline never depends on token-variable detection; the script default
+# matches. Any deviation (different SHA, tree override, other flags) is
+# rejected below.
+GATE_PROOF_LINE = (
+    '        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" '
+    '--repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME" --wait-seconds 1800'
+)
+GATE_PROOF_STEP = """      - name: Gate proof (same SHA/tree)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --event "$GITHUB_EVENT_NAME" --wait-seconds 1800
+"""
+CHECKOUT_WITH_HISTORY = re.compile(
+    r"uses: actions/checkout@v4\s*\n\s*with:\s*\n\s*fetch-depth: 0"
+)
+PROOF_BEFORE = (
+    ("the fail-closed webhook guard", "      - name: Fail closed when the deploy webhook is missing"),
+    ("GHCR login", "uses: docker/login-action"),
+    ("image build", "uses: docker/build-push-action"),
+    ("the Coolify webhook", "- name: Trigger Coolify"),
+)
 
 
 def _on_block(text: str) -> list[str]:
@@ -162,6 +189,20 @@ def validate_text(filename: str, text: str) -> list[str]:
         errors.append(f"{filename}: continue-on-error makes the deploy step vacuous")
     if "packages: write" not in text:
         errors.append(f"{filename}: packages: write permission is required for GHCR push")
+
+    # 181: gate-proof verifier, full history, and ordering before any side effect.
+    if "  checks: read" not in text:
+        errors.append(f"{filename}: checks: read permission is required to verify check-runs")
+    if CHECKOUT_WITH_HISTORY.search(text) is None:
+        errors.append(f"{filename}: checkout must use fetch-depth: 0 to resolve the SHA's tree")
+    if GATE_PROOF_LINE not in text:
+        errors.append(f"{filename}: canonical gate-proof verifier line is missing or altered")
+    else:
+        proof_at = text.index(GATE_PROOF_LINE)
+        for label, step_marker in PROOF_BEFORE:
+            step_at = text.find(step_marker)
+            if step_at >= 0 and proof_at > step_at:
+                errors.append(f"{filename}: gate-proof verifier runs after {label}")
     return errors
 
 
@@ -194,6 +235,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  checks: read
   packages: write
 jobs:
   build-and-push:
@@ -202,13 +244,26 @@ jobs:
     env:
       DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_STAGING_API_DEPLOY_WEBHOOK }}
     steps:
-      - name: Fail closed when the deploy webhook is missing
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+""" + GATE_PROOF_STEP + """      - name: Fail closed when the deploy webhook is missing
         if: ${{ (github.event_name == 'push' || inputs.deploy) && env.DEPLOY_WEBHOOK == '' }}
         run: echo "::error::COOLIFY_STAGING_API_DEPLOY_WEBHOOK is not configured; refusing a deploy that would silently skip."
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
       - name: Trigger deploy
         if: ${{ github.event_name == 'push' || inputs.deploy }}
         run: echo ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging
 """
+
+
+def _gate_proof_after_login(text: str) -> str:
+    """Move the verifier below the GHCR login action, keeping all other lines."""
+    moved = text.replace(GATE_PROOF_STEP, "", 1)
+    login = "        uses: docker/login-action@v3\n"
+    return moved.replace(login, login + GATE_PROOF_STEP, 1)
 
 
 def self_test() -> int:
@@ -256,9 +311,22 @@ def self_test() -> int:
             "        run: echo ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:latest",
         ),
         "foreign environment tag": ("flora:staging", "flora:production"),
+        # 181: the four gate-proof mutations named in the approved plan.
+        "gate proof removed": (GATE_PROOF_STEP, ""),
+        "gate proof after login": _gate_proof_after_login,
+        "SHA swapped in verifier": ('--sha "$GITHUB_SHA"', '--sha "$GITHUB_REF"'),
+        "tree divergence accepted": (
+            GATE_PROOF_LINE,
+            '        run: python3 scripts/ci/check_gate_proof.py --sha "$GITHUB_SHA" '
+            '--repo "$GITHUB_REPOSITORY" --tree "$GITHUB_REF"',
+        ),
+        # 182: the explicit wait pin is part of the canonical line.
+        "wait pin removed": (" --wait-seconds 1800", ""),
+        "checks read removed": ("  checks: read\n", ""),
+        "shallow checkout": ("          fetch-depth: 0\n", ""),
     }
-    for label, (old, new) in mutations.items():
-        mutated = SELF_TEST_BASE.replace(old, new)
+    for label, change in mutations.items():
+        mutated = change(SELF_TEST_BASE) if callable(change) else SELF_TEST_BASE.replace(*change)
         if mutated == SELF_TEST_BASE:
             failures.append(f"mutation {label!r} did not change the fixture")
         elif not validate_text(filename, mutated):
