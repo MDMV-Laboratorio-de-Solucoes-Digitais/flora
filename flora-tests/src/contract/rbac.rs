@@ -866,4 +866,113 @@ mod db {
         )
         .await
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 183)"]
+    async fn db_my_role_permissions_canonicalizes_and_isolates() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+
+        // Canonical actor: task:write only (no org:read — /roles/me is
+        // membership-gated, unlike GET /roles).
+        let actor = seed_member(&state, &config, &[Permission::TaskWrite]).await?;
+        let (status, body) = request(&state, "GET", "/me", Some(&actor.token), None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "me: {status} {body}");
+        anyhow::ensure!(
+            body["role_id"] == actor.role.id.to_string()
+                && body["role_name"] == "ContractRole"
+                && body["permissions"] == serde_json::json!(["task:write"]),
+            "canonical me: {body}"
+        );
+
+        // Wildcard expands to the full canonical set (never leaks "*").
+        let wild = seed_member(&state, &config, &[Permission::OrgAdmin]).await?;
+        // Overwrite with raw wildcard JSONB (seed_member cannot add "*").
+        let _ = sqlx::query("UPDATE roles SET permissions = '[\"*\"]'::jsonb WHERE id = $1")
+            .bind(wild.role.id)
+            .execute(&*state.db_pool)
+            .await?;
+        let (status, body) = request(&state, "GET", "/me", Some(&wild.token), None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "wild me: {status} {body}");
+        let perms = body["permissions"]
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("permissions must be an array: {body}"))?;
+        anyhow::ensure!(
+            perms.len() == 27
+                && !perms.iter().any(|p| p == "*")
+                && perms.iter().any(|p| p == "task:assign"),
+            "wildcard must expand to the full canonical set: {body}"
+        );
+
+        // Legacy PascalCase seed names map to canonical; unknown drops.
+        let legacy = seed_member(&state, &config, &[Permission::TaskRead]).await?;
+        let _ = sqlx::query(
+            "UPDATE roles SET permissions = '[\"TaskWrite\", \"OrganizationRead\", \"BogusPerm\"]'::jsonb WHERE id = $1",
+        )
+        .bind(legacy.role.id)
+        .execute(&*state.db_pool)
+        .await?;
+        let (status, body) = request(&state, "GET", "/me", Some(&legacy.token), None).await?;
+        anyhow::ensure!(status == StatusCode::OK, "legacy me: {status} {body}");
+        let got: Vec<&str> = body["permissions"]
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("permissions must be an array: {body}"))?
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        anyhow::ensure!(
+            got.contains(&"task:write") && got.contains(&"org:read") && got.len() == 2,
+            "legacy must canonicalize and drop unknowns: {body}"
+        );
+
+        // Non-member token (valid user, no membership in session org) -> 403.
+        let outsider = seed_member(&state, &config, &[Permission::TaskRead]).await?;
+        let plain_user = PgUserRepository::new((*state.db_pool).clone())
+            .create(User::new(
+                &format!("outsider-{}@example.test", uuid::Uuid::now_v7()),
+                "Outsider",
+            ))
+            .await?;
+        let jti = format!("jti-out-{}", uuid::Uuid::now_v7());
+        let now = Utc::now();
+        let _session = PgSessionRepository::new((*state.db_pool).clone())
+            .create(Session {
+                id: uuid::Uuid::now_v7(),
+                user_id: plain_user.id,
+                organization_id: outsider.org.id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let outsider_token = encode_token(
+            &FloraClaims::new(
+                plain_user.id,
+                jti,
+                outsider.org.id,
+                &plain_user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        let (status, body) = request(&state, "GET", "/me", Some(&outsider_token), None).await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-member me must be 403: {status} {body}"
+        );
+
+        // Cross-org isolation: the actor's token only ever sees its own org
+        // role (session org is authoritative).
+        let (status, body) = request(&state, "GET", "/me", Some(&actor.token), None).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && body["role_id"] == actor.role.id.to_string(),
+            "actor me must stay scoped: {status} {body}"
+        );
+        Ok(())
+    }
 }
