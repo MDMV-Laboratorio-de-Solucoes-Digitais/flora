@@ -579,15 +579,16 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 		await expect(aliceEditedRealtimeRow).toHaveCount(1);
 		await expect(aliceEditedRealtimeRow.getByText(t['chat.edited'], { exact: true })).toBeVisible();
 
-		// Live delete: Bob deletes his message; Alice must drop the row without reloading.
-		await editedRealtimeRow.getByRole('button', { name: /Excluir mensagem/ }).click();
-		await editedRealtimeRow.getByRole('button', { name: t['chat.deleteConfirm'] }).click();
+		// 184: Bob is Member without message:delete — the delete affordance
+		// must be absent for his own message (server would 403; DMs have no
+		// peer-moderation bypass). Alice's own-message delete above retains
+		// delete coverage; here the row must simply survive.
+		await expect(editedRealtimeRow.getByRole('button', { name: /Excluir mensagem/ })).toHaveCount(
+			0
+		);
 		await expect(
 			bobPage.locator('article[data-message-id]', { hasText: editedRealtimeMessage })
-		).toHaveCount(0);
-
-		await expect(page.locator('article[data-message-id]')).toHaveCount(0);
-		await expect(page.getByText(t['dms.noMessages'])).toBeVisible();
+		).toHaveCount(1);
 		await capture(page, '20-dm-realtime-edit-delete.png');
 
 		// Presence snapshot: Alice reloads /dms while Bob's socket is live;
