@@ -245,6 +245,10 @@
 				isConfirmingChannelDelete = false;
 				renameDraft = '';
 			}
+			// 189: the just-deleted channel must show up in the deleted section.
+			void loadDeletedChannels().catch(() => {
+				deletedChannels = [];
+			});
 		} catch (error) {
 			errorMessage = apiErrorMessage(error, 'error.deleteChannel');
 		} finally {
