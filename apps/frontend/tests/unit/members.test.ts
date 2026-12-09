@@ -3,6 +3,7 @@ import { t } from '$lib/i18n';
 import { MemberStore } from '$lib/state/MemberStore.svelte';
 import {
 	canManageMember,
+	isAccountExistsConflict,
 	toOrganizationMemberItem,
 	validateAddMemberForm
 } from '$lib/utils/members';
@@ -35,6 +36,17 @@ describe('member utilities', () => {
 			roleName: 'Admin',
 			joinedAt: '2026-11-24T12:00:00Z'
 		});
+	});
+
+	it('detects the account-exists conflict only when creating a local account (188)', () => {
+		expect(isAccountExistsConflict({ status: 409 }, true)).toBe(true);
+		expect(isAccountExistsConflict({ code: 'conflict' }, true)).toBe(true);
+		expect(isAccountExistsConflict({ status: 409 }, false)).toBe(false);
+		expect(isAccountExistsConflict({ status: 500, code: 'conflict' }, true)).toBe(true);
+		expect(isAccountExistsConflict({ status: 403 }, true)).toBe(false);
+		expect(isAccountExistsConflict(null, true)).toBe(false);
+		expect(isAccountExistsConflict(undefined, true)).toBe(false);
+		expect(isAccountExistsConflict('conflict', true)).toBe(false);
 	});
 
 	it('prevents self-demotion and self-revocation in UI controls', () => {
