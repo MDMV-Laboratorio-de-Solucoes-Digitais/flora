@@ -14,6 +14,8 @@ but `is_pending` rejected the `status='in_progress'` lines.
 | 4 other gates | `check_gate_integrity.py`; `check_ci_path_policy.py`; py_compile | PASS 13/135; PASS 10 checks; OK | PASS | terminal |
 | 5 env probe | GH_TOKEN=x -> default_wait_seconds(push/workflow_dispatch/pull_request) | 1800 / 1800 / 0 | PASS | terminal |
 | 6 remote | PR required checks + independent ACR | recorded on the PR | see PR | GitHub URL |
-| 7 live post-merge | first dev push build-and-push (or rerun of 48148900448) | pending merge | [NV] until then | run URL post-merge |
+| 7 live post-merge (1st attempt) | push run 48155718036 after #704 merge | FAIL at 20:38:09Z after correct polling (4 attempts, deadline 1800s): `proof target_url run 48155717998 does not match check-run run(s) ['48155732581']` — second defect (proof bound to latest run only) | FAIL -> 182b | https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions/runs/48155718036 |
+| 8 182b fix | run-id cross-check over all successful same-SHA runs + regression `proof from earlier successful run` | self-test PASS; deploy oracles PASS | PASS (local) | terminal |
+| 9 live post-182b | next dev push (or rerun 48155718036) build-and-push | pending merge of 182b | [NV] until then | run URL post-merge |
 
 No UI surface: browser capture dispensed (CI scripts/workflows only).

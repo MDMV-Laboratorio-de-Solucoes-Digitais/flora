@@ -22,3 +22,23 @@
   (ledger handoffs 18:38Z/18:52Z: gate-proof accepted; remaining slices
   queued). This fix does not weaken the proof — it makes the verifier
   actually wait for proofs that the required CI publishes.
+
+
+## Addendum 2026-12-08T20:38Z — second defect (live run 48155718036)
+
+After #704 merged, the push-to-dev staging run still failed — but now
+after polling correctly (4 attempts, deadline 1800s). New failure line:
+`frontend-build: proof target_url run 48155717998 does not match
+check-run run(s) ['48155732581']`. The proof was published by the push
+run `48155717998` (successful, same SHA); the *latest* check-run is the
+PR-merge run `48155732581` (started 4s later, also successful). The
+run-id cross-check compared against only the latest run, so a valid
+proof from an earlier successful run was rejected — and the mismatch
+line is not pending, so the poll failed fast instead of waiting for
+rust-build/db-tests proofs.
+
+Fix (182b): accept the proof when its run id belongs to ANY completed/
+success run of the job on this SHA. Still fail-closed: the publishing
+run must be a real successful run for this job+SHA; a proof pointing at
+an unrelated or failed run still fails. Regression case
+`proof from earlier successful run` in the self-test.

@@ -267,7 +267,16 @@ def evaluate(
                         f"{job}: proof target_url {target!r} is not for repository {repo}"
                     )
                 published_run = proof_run_id(target)
-                expected_runs = check_run_ids(latest_run)
+                # 182b: the proof is bound to the run that published it, which
+                # for a merge push is the push run — a later PR-triggered run
+                # for the same SHA must not make a valid proof "mismatch".
+                # Accept the proof when its run id belongs to ANY completed/
+                # success run of this job on this SHA (still fail-closed:
+                # the publishing run must be a real successful run).
+                expected_runs: set[str] = set()
+                for run in same_sha_runs:
+                    if run.get("status") == "completed" and run.get("conclusion") == "success":
+                        expected_runs |= check_run_ids(run)
                 if published_run is None:
                     notes.append(f"{job}: legacy proof has no run id in target_url [NV]")
                 elif not expected_runs:
@@ -487,6 +496,33 @@ def self_test() -> int:
         "push happy path": ("push", push_statuses, push_runs, []),
         "pull_request happy path": ("pull_request", pr_statuses, pr_runs, []),
         "push excludes PR-only job": ("push", push_statuses, push_runs, []),
+        # 182b (live run 48155718036): the proof was published by the push
+        # run, and a later PR-triggered run for the same SHA is the latest
+        # check-run. The proof must still validate (its run is a real
+        # successful run for this job+SHA).
+        "proof from earlier successful run": (
+            "push",
+            [
+                status(
+                    "frontend-build",
+                    target="https://github.com/acme/flora/actions/runs/123",
+                )
+            ]
+            + push_statuses[1:],
+            [
+                check_run(
+                    "frontend-build",
+                    html_url="https://github.com/acme/flora/actions/runs/123/job/1",
+                ),
+                check_run(
+                    "frontend-build",
+                    created=t1,
+                    html_url="https://github.com/acme/flora/actions/runs/999/job/2",
+                ),
+            ]
+            + push_runs[1:],
+            [],
+        ),
     }
     for label, (event, statuses, runs, expected) in cases.items():
         found, notes = evaluate(event, sha, tree, statuses, runs, repo="acme/flora")
@@ -522,6 +558,24 @@ def self_test() -> int:
             "push", "frontend-build: proof target_url run 999 does not match",
             [status("frontend-build", target="https://github.com/acme/flora/actions/runs/999")]
             + push_statuses[1:], push_runs,
+        ),
+        # 182b (ACR L1): a proof bound to an earlier FAILED run must stay
+        # rejected even when a later different run succeeded — deleting the
+        # conclusion filter in the widened set would flip this to PASS.
+        "proof bound to earlier failed run": (
+            "push", "frontend-build: proof target_url run 123 does not match",
+            [status("frontend-build")] + push_statuses[1:],
+            [
+                check_run(
+                    "frontend-build", conclusion="failure",
+                    html_url="https://github.com/acme/flora/actions/runs/123/job/1",
+                ),
+                check_run(
+                    "frontend-build", created=t1,
+                    html_url="https://github.com/acme/flora/actions/runs/999/job/2",
+                ),
+            ]
+            + push_runs[1:],
         ),
         "later failed status on same context": (
             "push", "frontend-build: (later failing status|proof .* state='failure')",
