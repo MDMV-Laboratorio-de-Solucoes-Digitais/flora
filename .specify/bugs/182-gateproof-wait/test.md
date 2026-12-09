@@ -20,3 +20,8 @@ landed, then image build + webhook steps proceed).
   `dev@5ccc989d6` — verifier polled 11 attempts and PASSed, image
   build + Coolify webhook proceeded, run completed/success. The
   48155718036 rerun path was not needed.
+
+- 182c regression: transient mismatch (proof run still in_progress in
+  the snapshot, newer success run present) is pending and PASSes once
+  settled; stable foreign-run mismatch still FAILs immediately
+  (pre-existing `target_url run id from another run` negative).

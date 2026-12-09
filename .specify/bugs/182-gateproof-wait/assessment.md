@@ -42,3 +42,22 @@ success run of the job on this SHA. Still fail-closed: the publishing
 run must be a real successful run for this job+SHA; a proof pointing at
 an unrelated or failed run still fails. Regression case
 `proof from earlier successful run` in the self-test.
+
+
+## Addendum 2026-12-09T01:06Z — third defect (live run 48199829221)
+
+The sibling web-staging run on `5ccc989d6` (the same push whose API run
+48199829200 succeeded) failed at 00:57:14Z in its final poll snapshot:
+`rust-build: proof target_url run 48199829016 does not match check-run
+run(s) ['48199834360']`. The proof had just been published by run
+48199829016, but that run's check-run did not yet read
+completed/success in the snapshot while the newer PR-triggered run
+48199834360 already did. The mismatch line is not pending, so the poll
+failed fast 2 seconds before the API run's identical check passed.
+
+Fix (182c): when the publishing run is present among same-SHA runs but
+not yet completed/success, the mismatch is classified `not yet
+decidable` (pending) and the poll re-checks; a stable mismatch
+(publishing run completed and absent from the successful set) still
+fails immediately. Regression: transient shape polls to PASS; foreign
+run (999) still fails fast.
