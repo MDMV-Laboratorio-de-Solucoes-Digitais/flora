@@ -25,3 +25,8 @@ landed, then image build + webhook steps proceed).
   the snapshot, newer success run present) is pending and PASSes once
   settled; stable foreign-run mismatch still FAILs immediately
   (pre-existing `target_url run id from another run` negative).
+
+- 182c live proof (2026-12-09T01:29Z): push runs 48204653000 (api) and
+  48204652971 (web) on `dev@c56a309e1` both PASSed the gate proof
+  (10 poll attempts each) and completed/success — the web workflow that
+  failed on the transient snapshot at 00:57Z now deploys cleanly.
