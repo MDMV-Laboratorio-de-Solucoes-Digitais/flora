@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import {
 		addOrganizationMember,
 		assignRoleToMember,
@@ -10,7 +11,11 @@
 	import { memberStore } from '$lib/state/MemberStore.svelte';
 	import { roleStore } from '$lib/state/RoleStore.svelte';
 	import type { OrganizationMemberItem } from '$lib/types/models';
-	import { canManageMember, validateAddMemberForm } from '$lib/utils/members';
+	import {
+		canManageMember,
+		isAccountExistsConflict,
+		validateAddMemberForm
+	} from '$lib/utils/members';
 	import { buildNotificationContextKey } from '$lib/utils/notifications';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -27,6 +32,9 @@
 	let draftRoleIds = $state<Record<string, string>>({});
 	let isMutating = $state(false);
 	let errorMessage = $state('');
+	let submitErrorMessage = $state('');
+	let shouldOfferExistingReuse = $state(false);
+	let submitErrorElement = $state<HTMLDivElement | null>(null);
 	let successMessage = $state('');
 	let observedContextKey: string | null = null;
 
@@ -134,8 +142,17 @@
 		}
 	}
 
-	async function submitAddMember(event: SubmitEvent) {
-		event.preventDefault();
+	function clearSubmitError() {
+		submitErrorMessage = '';
+		shouldOfferExistingReuse = false;
+	}
+
+	async function focusSubmitError() {
+		await tick();
+		submitErrorElement?.focus();
+	}
+
+	async function performAddMember() {
 		if (isMutating || memberStore.isLoading) return;
 		const roleId = effectiveAddRoleId;
 		const invalid = validateAddMemberForm({
@@ -147,20 +164,23 @@
 		});
 		successMessage = '';
 		if (invalid) {
-			errorMessage = t[invalid];
+			clearSubmitError();
+			submitErrorMessage = t[invalid];
+			void focusSubmitError();
 			return;
 		}
 		const key = contextKey();
 		if (!key) return;
 
+		const shouldProvisionNewAccount = shouldCreateLocalAccount;
 		isMutating = true;
-		errorMessage = '';
+		clearSubmitError();
 		try {
 			const created = await addOrganizationMember({
 				email: addEmail,
 				roleId,
-				displayName: shouldCreateLocalAccount ? addDisplayName : undefined,
-				password: shouldCreateLocalAccount ? addPassword : undefined
+				displayName: shouldProvisionNewAccount ? addDisplayName : undefined,
+				password: shouldProvisionNewAccount ? addPassword : undefined
 			});
 			if (contextKey() === key) {
 				memberStore.upsert(created);
@@ -173,15 +193,32 @@
 			}
 		} catch (error) {
 			if (contextKey() === key) {
-				errorMessage = describeError(
+				submitErrorMessage = describeError(
 					error,
 					'error.addMember',
-					shouldCreateLocalAccount ? 'members.accountExistsConflict' : 'members.duplicate'
+					shouldProvisionNewAccount ? 'members.accountExistsConflict' : 'members.duplicate'
 				);
+				shouldOfferExistingReuse = isAccountExistsConflict(error, shouldProvisionNewAccount);
+				void focusSubmitError();
 			}
 		} finally {
 			isMutating = false;
 		}
+	}
+
+	async function submitAddMember(event: SubmitEvent) {
+		event.preventDefault();
+		await performAddMember();
+	}
+
+	// Cycle 188: re-add the already-registered account in one action. The backend
+	// reuses the existing user without a password; its credential stays unchanged.
+	async function reuseExistingAccount() {
+		shouldCreateLocalAccount = false;
+		addDisplayName = '';
+		addPassword = '';
+		clearSubmitError();
+		await performAddMember();
 	}
 
 	$effect(() => {
@@ -196,6 +233,7 @@
 			addPassword = '';
 			shouldCreateLocalAccount = false;
 			errorMessage = '';
+			clearSubmitError();
 			successMessage = '';
 			return;
 		}
@@ -208,6 +246,7 @@
 			addPassword = '';
 			shouldCreateLocalAccount = false;
 			errorMessage = '';
+			clearSubmitError();
 			successMessage = '';
 			void loadMembers();
 		}
@@ -312,6 +351,8 @@
 					type="email"
 					bind:value={addEmail}
 					placeholder={t['members.emailPlaceholder']}
+					aria-describedby={submitErrorMessage ? 'member-submit-error' : undefined}
+					oninput={() => clearSubmitError()}
 				/>
 			</div>
 			<div class="space-y-2">
@@ -339,6 +380,7 @@
 				class="size-4 rounded border-input accent-primary"
 				bind:checked={shouldCreateLocalAccount}
 				disabled={isMutating}
+				onchange={() => clearSubmitError()}
 			/>
 			<Label for="member-create-account" class="cursor-pointer text-sm font-normal">
 				{t['members.createLocalAccount']}
@@ -370,6 +412,30 @@
 					disabled={isMutating}
 					mode="admin-provision"
 				/>
+			</div>
+		{/if}
+
+		{#if submitErrorMessage}
+			<div
+				id="member-submit-error"
+				bind:this={submitErrorElement}
+				role="alert"
+				tabindex="-1"
+				class="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive outline-none"
+			>
+				<p>{submitErrorMessage}</p>
+				{#if shouldOfferExistingReuse}
+					<p class="mt-1">{t['members.existingAccountHint']}</p>
+					<Button
+						type="button"
+						variant="outline"
+						class="mt-2"
+						disabled={isMutating}
+						onclick={() => void reuseExistingAccount()}
+					>
+						{t['members.addExistingSubmit']}
+					</Button>
+				{/if}
 			</div>
 		{/if}
 

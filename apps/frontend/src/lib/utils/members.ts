@@ -22,6 +22,22 @@ export function toOrganizationMemberItem(api: ApiOrganizationMember): Organizati
 	};
 }
 
+/**
+ * True when an add-member attempt was rejected because the e-mail already has
+ * an account while a new local account (with password) was requested (188).
+ * The backend leaves the existing user untouched in this case (anti-takeover,
+ * cycle 135); the existing-account reuse path is offered instead.
+ */
+export function isAccountExistsConflict(
+	error: unknown,
+	shouldCreateLocalAccount: boolean
+): boolean {
+	if (!shouldCreateLocalAccount) return false;
+	if (typeof error !== 'object' || error === null) return false;
+	const apiError = error as { status?: unknown; code?: unknown };
+	return apiError.status === 409 || apiError.code === 'conflict';
+}
+
 export function canManageMember(
 	member: Pick<OrganizationMemberItem, 'userId'>,
 	actorUserId: string | null | undefined
