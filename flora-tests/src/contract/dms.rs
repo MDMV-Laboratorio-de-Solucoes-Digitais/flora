@@ -134,7 +134,17 @@ mod db_dms {
                 &format!("dmorg-{uniq}"),
             ))
             .await?;
-        let role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let mut role = Role::new(org.id, "Member");
+        // 184: production Member write set (message/file) so DM mutations
+        // pass the permission guards; reads stay participant-gated.
+        role.permissions = serde_json::json!([
+            "message:read",
+            "message:write",
+            "message:edit",
+            "file:read",
+            "file:write"
+        ]);
+        let role = role_repo.create(role).await?;
         Ok((org, role))
     }
 
@@ -973,7 +983,16 @@ mod db_dms {
             return Ok(());
         };
         let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
-        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        // 184: deleting requires message:delete (or admin) — the production
+        // Member lacks it, so the author uses a deleter-capable role here.
+        let alice = seed_actor(
+            &state,
+            &config,
+            &org,
+            "alice",
+            serde_json::json!(["message:write", "message:delete"]),
+        )
+        .await?;
         let bob = seed_member(&state, &config, &org, &role, "bob").await?;
         let app = dms_app(state.clone());
 
@@ -1671,7 +1690,15 @@ mod db_dms {
             return Ok(());
         };
         let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
-        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        // 184: author needs message:delete for the cleanup delete below.
+        let alice = seed_actor(
+            &state,
+            &config,
+            &org,
+            "alice",
+            serde_json::json!(["message:write", "message:delete", "file:write"]),
+        )
+        .await?;
         let bob = seed_member(&state, &config, &org, &role, "bob").await?;
         let app = dms_app(state.clone());
 
@@ -1811,6 +1838,285 @@ mod db_dms {
             "a new message after reading must notify again"
         );
 
+        Ok(())
+    }
+
+    /// Seeds an actor in an existing org with explicit role permissions (184).
+    async fn seed_actor(
+        state: &AppState,
+        config: &Config,
+        org: &Organization,
+        label: &str,
+        permissions: Value,
+    ) -> anyhow::Result<Seed> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let user = user_repo
+            .create(User::new(
+                &format!("dm-{label}-{uniq}@example.test"),
+                &format!("DM {label} User"),
+            ))
+            .await?;
+        let mut role = Role::new(org.id, &format!("Actor184-{label}"));
+        role.permissions = permissions;
+        let role = role_repo.create(role).await?;
+        let _ = membership_repo
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
+        let jti = format!("jti-184-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _ = session_repo
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org.id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let token = jwt::encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org.id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        Ok(Seed { user, token })
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 184)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers Viewer denial, member matrix and peer rules"
+    )]
+    async fn db_viewer_participant_cannot_write_dms() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let viewer = seed_actor(
+            &state,
+            &config,
+            &org,
+            "viewer",
+            serde_json::json!(["message:read", "file:read"]),
+        )
+        .await?;
+        let admin = seed_actor(&state, &config, &org, "admin", serde_json::json!(["*"])).await?;
+        let app = dms_app(state.clone());
+
+        // Alice (production Member) opens the conversation with the Viewer.
+        let (status, created) = create_dm(app.clone(), &alice.token, viewer.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        // Viewer can read the conversation but cannot post (184).
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &viewer.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "viewer list: {status} {listed}");
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/dms/{conversation_id}/messages"),
+            &viewer.token,
+            Some(serde_json::json!({ "content": "intrusa" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer post must be 403: {status} {body}"
+        );
+
+        // Alice posts; Viewer still cannot edit/delete/attach own-less content,
+        // and cannot compose at all — his own message cannot exist, so verify
+        // the member matrix on Alice's message instead.
+        let message = send_message(app.clone(), &alice.token, &conversation_id, "da alice").await?;
+        let message_id = message_id(&message)?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &viewer.token,
+            Some(serde_json::json!({ "content": "hackeada" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer edit (non-author) must be 403: {status} {body}"
+        );
+
+        // Member (alice) edits own message (message:write is in the edit list).
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            Some(serde_json::json!({ "content": "editada" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "member edit: {status} {body}");
+
+        // Member without message:delete cannot delete her own DM (184) —
+        // same regime as channels; admin bypasses authorship+permission.
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &alice.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "member delete without message:delete must be 403: {status} {body}"
+        );
+
+        // Attachment: viewer (non-author) is forbidden; admin cannot attach
+        // to another's message either (authorship gate precedes permission).
+        let (status, _) = upload_attachment(
+            app.clone(),
+            &viewer.token,
+            &conversation_id,
+            &message_id,
+            b"x",
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-author upload must be forbidden: {status}"
+        );
+
+        // Admin is not a participant of this conversation, so the delete is
+        // refused at the participant gate (403) before authorship/permission —
+        // DM peers (admin or not) never moderate each other's messages.
+        let (status, body) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/dms/{conversation_id}/messages/{message_id}"),
+            &admin.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant admin delete must be 403: {status} {body}"
+        );
+
+        // The message survives all denied attempts.
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &viewer.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK
+                && listed_messages(&listed)?
+                    .iter()
+                    .any(|m| m["id"].as_str() == Some(message_id.as_str())),
+            "message must survive denied attempts: {status} {listed}"
+        );
+
+        // M1 (184 ACR): author-side denials. A Viewer-authored message cannot
+        // be created via the API (post is denied above), so seed one by SQL —
+        // the Viewer as AUTHOR must still be denied edit and attach.
+        let viewer_msg_id = Uuid::now_v7();
+        let _ = sqlx::query(
+            "INSERT INTO dm_messages (id, organization_id, conversation_id, sender_id, content, created_at, updated_at) \
+             VALUES ($1,$2,$3,$4,'viewer msg',now(),now())",
+        )
+        .bind(viewer_msg_id)
+        .bind(org.id)
+        .bind(Uuid::parse_str(&conversation_id)?)
+        .bind(viewer.user.id)
+        .execute(&*state.db_pool)
+        .await?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{viewer_msg_id}"),
+            &viewer.token,
+            Some(serde_json::json!({ "content": "editada pelo viewer" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without edit/write must be 403: {status} {body}"
+        );
+
+        let (status, _) = upload_attachment(
+            app.clone(),
+            &viewer.token,
+            &conversation_id,
+            &viewer_msg_id.to_string(),
+            b"x",
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without file:write must be forbidden on attach: {status}"
+        );
+
+        // Admin as AUTHOR succeeds on edit (wildcard satisfies every list);
+        // the admin must be a participant, so open admin<->alice first.
+        assert_admin_author_can_edit(&state, &config, &admin, &alice).await?;
+        Ok(())
+    }
+
+    async fn assert_admin_author_can_edit(
+        state: &AppState,
+        config: &Config,
+        admin: &Seed,
+        alice: &Seed,
+    ) -> anyhow::Result<()> {
+        let app = dms_app(state.clone());
+        let _ = config;
+        let (status, created2) = create_dm(app.clone(), &admin.token, alice.user.id).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "admin create: {status} {created2}"
+        );
+        let admin_conv_id = conversation_id(&created2)?;
+        let admin_msg = send_message(app.clone(), &admin.token, &admin_conv_id, "do admin").await?;
+        let admin_msg_id = message_id(&admin_msg)?;
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{admin_conv_id}/messages/{admin_msg_id}"),
+            &admin.token,
+            Some(serde_json::json!({ "content": "editada pelo admin" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "admin author edit: {status} {body}"
+        );
         Ok(())
     }
 }

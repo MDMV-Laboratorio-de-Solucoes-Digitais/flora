@@ -21,7 +21,8 @@ use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::{
-    DmConversation, DmConversationSummary, DmMessage, Notification, NotificationType, User,
+    DmConversation, DmConversationSummary, DmMessage, Notification, NotificationType, Permission,
+    User,
 };
 use flora_core::repositories::{PgDmRepository, PgNotificationRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
@@ -32,7 +33,40 @@ use crate::extractors::AuthExtractor;
 use crate::realtime::{
     self, DmMessageEventPayload, HubEnvelope, RealtimeEvent, resolve_sender_name,
 };
-use crate::tenant::ensure_user_in_org_in_tx;
+use crate::tenant::{ensure_any_permission_in_tx, ensure_user_in_org_in_tx};
+
+/// DM post policy (184): same list as channel posts, or any admin.
+const DM_WRITE_PERMISSIONS: &[Permission] = &[
+    Permission::MessageWrite,
+    Permission::ChannelWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// DM edit policy (184): authorship is checked first; the caller must also
+/// hold an edit/write permission (or admin).
+const DM_EDIT_PERMISSIONS: &[Permission] = &[
+    Permission::MessageEdit,
+    Permission::MessageWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// DM delete policy (184): authorship first, then this list. Unlike public
+/// channels there is no peer moderation bypass — the other participant is
+/// not the author and keeps the authorship 403.
+const DM_DELETE_PERMISSIONS: &[Permission] = &[
+    Permission::MessageDelete,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
+
+/// DM attachment policy (184): same list as file uploads.
+const DM_ATTACH_PERMISSIONS: &[Permission] = &[
+    Permission::FileWrite,
+    Permission::WorkspaceAdmin,
+    Permission::OrgAdmin,
+];
 
 /// Query params for listing direct messages.
 #[derive(Debug, Deserialize)]
@@ -623,6 +657,16 @@ async fn post_message(
             });
         }
 
+        // 184: posting requires the declared message/channel write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            DM_WRITE_PERMISSIONS,
+        )
+        .await?;
+
         let message = DmMessage::new(conversation_id, org_id, user_id, content);
         let created = PgDmRepository::create_message_in_tx(tenant.executor(), &message).await?;
         let author = find_member_user(&state, tenant.executor(), org_id, created.sender_id).await?;
@@ -735,6 +779,16 @@ async fn edit_message(
             return Err(Error::Forbidden("Not the message author".to_string()));
         }
 
+        // 184: editing also requires the declared edit/write permission.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            DM_EDIT_PERMISSIONS,
+        )
+        .await?;
+
         let content = req.content.trim();
         if content.is_empty() {
             return Err(Error::Validation {
@@ -824,6 +878,18 @@ async fn delete_message(
             return Err(Error::Forbidden("Not the message author".to_string()));
         }
 
+        // 184: deleting also requires the declared delete permission (or
+        // admin). The peer (non-author) keeps the authorship 403 above —
+        // no moderation bypass in 1:1 conversations.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            DM_DELETE_PERMISSIONS,
+        )
+        .await?;
+
         PgDmRepository::delete_message_in_tx(
             tenant.executor(),
             org_id,
@@ -907,6 +973,17 @@ async fn upload_attachment(
         if message.sender_id != user_id {
             return Err(Error::Forbidden("Not the message author".to_string()));
         }
+
+        // 184: attaching requires the declared file-write permission,
+        // checked before any bytes are staged.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            DM_ATTACH_PERMISSIONS,
+        )
+        .await?;
 
         let mut stored = None;
         while let Some(field) = multipart
