@@ -924,16 +924,38 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	expect(revokeCarolResponse.status()).toBe(204);
 	await expect(page.getByText('carol@acme.test', { exact: true })).toHaveCount(0);
 
+	// 10b (188): recreating Carol WITH local-account creation must fail 409 with the
+	// error next to the submit button (focused alert), then the existing-account
+	// reuse action re-adds her without touching her credential.
+	await page.getByLabel(t['members.createLocalAccount'], { exact: true }).check();
+	await page.getByLabel(t['members.displayNameLabel'], { exact: true }).fill('Carol Viewer');
 	await page.getByLabel(t['members.emailLabel'], { exact: true }).fill('carol@acme.test');
 	await page
 		.getByLabel(t['members.roleSelectLabel'], { exact: true })
 		.selectOption({ label: 'Viewer' });
-	const addCarolPromise = page.waitForResponse(
+	await page.locator('#member-password').fill('CarolE2e!Passw0rd188');
+	const conflictCarolPromise = page.waitForResponse(
 		(response) =>
 			new URL(response.url()).pathname === '/api/v1/roles/members' &&
 			response.request().method() === 'POST'
 	);
 	await page.getByRole('button', { name: t['members.addSubmit'], exact: true }).click();
+	const conflictCarolResponse = await conflictCarolPromise;
+	expect(conflictCarolResponse.status()).toBe(409);
+	const submitError = page.locator('#member-submit-error');
+	await expect(submitError).toBeVisible();
+	await expect(submitError).toContainText(t['members.accountExistsConflict']);
+	await expect(submitError).toBeFocused();
+	await expect(page.getByLabel(t['members.emailLabel'], { exact: true })).toHaveAttribute(
+		'aria-describedby',
+		'member-submit-error'
+	);
+	const addCarolPromise = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname === '/api/v1/roles/members' &&
+			response.request().method() === 'POST'
+	);
+	await page.getByRole('button', { name: t['members.addExistingSubmit'], exact: true }).click();
 	const addCarolResponse = await addCarolPromise;
 	expect(addCarolResponse.status()).toBe(201);
 	await expect(page.getByText('carol@acme.test', { exact: true })).toBeVisible();
