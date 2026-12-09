@@ -448,6 +448,10 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	await settleAnimations(page);
 
 	// 7. dms — direct navigation to /dms shows the working 1:1 DM screen (empty state in the seed).
+	// The preceding smoke steps can exhaust the general 100 req/60s bucket on CI (the
+	// layout now also loads the caller's own permissions once per session); drain it
+	// before the conversation steps below, like the existing 7c compensation.
+	await page.waitForTimeout(61_000);
 	await page.goto('/dms');
 	await expect(page).toHaveTitle('Mensagens diretas · Flora');
 	await expect(page.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();

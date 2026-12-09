@@ -126,15 +126,26 @@
 			void preloadNotifications(nextNotifKey);
 		}
 
-		// 183: load the caller's own permissions for the active org; the
-		// token is part of the key so a re-login cannot leak a prior set.
-		const permKey = key;
-		if (!permKey) {
+		// 183: load the caller's own permissions for the active org. The
+		// identity key (user|org) lets the store cache across token
+		// rotation, so select-org re-login does not refetch into the
+		// shared rate bucket.
+		const userId = typeof authState.user?.id === 'string' ? authState.user.id : null;
+		const organizationId = authState.organizationId;
+		const permKey = key && userId && organizationId ? `${userId}|${organizationId}` : null;
+		if (!permKey || !userId || !organizationId) {
 			permissionStore.clear();
 		} else if (permissionStore.syncContext(permKey)) {
-			void permissionStore.load({ contextKey: permKey, fetcher: fetchMyPermissions }).then((ok) => {
-				if (!ok) logger.warn('permissions', 'Failed to load own permissions');
-			});
+			void permissionStore
+				.load({
+					contextKey: permKey,
+					userId,
+					organizationId,
+					fetcher: fetchMyPermissions
+				})
+				.then((ok) => {
+					if (!ok) logger.warn('permissions', 'Failed to load own permissions');
+				});
 		}
 	});
 </script>
