@@ -1656,4 +1656,192 @@ mod db_messaging {
         );
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; run with --ignored --test-threads=1"]
+    async fn db_deleted_channels_listing_gated_and_isolated() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let app = channels_app(state.clone());
+        let uniq = Uuid::now_v7().simple().to_string();
+        let older_name = format!("189-antiga-{uniq}");
+        let recent_name = format!("189-recente-{uniq}");
+        let live_name = format!("189-viva-{uniq}");
+        let elsewhere_name = format!("189-outro-ws-{uniq}");
+        let older = insert_channel(&state, seed.workspace.id, seed.org.id, &older_name).await?;
+        let recent = insert_channel(&state, seed.workspace.id, seed.org.id, &recent_name).await?;
+        let _live = insert_channel(&state, seed.workspace.id, seed.org.id, &live_name).await?;
+        let other_workspace = PgWorkspaceRepository::new((*state.db_pool).clone())
+            .create(Workspace::new(
+                seed.org.id,
+                &format!("WS2 {uniq}"),
+                None,
+            ))
+            .await?;
+        let elsewhere = insert_channel(
+            &state,
+            other_workspace.id,
+            seed.org.id,
+            &elsewhere_name,
+        )
+        .await?;
+
+        let (_admin, admin_token) = seed_actor(&state, &config, seed.org.id, json!(["*"])).await?;
+        for id in [older, recent, elsewhere] {
+            let (status, _) = authed_json(
+                app.clone(),
+                "DELETE",
+                format!("/channels/{id}"),
+                &admin_token,
+                None,
+            )
+            .await?;
+            anyhow::ensure!(status == StatusCode::NO_CONTENT, "admin delete {id}: {status}");
+        }
+
+        // Member with channel:write lists deleted of this workspace, newest first.
+        let (status, deleted) = authed_json(
+            app.clone(),
+            "GET",
+            format!(
+                "/channels?workspace_id={}&deleted=true",
+                seed.workspace.id
+            ),
+            &seed.token,
+            None,
+        )
+        .await?;
+        let names: Vec<String> = deleted
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|c| c["name"].as_str().map(ToString::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        anyhow::ensure!(
+            status == StatusCode::OK && names == vec![recent_name.clone(), older_name.clone()],
+            "deleted listing must be newest-first and workspace-scoped: {status} {deleted}"
+        );
+        anyhow::ensure!(
+            deleted
+                .as_array()
+                .is_some_and(|arr| arr.iter().all(|c| c["deleted_at"].is_string())),
+            "deleted listing must carry deleted_at timestamps: {deleted}"
+        );
+
+        // Live listing remains unchanged (deleted omitted, live present).
+        let (status, live_listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels?workspace_id={}", seed.workspace.id),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK
+                && live_listed
+                    .as_array()
+                    .is_some_and(|arr| arr.iter().any(|c| c["name"] == live_name))
+                && !live_listed
+                    .as_array()
+                    .is_some_and(|arr| arr.iter().any(|c| c["name"] == older_name)),
+            "live listing must be unchanged: {status} {live_listed}"
+        );
+
+        // Viewer (no channel:write) cannot list deleted channels.
+        let (_viewer, viewer_token) = seed_actor(
+            &state,
+            &config,
+            seed.org.id,
+            json!(["channel:read", "message:read"]),
+        )
+        .await?;
+        let (status, _) = authed_json(
+            app.clone(),
+            "GET",
+            format!(
+                "/channels?workspace_id={}&deleted=true",
+                seed.workspace.id
+            ),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer deleted listing must be 403: {status}"
+        );
+
+        // Other workspace of the same org lists only its own deleted channel.
+        let (status, other_deleted) = authed_json(
+            app.clone(),
+            "GET",
+            format!(
+                "/channels?workspace_id={}&deleted=true",
+                other_workspace.id
+            ),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK
+                && other_deleted.as_array().is_some_and(|arr| {
+                    arr.len() == 1 && arr[0]["name"] == elsewhere_name
+                }),
+            "deleted listing must stay inside its workspace: {status} {other_deleted}"
+        );
+
+        // Cross-org member cannot list this workspace's deleted channels.
+        let other = seed_member(&state, &config).await?;
+        let (status, _) = authed_json(
+            app.clone(),
+            "GET",
+            format!(
+                "/channels?workspace_id={}&deleted=true",
+                seed.workspace.id
+            ),
+            &other.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "cross-org deleted listing must be 403: {status}"
+        );
+
+        // Restore still works through the 187 endpoint; deleted list shrinks.
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{older}/restore"),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "member restore: {status}");
+        let (status, after) = authed_json(
+            app.clone(),
+            "GET",
+            format!(
+                "/channels?workspace_id={}&deleted=true",
+                seed.workspace.id
+            ),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK
+                && after
+                    .as_array()
+                    .is_some_and(|arr| arr.len() == 1 && arr[0]["name"] == recent_name),
+            "restored channel must leave the deleted listing: {status} {after}"
+        );
+        Ok(())
+    }
 }
