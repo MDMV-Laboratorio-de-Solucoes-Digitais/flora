@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fetchOrganizationNotifications } from '$lib/api/notifications';
+	import { fetchMyPermissions } from '$lib/api/permissions';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { notificationStore } from '$lib/state/NotificationStore.svelte';
 	import { dmUnreadStore } from '$lib/state/DmUnreadStore.svelte';
@@ -122,6 +124,28 @@
 			notificationStore.clear();
 		} else if (notificationStore.syncContext(nextNotifKey)) {
 			void preloadNotifications(nextNotifKey);
+		}
+
+		// 183: load the caller's own permissions for the active org. The
+		// identity key (user|org) lets the store cache across token
+		// rotation, so select-org re-login does not refetch into the
+		// shared rate bucket.
+		const userId = typeof authState.user?.id === 'string' ? authState.user.id : null;
+		const organizationId = authState.organizationId;
+		const permKey = key && userId && organizationId ? `${userId}|${organizationId}` : null;
+		if (!permKey || !userId || !organizationId) {
+			permissionStore.clear();
+		} else if (permissionStore.syncContext(permKey)) {
+			void permissionStore
+				.load({
+					contextKey: permKey,
+					userId,
+					organizationId,
+					fetcher: fetchMyPermissions
+				})
+				.then((ok) => {
+					if (!ok) logger.warn('permissions', 'Failed to load own permissions');
+				});
 		}
 	});
 </script>

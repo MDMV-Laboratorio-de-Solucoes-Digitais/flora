@@ -3,9 +3,15 @@
 	import { apiErrorMessage, t } from '$lib/i18n';
 	import type { FileAttachment } from '$lib/types/models';
 
-	let { file, onDelete } = $props<{
+	let {
+		file,
+		onDelete,
+		canDelete = true
+	} = $props<{
 		file: FileAttachment;
 		onDelete?: (deleted: FileAttachment) => void;
+		/** 183: hide delete affordances the server would deny (UX only). */
+		canDelete?: boolean;
 	}>();
 
 	let errorMessage = $state<string | null>(null);
@@ -72,34 +78,36 @@
 	>
 		{t['file.download']}
 	</button>
-	{#if isConfirmingDelete}
-		<button
-			type="button"
-			onclick={remove}
-			disabled={isDeleting}
-			aria-label={`${t['file.deleteConfirm']} ${file.fileName}`}
-			class="text-red-700 underline hover:text-red-800 disabled:opacity-50 dark:text-red-400 dark:hover:text-red-300"
-		>
-			{t['file.deleteConfirm']}
-		</button>
-		<button
-			type="button"
-			onclick={cancelDelete}
-			disabled={isDeleting}
-			aria-label={`${t['file.deleteCancel']} ${file.fileName}`}
-			class="text-muted-foreground underline hover:text-foreground disabled:opacity-50"
-		>
-			{t['file.deleteCancel']}
-		</button>
-	{:else}
-		<button
-			type="button"
-			onclick={remove}
-			aria-label={`${t['file.delete']} ${file.fileName}`}
-			class="text-red-700 underline hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
-		>
-			{t['file.delete']}
-		</button>
+	{#if canDelete}
+		{#if isConfirmingDelete}
+			<button
+				type="button"
+				onclick={remove}
+				disabled={isDeleting}
+				aria-label={`${t['file.deleteConfirm']} ${file.fileName}`}
+				class="text-red-700 underline hover:text-red-800 disabled:opacity-50 dark:text-red-400 dark:hover:text-red-300"
+			>
+				{t['file.deleteConfirm']}
+			</button>
+			<button
+				type="button"
+				onclick={cancelDelete}
+				disabled={isDeleting}
+				aria-label={`${t['file.deleteCancel']} ${file.fileName}`}
+				class="text-muted-foreground underline hover:text-foreground disabled:opacity-50"
+			>
+				{t['file.deleteCancel']}
+			</button>
+		{:else}
+			<button
+				type="button"
+				onclick={remove}
+				aria-label={`${t['file.delete']} ${file.fileName}`}
+				class="text-red-700 underline hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
+			>
+				{t['file.delete']}
+			</button>
+		{/if}
 	{/if}
 </div>
 {#if errorMessage}

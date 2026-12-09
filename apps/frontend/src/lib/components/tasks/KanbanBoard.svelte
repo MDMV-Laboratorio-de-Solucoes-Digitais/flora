@@ -22,7 +22,7 @@
 	}: {
 		tasks: BoardTask[];
 		assigneeOptions?: readonly BoardAssigneeOption[];
-		onStatusChange: (id: string, status: string) => Promise<void>;
+		onStatusChange?: ((id: string, status: string) => Promise<void>) | undefined;
 		onAssigneeChange?: ((id: string, assigneeId: string | null) => Promise<void>) | undefined;
 		onDeleteTask?: ((task: BoardTask) => Promise<void>) | undefined;
 		busy?: boolean;
@@ -59,6 +59,7 @@
 	}
 
 	async function applyStatusDrag(id: string, targetStatus: string) {
+		if (!onStatusChange) return;
 		try {
 			await onStatusChange(id, targetStatus);
 		} catch {
@@ -67,6 +68,7 @@
 	}
 
 	async function handleStatusSelect(task: BoardTask, event: Event) {
+		if (!onStatusChange) return;
 		const select = event.currentTarget as HTMLSelectElement;
 		const attempted = select.value;
 		if (!attempted || attempted === task.status) {
@@ -133,7 +135,7 @@
 					<div
 						role="group"
 						aria-label={task.title}
-						draggable="true"
+						draggable={Boolean(onStatusChange)}
 						ondragstart={(event) => handleDragStart(event, task, col.status)}
 						class="cursor-grab rounded-lg transition-all hover:ring-2 hover:ring-primary/50 active:cursor-grabbing"
 					>
@@ -159,16 +161,18 @@
 								{/if}
 
 								<div class="flex flex-col gap-1.5 pt-1">
-									<select
-										aria-label={format('tasks.statusFor', { title: task.title })}
-										class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground"
-										value={task.status}
-										onchange={(event) => handleStatusSelect(task, event)}
-									>
-										{#each BOARD_COLUMNS as statusCol (statusCol.status)}
-											<option value={statusCol.status}>{statusCol.title}</option>
-										{/each}
-									</select>
+									{#if onStatusChange}
+										<select
+											aria-label={format('tasks.statusFor', { title: task.title })}
+											class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground"
+											value={task.status}
+											onchange={(event) => handleStatusSelect(task, event)}
+										>
+											{#each BOARD_COLUMNS as statusCol (statusCol.status)}
+												<option value={statusCol.status}>{statusCol.title}</option>
+											{/each}
+										</select>
+									{/if}
 
 									{#if onAssigneeChange}
 										<select

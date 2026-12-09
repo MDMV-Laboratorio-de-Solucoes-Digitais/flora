@@ -72,6 +72,7 @@ export interface FileAttachment {
 	byteSize: number;
 	rustFsUrl: string;
 	uploadedAt: ISO8601Date;
+	ownerId: UUID;
 }
 
 export interface NotificationItem {
@@ -98,4 +99,12 @@ export interface OrganizationMemberItem {
 	roleId: UUID;
 	roleName: string;
 	joinedAt: ISO8601Date;
+}
+
+/** Caller's own role + canonical permissions (GET /api/v1/roles/me, 183). */
+export interface MyPermissions {
+	roleId: UUID;
+	roleName: string;
+	permissions: string[];
+	isWildcard: boolean;
 }
