@@ -29,6 +29,3 @@ deleted channel → 404, cross-org restore → 404, `deleted_at` cleared on
 restore; stale "cascade" comments corrected. Re-verified locally:
 messaging 13/13, search 9/9, dms 24/24, websocket 10/10, clippy 0, oracle
 138. Round-2 ACR on the new head closes the triad.
-EOF\ncat >> .specify/memory/STATE.md <<'EOF'
-- `[EV]` ACR r1 do #723 (H1 busca) corrigida: FTS ignora mensagens de canal soft-deletado (DM preservada), provas em search+messaging; suítes verdes, clippy 0.
-EOF\ngit add flora-api/src/routes/search.rs flora-api/src/routes/channels.rs flora-core/src/repositories/channel_repository.rs flora-tests/src/contract/messaging.rs flora-tests/src/contract/search.rs .specify/validations/187-channel-soft-delete/evidence.md .specify/memory/STATE.md && git commit -m "fix(187): busca ignora canais soft-deletados (ACR H1)" 2>&1|tail -1; git push github feature/187-channel-soft-delete 2>&1|tail -1; git rev-parse --short HEAD; git status --short; echo "(clean above)"; rm -rf scripts/ci/__pycache__

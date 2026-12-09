@@ -2433,3 +2433,4 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 
 - Decisão 80/20 (v5 §F/3125): soft-delete+restore de canais — impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 4 × risco⁻¹ 5 = **600**. Consumidor: admins/membros que apagam canal por engano (hoje: perda irreversível de mensagens). DoD: migração is_deleted/deleted_at, leituras filtram apagados em toda superfície (HTTP+WS), DELETE soft, POST restore, contrato prova preservação+round-trip.
 - `[EV]` Execução 187: migração + modelo/repo soft + restore; messaging 13/13 em PG18 descartável com migração do zero (preservação + round-trip provados); regressões completas verdes.
+- `[EV]` ACR r1 do #723 (H1 busca) corrigida: FTS ignora mensagens de canal soft-deletado (DM preservada), provas em search+messaging; suites verdes, clippy 0.
