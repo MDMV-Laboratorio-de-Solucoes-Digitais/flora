@@ -11,7 +11,8 @@ Executed 2026-12-09 in worktree `.specify/queue/worktrees/183-my-permissions`
 | 3 frontend static | `bun run check`; `bun run lint` | svelte-check 0/0; prettier+eslint clean | PASS | terminal |
 | 3b frontend tests | `bun run test:unit -- --run --project server` | 142 passed (incl. 8 new permissions.spec cases) | PASS | terminal |
 | 3c frontend build | `bun run build` | adapter-node build done | PASS | terminal |
-| 4 UI behavior | code inspection of gated affordances + unit tests | Viewer: no task create/import, no note save/delete/new, no channel create, composer disabled, no upload/file-delete; Member/Admin unchanged. Visual E2E not re-run this cycle | PASS (unit+inspection) / [NV] visual E2E | terminal |
+| 4 UI behavior | code inspection of gated affordances + unit tests + ACR r1 fixes | Viewer: no task create panel/import/status/assignee/delete, no note new/save/delete, no channel create, composer AND thread-reply composer gated, no upload, file delete only own/moderator; admin fallbacks mirror backend lists. Visual E2E not re-run this cycle (advisory e2e-browser failed on PR head at the Carol Viewer DM heading — surface untouched by this diff; rerun pending) | PASS (unit+inspection) / [NV] [NV] visual E2E | terminal |
+| 4b ACR r1 fixes | H1 thread composer; M board status; M admin fallbacks; M owner file delete (owner_id exposed + per-file rule); contract set-equality + genuine cross-org (401 at extractor); normalize doc | rbac 7/7 on flora183b; frontend check/lint/142 tests green | PASS | terminal |
 | 5 remote | required checks on PR head + independent ACR | recorded on the PR | see PR | GitHub URL in STATE.md |
 
 Drain note: promotion PR #703 was CLEAN/GREEN awaiting SWE at cycle

@@ -72,6 +72,7 @@ export interface FileAttachment {
 	byteSize: number;
 	rustFsUrl: string;
 	uploadedAt: ISO8601Date;
+	ownerId: UUID;
 }
 
 export interface NotificationItem {

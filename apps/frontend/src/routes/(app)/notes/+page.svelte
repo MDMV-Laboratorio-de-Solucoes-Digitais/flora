@@ -27,8 +27,13 @@
 
 	const preview = $derived(renderMarkdown(content));
 
-	// 183: write affordances follow the caller's permissions (UX only).
-	const canWriteNotes = $derived(permissionStore.has('workspace:write'));
+	// 183: write affordances follow the caller's permissions (UX only);
+	// lists mirror the backend any-of policies incl. admin fallbacks.
+	const canWriteNotes = $derived(
+		permissionStore.has('workspace:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
 	const canDeleteNotes = $derived(
 		permissionStore.has('workspace:admin') || permissionStore.has('org:admin')
 	);

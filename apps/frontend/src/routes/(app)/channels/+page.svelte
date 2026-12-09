@@ -23,10 +23,18 @@
 	let isSaving = $state(false);
 	let errorMessage = $state('');
 
-	// 183: creation/composer affordances follow the caller's permissions.
-	const canCreateChannel = $derived(permissionStore.has('channel:write'));
+	// 183: creation/composer affordances follow the caller's permissions
+	// (backend any-of lists incl. admin fallbacks; UX only).
+	const canCreateChannel = $derived(
+		permissionStore.has('channel:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
 	const canPostMessage = $derived(
-		permissionStore.has('message:write') || permissionStore.has('channel:write')
+		permissionStore.has('message:write') ||
+			permissionStore.has('channel:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
 	);
 
 	async function loadWorkspaces() {

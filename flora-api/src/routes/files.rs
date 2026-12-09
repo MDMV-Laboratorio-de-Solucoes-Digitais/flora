@@ -89,6 +89,8 @@ pub struct FileAttachmentResponse {
     pub rust_fs_url: String,
     /// Upload timestamp.
     pub uploaded_at: String,
+    /// Owner user ID (183: lets the UI show delete to the owner).
+    pub owner_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,6 +204,7 @@ fn to_attachment(file: &flora_core::models::File) -> FileAttachmentResponse {
         byte_size: u64::try_from(file.size_bytes).unwrap_or(0),
         rust_fs_url: format!("/api/v1/files/download/{}", file.id),
         uploaded_at: file.created_at.to_rfc3339(),
+        owner_id: file.owner_id.to_string(),
     }
 }
 

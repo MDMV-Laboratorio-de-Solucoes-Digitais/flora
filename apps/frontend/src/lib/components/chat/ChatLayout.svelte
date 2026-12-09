@@ -424,7 +424,12 @@
 								{/if}
 
 								<div class="mt-2 opacity-0 transition-opacity group-hover:opacity-100">
-									<ThreadReply parentMessageId={message.id} {channelId} onSent={onReplySent} />
+									<ThreadReply
+										parentMessageId={message.id}
+										{channelId}
+										onSent={onReplySent}
+										{canSend}
+									/>
 								</div>
 							</div>
 						</div>

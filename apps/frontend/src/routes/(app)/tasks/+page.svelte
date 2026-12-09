@@ -47,8 +47,13 @@
 	}
 
 	// 183: hide write affordances the server would deny (UX only; the
-	// server remains authoritative). Fail-closed while permissions load.
-	const canWriteTasks = $derived(permissionStore.has('task:write'));
+	// server remains authoritative). Lists mirror the backend any-of
+	// policies incl. admin fallbacks. Fail-closed while permissions load.
+	const canWriteTasks = $derived(
+		permissionStore.has('task:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
 	const canDeleteTasks = $derived(
 		permissionStore.has('task:delete') ||
 			permissionStore.has('workspace:admin') ||

@@ -23,13 +23,19 @@
 	let successMessage = $state('');
 	let loadSeq = 0;
 
-	// 183: upload + other people's deletions follow the caller's permissions.
-	const canUploadFiles = $derived(permissionStore.has('file:write'));
+	// 183: upload follows file:write (or admin); deleting another user's
+	// file needs file:delete/admin, but the owner always may (backend rule).
+	const canUploadFiles = $derived(
+		permissionStore.has('file:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
 	const canModerateFiles = $derived(
 		permissionStore.has('file:delete') ||
 			permissionStore.has('workspace:admin') ||
 			permissionStore.has('org:admin')
 	);
+	const currentUserId = $derived(typeof authState.user?.id === 'string' ? authState.user.id : null);
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
@@ -188,7 +194,11 @@
 			<p class="text-sm text-muted-foreground">{t['files.empty']}</p>
 		{:else}
 			{#each fileStore.files as file (file.id)}
-				<FilePreview {file} onDelete={handleDeleted} canDelete={canModerateFiles} />
+				<FilePreview
+					{file}
+					onDelete={handleDeleted}
+					canDelete={canModerateFiles || file.ownerId === currentUserId}
+				/>
 			{/each}
 		{/if}
 	</div>

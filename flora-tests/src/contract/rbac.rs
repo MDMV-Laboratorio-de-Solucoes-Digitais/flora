@@ -869,6 +869,10 @@ mod db {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 183)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers canonical, wildcard, legacy, non-member and cross-org cases"
+    )]
     async fn db_my_role_permissions_canonicalizes_and_isolates() -> anyhow::Result<()> {
         let (state, config) = db_state().await?;
 
@@ -896,11 +900,42 @@ mod db {
         let perms = body["permissions"]
             .as_array()
             .ok_or_else(|| anyhow::anyhow!("permissions must be an array: {body}"))?;
+        let perm_set: std::collections::HashSet<&str> =
+            perms.iter().filter_map(Value::as_str).collect();
+        let expected: std::collections::HashSet<&str> = [
+            "org:read",
+            "org:write",
+            "org:admin",
+            "workspace:read",
+            "workspace:write",
+            "workspace:admin",
+            "channel:read",
+            "channel:write",
+            "channel:delete",
+            "message:read",
+            "message:write",
+            "message:edit",
+            "message:delete",
+            "task:read",
+            "task:write",
+            "task:assign",
+            "task:delete",
+            "file:read",
+            "file:write",
+            "file:delete",
+            "search:global",
+            "notification:read",
+            "role:read",
+            "role:write",
+            "member:read",
+            "member:invite",
+            "member:remove",
+        ]
+        .into_iter()
+        .collect();
         anyhow::ensure!(
-            perms.len() == 27
-                && !perms.iter().any(|p| p == "*")
-                && perms.iter().any(|p| p == "task:assign"),
-            "wildcard must expand to the full canonical set: {body}"
+            perms.len() == 27 && perm_set == expected,
+            "wildcard must expand to exactly the canonical set: {body}"
         );
 
         // Legacy PascalCase seed names map to canonical; unknown drops.
@@ -966,8 +1001,52 @@ mod db {
             "non-member me must be 403: {status} {body}"
         );
 
-        // Cross-org isolation: the actor's token only ever sees its own org
-        // role (session org is authoritative).
+        // Cross-org isolation (genuine attempt): a token whose claims name
+        // the actor's org but whose DB session is bound to ANOTHER org must
+        // not resolve the actor's role (the session org is authoritative
+        // and the actor has no membership there) -> 403.
+        let other_org = seed_member(&state, &config, &[Permission::TaskRead]).await?;
+        let forged_jti = format!("jti-forged-{}", uuid::Uuid::now_v7());
+        let _forged_session = PgSessionRepository::new((*state.db_pool).clone())
+            .create(Session {
+                id: uuid::Uuid::now_v7(),
+                user_id: actor.user_id,
+                organization_id: other_org.org.id,
+                jti: forged_jti.clone(),
+                refresh_token_id: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let actor_email = PgUserRepository::new((*state.db_pool).clone())
+            .find_by_id(actor.user_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("actor user vanished"))?
+            .email;
+        let forged_token = encode_token(
+            &FloraClaims::new(
+                actor.user_id,
+                forged_jti,
+                actor.org.id,
+                &actor_email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        let (status, body) = request(&state, "GET", "/me", Some(&forged_token), None).await?;
+        // The extractor rejects claim/session org mismatch with 401 before
+        // the handler; either way the forged session must not resolve.
+        anyhow::ensure!(
+            status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN,
+            "cross-org forged session must be rejected: {status} {body}"
+        );
+
+        // And the actor's genuine token still resolves only its own org role.
         let (status, body) = request(&state, "GET", "/me", Some(&actor.token), None).await?;
         anyhow::ensure!(
             status == StatusCode::OK && body["role_id"] == actor.role.id.to_string(),
