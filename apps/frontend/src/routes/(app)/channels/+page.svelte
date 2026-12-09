@@ -10,7 +10,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import { apiErrorMessage, t } from '$lib/i18n';
+	import { apiErrorMessage, format, t } from '$lib/i18n';
 
 	type Workspace = { id: string; name: string };
 
@@ -47,6 +47,11 @@
 	let isRenaming = $state(false);
 	let isConfirmingChannelDelete = $state(false);
 	let isDeletingChannel = $state(false);
+	// 189: soft-deleted channels restorable from the sidebar (same permission
+	// set as creation; the server re-checks on both list and restore).
+	const canRestoreChannel = $derived(canCreateChannel);
+	let deletedChannels = $state<Array<Channel & { deletedAt: string | null }>>([]);
+	let restoringChannelId = $state('');
 
 	async function loadWorkspaces() {
 		const result = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
@@ -82,6 +87,65 @@
 			errorMessage = apiErrorMessage(error, 'error.loadChannels');
 		} finally {
 			isLoading = false;
+		}
+	}
+
+	async function loadDeletedChannels() {
+		if (!selectedWorkspaceId || !canRestoreChannel) {
+			deletedChannels = [];
+			return;
+		}
+		const result = await ApiClient.request<ApiChannel[]>(
+			`/api/v1/channels?workspace_id=${selectedWorkspaceId}&deleted=true`
+		);
+		deletedChannels = result.map((channel) => ({
+			...toChannel(channel),
+			deletedAt: channel.deleted_at ?? null
+		}));
+	}
+
+	// Permissions resolve asynchronously after mount; (re)load the deleted
+	// listing when the restore affordance or the workspace changes.
+	let deletedLoadKey = '';
+	$effect(() => {
+		const key = `${selectedWorkspaceId}|${String(canRestoreChannel)}`;
+		if (key === deletedLoadKey) return;
+		deletedLoadKey = key;
+		if (!canRestoreChannel || !selectedWorkspaceId) {
+			deletedChannels = [];
+			return;
+		}
+		void loadDeletedChannels().catch(() => {
+			deletedChannels = [];
+		});
+	});
+
+	function formatDeletedAt(iso: string): string {
+		const date = new Date(iso);
+		if (Number.isNaN(date.getTime())) return iso;
+		return format('channels.deletedAt', {
+			date: new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(
+				date
+			)
+		});
+	}
+
+	async function restoreChannel(target: Channel & { deletedAt: string | null }) {
+		if (restoringChannelId) return;
+		restoringChannelId = target.id;
+		errorMessage = '';
+		try {
+			const restored = await ApiClient.request<ApiChannel>(
+				`/api/v1/channels/${encodeURIComponent(target.id)}/restore`,
+				{ method: 'POST' }
+			);
+			const channel = toChannel(restored);
+			deletedChannels = deletedChannels.filter((c) => c.id !== target.id);
+			channels = [...channels, channel].toSorted((a, b) => a.name.localeCompare(b.name));
+		} catch (error) {
+			errorMessage = apiErrorMessage(error, 'error.restoreChannel');
+		} finally {
+			restoringChannelId = '';
 		}
 	}
 
@@ -271,6 +335,37 @@
 					</div>
 				{/if}
 			</div>
+			{#if canRestoreChannel}
+				<div class="border-t p-3">
+					<h3 class="text-sm font-semibold">{t['channels.deletedTitle']}</h3>
+					{#if deletedChannels.length === 0}
+						<p class="mt-1 text-sm text-muted-foreground">{t['channels.deletedEmpty']}</p>
+					{:else}
+						<ul class="mt-2 space-y-2">
+							{#each deletedChannels as channel (channel.id)}
+								<li class="rounded-md border p-2">
+									<p class="text-sm font-medium"># {channel.name}</p>
+									{#if channel.deletedAt}
+										<p class="text-xs text-muted-foreground">
+											{formatDeletedAt(channel.deletedAt)}
+										</p>
+									{/if}
+									<Button
+										size="xs"
+										variant="outline"
+										class="mt-1"
+										disabled={restoringChannelId === channel.id}
+										onclick={() => void restoreChannel(channel)}
+										aria-label={format('channels.restoreAria', { name: channel.name })}
+									>
+										{t['channels.restore']}
+									</Button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
 		</section>
 
 		<section class="min-h-0 rounded-md border bg-background">
