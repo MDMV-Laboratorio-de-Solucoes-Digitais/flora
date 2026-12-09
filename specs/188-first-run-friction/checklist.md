@@ -9,4 +9,4 @@
 - [x] E2E `seed-flow` atualizado (auto-seleção + erro de membro) e axe sem achados
 - [x] Gates Rust/oracle verdes sem alteração de pisos
 - [x] Roadmap executado com evidência + capturas pareadas (`.specify/validations/188-first-run-friction/`)
-- [ ] ACR independente; PR para `dev` com tríade; promoção `dev→main` escalada ao SWE
+- [x] ACR independente (r1 corrigida); PR #734 para `dev` com tríade; promoção `dev→main` escalada ao SWE

@@ -22,7 +22,9 @@ export default defineConfig({
 	// retry would reuse a revoked token. Keep this smoke strictly one-shot.
 	retries: 0,
 	workers: 1,
-	globalTimeout: 10 * 60 * 1000,
+	// 188: seed-flow gained auto-select failure/multi-org pins; keep headroom
+	// above the per-test timeout (CI job budget is 30 min).
+	globalTimeout: 15 * 60 * 1000,
 	reporter: [['html', { open: 'never' }], ['list']],
 	use: { baseURL: FRONTEND_ORIGIN, trace: 'on-first-retry' },
 	projects: [

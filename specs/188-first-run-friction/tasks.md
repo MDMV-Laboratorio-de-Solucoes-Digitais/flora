@@ -8,4 +8,4 @@
 - [x] T006 ação de reuso da conta existente em 1 clique + i18n (`members.addExistingSubmit`, hint de senha inalterada)
 - [x] T007 E2E `seed-flow.e2e.ts`: passo de erro/reuso de membro (ramo ≥2 orgs intacto prova o manual; positivo de org única via helper unitário + captura do roadmap — ver analyze.md)
 - [x] T008 gates locais (frontend check/lint/build/Vitest server; oracle Rust) + roadmap/evidência com capturas headless pareadas
-- [ ] T009 PR para `dev` + ACR + tríade + merge; promoção `dev→main` escalada ao SWE (R4/R7 em validations/releases)
+- [x] T009 PR #734 para `dev` + ACR r1 corrigida + tríade no head exato; promoção `dev→main` escalada ao SWE (R4/R7 em validations/releases)

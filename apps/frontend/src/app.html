@@ -13,23 +13,24 @@
 		/>
 		<script src="%sveltekit.assets%/config.js"></script>
 		<script>
+			// Read the saved choice and the OS preference independently (188): a failure
+			// in one must never discard an explicit saved 'dark'.
+			let storedTheme = null;
 			try {
-				const storedTheme = window.localStorage.getItem('flora.theme');
-				// Explicit saved choices win; 'system', absent, or invalid values follow the OS (188).
-				const followsSystem = storedTheme !== 'light' && storedTheme !== 'dark';
-				const osPrefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-				if (storedTheme === 'dark' || (followsSystem && osPrefersDark)) {
-					document.documentElement.classList.add('dark');
-				}
+				storedTheme = window.localStorage.getItem('flora.theme');
 			} catch {
 				// Ignore storage access errors in restricted browser contexts.
-				try {
-					if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-						document.documentElement.classList.add('dark');
-					}
-				} catch {
-					// Media query unavailable: keep the default (light) theme.
-				}
+			}
+			let osPrefersDark = false;
+			try {
+				osPrefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+			} catch {
+				// Media query unavailable: keep the default (light) follow-up below.
+			}
+			// Explicit saved choices win; 'system', absent, or invalid values follow the OS.
+			const followsSystem = storedTheme !== 'light' && storedTheme !== 'dark';
+			if (storedTheme === 'dark' || (followsSystem && osPrefersDark)) {
+				document.documentElement.classList.add('dark');
 			}
 		</script>
 		%sveltekit.head%

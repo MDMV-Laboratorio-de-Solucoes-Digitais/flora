@@ -59,12 +59,13 @@ function getDefaultMediaQuery(): ThemeMediaQueryLike | null {
 	}
 }
 
-function resolveOptions(options?: ThemeEnvironmentOptions): Required<ThemeEnvironmentOptions> {
+function resolveOptions(options?: ThemeEnvironmentOptions) {
 	return {
 		storage: options?.storage === undefined ? getDefaultStorage() : options.storage,
 		root: options?.root === undefined ? getDefaultRoot() : options.root,
-		prefersDark: options?.prefersDark === undefined ? null : options.prefersDark,
-		mediaQuery: options?.mediaQuery === undefined ? null : options.mediaQuery
+		prefersDark: options?.prefersDark,
+		// `undefined` means "use the default env media query"; explicit `null` means none.
+		mediaQuery: options?.mediaQuery
 	};
 }
 
@@ -100,7 +101,7 @@ export function resolveThemeSetting(options?: ThemeEnvironmentOptions): ThemeSet
 
 function resolveOsPreference(
 	prefersDark: ThemeEnvironmentOptions['prefersDark'],
-	mediaQuery: ThemeMediaQueryLike | null
+	mediaQuery: ThemeMediaQueryLike | null | undefined
 ): ThemePreference | null {
 	if (typeof prefersDark === 'function') {
 		const result = prefersDark();
@@ -108,7 +109,7 @@ function resolveOsPreference(
 		if (result === false) return 'light';
 		return null;
 	}
-	const media = mediaQuery ?? getDefaultMediaQuery();
+	const media = mediaQuery === undefined ? getDefaultMediaQuery() : mediaQuery;
 	if (!media) return null;
 	return media.matches ? 'dark' : 'light';
 }
@@ -165,7 +166,8 @@ export function applyThemeSetting(
 	const resolved = resolveOptions(options);
 	const theme: ThemePreference =
 		setting === 'system'
-			? (resolveOsPreference(resolved.prefersDark, resolved.mediaQuery) ?? 'light')
+			? (resolveOsPreference(resolved.prefersDark, resolved.mediaQuery) ??
+				(resolved.root?.classList.contains('dark') ? 'dark' : 'light'))
 			: setting;
 	resolved.root?.classList.toggle('dark', theme === 'dark');
 	persistSetting(setting, resolved.storage);

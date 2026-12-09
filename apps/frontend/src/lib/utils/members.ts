@@ -34,8 +34,10 @@ export function isAccountExistsConflict(
 ): boolean {
 	if (!shouldCreateLocalAccount) return false;
 	if (typeof error !== 'object' || error === null) return false;
-	const apiError = error as { status?: unknown; code?: unknown };
-	return apiError.status === 409 || apiError.code === 'conflict';
+	const apiError = error as { status?: unknown };
+	// The backend signals account-exists as DuplicateEntry → HTTP 409 (cycle 135);
+	// a bare error code alone is not enough to offer the reuse path.
+	return apiError.status === 409;
 }
 
 export function canManageMember(

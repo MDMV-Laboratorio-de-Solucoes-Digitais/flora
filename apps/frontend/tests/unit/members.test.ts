@@ -40,9 +40,9 @@ describe('member utilities', () => {
 
 	it('detects the account-exists conflict only when creating a local account (188)', () => {
 		expect(isAccountExistsConflict({ status: 409 }, true)).toBe(true);
-		expect(isAccountExistsConflict({ code: 'conflict' }, true)).toBe(true);
+		expect(isAccountExistsConflict({ code: 'conflict' }, true)).toBe(false);
 		expect(isAccountExistsConflict({ status: 409 }, false)).toBe(false);
-		expect(isAccountExistsConflict({ status: 500, code: 'conflict' }, true)).toBe(true);
+		expect(isAccountExistsConflict({ status: 500, code: 'conflict' }, true)).toBe(false);
 		expect(isAccountExistsConflict({ status: 403 }, true)).toBe(false);
 		expect(isAccountExistsConflict(null, true)).toBe(false);
 		expect(isAccountExistsConflict(undefined, true)).toBe(false);

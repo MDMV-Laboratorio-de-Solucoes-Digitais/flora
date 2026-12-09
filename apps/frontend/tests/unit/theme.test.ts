@@ -228,6 +228,14 @@ describe('theme system setting (188)', () => {
 		expect(storage.data.get(THEME_STORAGE_KEY)).toBe('light');
 	});
 
+	it('falls back to the root dark class when the OS preference is unknown while applying system (188 ACR)', () => {
+		const storage = createMemoryStorage();
+		const root = createFakeRoot(true);
+		expect(applyThemeSetting('system', { storage, root, prefersDark: () => null })).toBe('dark');
+		expect(root.isDark()).toBe(true);
+		expect(storage.data.get(THEME_STORAGE_KEY)).toBe('system');
+	});
+
 	it('store follows live OS changes only while the setting is system', () => {
 		const storage = createMemoryStorage({ [THEME_STORAGE_KEY]: 'system' });
 		const root = createFakeRoot(false);

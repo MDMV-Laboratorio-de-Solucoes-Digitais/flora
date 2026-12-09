@@ -36,3 +36,26 @@ seed-flow re-applies `scripts/dev-smoke-session.sql` (upsert reactivates the
 fixed-jti session) before its first navigation. One intermediate E2E failure
 was local rate-limit 429 from the long-lived manual API (fresh restart →
 green); not a product defect.
+
+## ACR round 1 → fix
+
+Round 1 verdict INCORRECT (C0). High: the media subscription only started
+after visiting `/settings` (sole `syncFromEnvironment` caller), so OS theme
+changes did not live-update other pages — fixed by syncing at the root layout
+mount; pinned by a new seed-flow step (Sistema setting + emulated OS flip
+live-updates `/tasks` without revisiting the selector). Mediums fixed:
+`applyThemeSetting('system')` now falls back media → root `.dark` → light
+(unit-pinned); `app.html` reads the saved choice and the OS preference in
+independent try blocks so a throwing `matchMedia` cannot discard a saved
+`dark`; E2E gained pins for auto-select-failure-stays-manual (mocked 503)
+and the multi-org manual branch (second org created via API, manual click,
+SQL cleanup), placed before the existing rate-limit drain wait so the first
+minute stays within the limiter (two intermediate 429s and one 420s test
+timeout during development motivated the placement and the harness timeouts:
+test 420s→600s, global 600s→900s; CI job budget is 30 min). Lows fixed:
+reuse offer now requires HTTP 409 exactly; reuse guards before clearing
+typed input; explicit `mediaQuery: null` honored; axe audit added with the
+focused `#member-submit-error` region visible. Re-verified locally on the
+fix head: check 0/0, lint clean, focused unit 20/20, E2E 4/4 (6.6m).
+Remote CI on the previous head was all-green incl. advisory e2e-browser
+(10m31s); round-2 ACR + fresh required checks on the fix head close the triad.

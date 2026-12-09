@@ -214,6 +214,8 @@
 	// Cycle 188: re-add the already-registered account in one action. The backend
 	// reuses the existing user without a password; its credential stays unchanged.
 	async function reuseExistingAccount() {
+		// Guard before touching the typed input: never destroy it for a no-op (188 ACR).
+		if (isMutating || memberStore.isLoading) return;
 		shouldCreateLocalAccount = false;
 		addDisplayName = '';
 		addPassword = '';
