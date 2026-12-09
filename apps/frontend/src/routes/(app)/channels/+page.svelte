@@ -178,9 +178,9 @@
 			channels = channels.filter((c) => c.id !== targetId);
 			if (selectedChannelId === targetId) {
 				selectedChannelId = channels[0]?.id ?? '';
+				isConfirmingChannelDelete = false;
+				renameDraft = '';
 			}
-			isConfirmingChannelDelete = false;
-			renameDraft = '';
 		} catch (error) {
 			errorMessage = apiErrorMessage(error, 'error.deleteChannel');
 		} finally {
