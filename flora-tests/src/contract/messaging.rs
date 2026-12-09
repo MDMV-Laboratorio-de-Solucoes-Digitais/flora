@@ -1315,4 +1315,195 @@ mod db_messaging {
         );
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 185)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario covers rename, validation, viewer/member denials, cross-org and admin cascade"
+    )]
+    async fn db_channel_rename_and_delete_permissions() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let app = channels_app(state.clone());
+        let channel_id = insert_channel(&state, seed.workspace.id, seed.org.id, "geral").await?;
+
+        // A message so the cascade can be proven after delete.
+        let (status, on_channel) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &seed.token,
+            Some(json!({ "content": "para cascadear" })),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::CREATED, "post: {status} {on_channel}");
+
+        // Member (channel:write in fixture) renames.
+        let (status, renamed) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            Some(json!({ "name": "anuncios" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK && renamed["name"] == "anuncios",
+            "member rename must succeed: {status} {renamed}"
+        );
+
+        // Empty/oversize names are 422 before any permission question.
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            Some(json!({ "name": "   " })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "blank rename must be 422: {status}"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            Some(json!({ "name": "x".repeat(256) })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "oversize rename must be 422: {status}"
+        );
+        // Missing channel -> 404 (same verb, member token).
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{}", Uuid::now_v7()),
+            &seed.token,
+            Some(json!({ "name": "fantasma" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "rename missing must be 404: {status}"
+        );
+
+        // Viewer cannot rename (403) nor delete (403).
+        let (_viewer, viewer_token) = seed_actor(
+            &state,
+            &config,
+            seed.org.id,
+            json!(["channel:read", "message:read"]),
+        )
+        .await?;
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &viewer_token,
+            Some(json!({ "name": "hackeado" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer rename must be 403: {status}"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}"),
+            &viewer_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "viewer delete must be 403: {status}"
+        );
+
+        // Member without channel:delete cannot delete (185) — channel survives.
+        let (status, _) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "member delete without channel:delete must be 403: {status}"
+        );
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/channels?workspace_id={}", seed.workspace.id),
+            &seed.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK
+                && listed
+                    .as_array()
+                    .is_some_and(|arr| arr.iter().any(|c| c["name"] == "anuncios")),
+            "channel must survive denied delete: {status} {listed}"
+        );
+
+        // Cross-org: another org's member gets ChannelNotAccessible (403).
+        let other = seed_member(&state, &config).await?;
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &other.token,
+            Some(json!({ "name": "invadido" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "cross-org rename: {status}"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}"),
+            &other.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "cross-org delete: {status}"
+        );
+
+        // Admin (wildcard) deletes; messages cascade away.
+        let (_admin, admin_token) = seed_actor(&state, &config, seed.org.id, json!(["*"])).await?;
+        let (status, _) = authed_json(
+            app.clone(),
+            "DELETE",
+            format!("/channels/{channel_id}"),
+            &admin_token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::NO_CONTENT, "admin delete: {status}");
+        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE id = $1")
+            .bind(channel_id)
+            .fetch_one(&*state.db_pool)
+            .await?;
+        anyhow::ensure!(remaining == 0, "channel must be gone: {remaining} rows");
+        let msgs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE channel_id = $1")
+            .bind(channel_id)
+            .fetch_one(&*state.db_pool)
+            .await?;
+        anyhow::ensure!(msgs == 0, "messages must cascade: {msgs} rows");
+        Ok(())
+    }
 }

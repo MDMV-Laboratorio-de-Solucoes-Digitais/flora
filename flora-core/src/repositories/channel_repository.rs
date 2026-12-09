@@ -85,6 +85,55 @@ impl PgChannelRepository {
         .map_err(Error::from_sqlx)?;
         Ok(created)
     }
+
+    /// Renames a channel scoped to an organization through a tenant-bound
+    /// transaction executor (185). Returns `None` when no row matches
+    /// `(id, organization_id)` — cross-org channels are invisible here.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn update_name_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        id: Uuid,
+        name: &str,
+    ) -> Result<Option<Channel>> {
+        let updated = sqlx::query_as::<_, Channel>(
+            "UPDATE channels
+             SET name = $3, updated_at = NOW()
+             WHERE id = $1 AND organization_id = $2
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .bind(name)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(updated)
+    }
+
+    /// Deletes a channel scoped to an organization through a tenant-bound
+    /// transaction executor (185). Messages cascade via the FK. Returns
+    /// `false` when no row matches `(id, organization_id)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn delete_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        id: Uuid,
+    ) -> Result<bool> {
+        let result = sqlx::query("DELETE FROM channels WHERE id = $1 AND organization_id = $2")
+            .bind(id)
+            .bind(organization_id)
+            .execute(&mut *executor)
+            .await
+            .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected() > 0)
+    }
 }
 
 #[async_trait]

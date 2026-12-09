@@ -36,6 +36,17 @@
 			permissionStore.has('workspace:admin') ||
 			permissionStore.has('org:admin')
 	);
+	// 185: rename mirrors channel write; delete needs channel:delete/admins.
+	const canRenameChannel = $derived(canCreateChannel);
+	const canDeleteChannel = $derived(
+		permissionStore.has('channel:delete') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	let renameDraft = $state('');
+	let isRenaming = $state(false);
+	let isConfirmingChannelDelete = $state(false);
+	let isDeletingChannel = $state(false);
 
 	async function loadWorkspaces() {
 		const result = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
@@ -122,6 +133,60 @@
 	});
 
 	const selectedChannel = $derived(channels.find((c) => c.id === selectedChannelId) ?? null);
+
+	// 185 r2 (H1): an armed delete-confirmation or rename draft must never
+	// leak across channels — switching selection disarms both.
+	$effect(() => {
+		void selectedChannelId;
+		renameDraft = '';
+		isConfirmingChannelDelete = false;
+	});
+
+	async function renameChannel() {
+		if (!selectedChannel || !canRenameChannel) return;
+		const targetId = selectedChannel.id;
+		const name = renameDraft.trim();
+		if (!name || isRenaming || name.length > 255) return;
+		isRenaming = true;
+		errorMessage = '';
+		try {
+			const updated = await ApiClient.request<ApiChannel>(
+				`/api/v1/channels/${encodeURIComponent(targetId)}`,
+				{ method: 'PATCH', body: JSON.stringify({ name }) }
+			);
+			const channel = toChannel(updated);
+			channels = channels
+				.map((c) => (c.id === channel.id ? channel : c))
+				.toSorted((a, b) => a.name.localeCompare(b.name));
+			renameDraft = '';
+		} catch (error) {
+			errorMessage = apiErrorMessage(error, 'error.renameChannel');
+		} finally {
+			isRenaming = false;
+		}
+	}
+
+	async function deleteChannel() {
+		if (!selectedChannel || !canDeleteChannel || !isConfirmingChannelDelete) return;
+		const targetId = selectedChannel.id;
+		isDeletingChannel = true;
+		errorMessage = '';
+		try {
+			await ApiClient.request(`/api/v1/channels/${encodeURIComponent(targetId)}`, {
+				method: 'DELETE'
+			});
+			channels = channels.filter((c) => c.id !== targetId);
+			if (selectedChannelId === targetId) {
+				selectedChannelId = channels[0]?.id ?? '';
+				isConfirmingChannelDelete = false;
+				renameDraft = '';
+			}
+		} catch (error) {
+			errorMessage = apiErrorMessage(error, 'error.deleteChannel');
+		} finally {
+			isDeletingChannel = false;
+		}
+	}
 </script>
 
 <svelte:head><title>Canais · Flora</title></svelte:head>
@@ -211,9 +276,63 @@
 		<section class="min-h-0 rounded-md border bg-background">
 			<div class="flex h-full flex-col">
 				<div class="border-b px-4 py-3">
-					<h2 class="font-semibold">
-						{selectedChannel ? `# ${selectedChannel.name}` : t['channels.noneSelected']}
-					</h2>
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<h2 class="font-semibold">
+							{selectedChannel ? `# ${selectedChannel.name}` : t['channels.noneSelected']}
+						</h2>
+						{#if selectedChannel && canRenameChannel}
+							<div class="flex items-center gap-2">
+								<Input
+									id="rename-channel"
+									class="h-8 w-44"
+									bind:value={renameDraft}
+									placeholder={selectedChannel.name}
+									aria-label={t['channels.rename']}
+									disabled={isRenaming}
+									onkeydown={(event_) => event_.key === 'Enter' && void renameChannel()}
+								/>
+								<Button
+									size="sm"
+									variant="outline"
+									onclick={() => void renameChannel()}
+									disabled={isRenaming || !renameDraft.trim()}
+								>
+									{t['channels.rename']}
+								</Button>
+							</div>
+						{/if}
+					</div>
+					{#if selectedChannel && canDeleteChannel}
+						{#if isConfirmingChannelDelete}
+							<div class="mt-2 flex items-center gap-2">
+								<Button
+									size="sm"
+									variant="destructive"
+									onclick={() => void deleteChannel()}
+									disabled={isDeletingChannel}
+								>
+									{t['channels.deleteConfirm']}
+								</Button>
+								<Button
+									size="sm"
+									variant="outline"
+									onclick={() => (isConfirmingChannelDelete = false)}
+									disabled={isDeletingChannel}
+								>
+									{t['channels.cancel']}
+								</Button>
+							</div>
+						{:else}
+							<Button
+								size="xs"
+								variant="ghost"
+								class="mt-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+								onclick={() => (isConfirmingChannelDelete = true)}
+							>
+								{t['channels.delete']}
+							</Button>
+						{/if}
+					{/if}
 				</div>
 				<div class="min-h-0 flex-1">
 					<ChatLayout channelId={selectedChannelId} canSend={canPostMessage} />
