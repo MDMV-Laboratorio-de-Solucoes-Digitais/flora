@@ -2416,3 +2416,9 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[NV]` CI remoto no head do PR, ACR independente, promoção do ciclo e deploy/produção.
 
 - `[EV]` ACR r1 do #713 INCORRECT (H1: step de delete ao vivo do Bob seedado quebra — Member sem `message:delete`; M1: negações author-side de edit/attach não provadas) — corrigidos na mesma entrega: seed-flow afirma ausência do affordance p/ Bob (cobertura de delete segue via Alice), contrato com mensagem SQL-seeded do Viewer (edit/attach 403 como autor) + sucesso do admin-autor, guards em nível de função no frontend. Backend já estava correto na r1.
+
+## Estado verificado — 2026-12-09 (ciclo 185 — gestão de canais; em curso)
+
+- `[EV]` Decisão 80/20 (v5 §F, denominador 3125): candidato `channel:rename/delete` — impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 4 = **960**. Filtro de consumidor: adms/membros gerindo canais na UI; fecha o item "permissões finas" (superfície final sem enforcement: `channel:delete` existe no enum/seed/UI mas nenhum handler o consulta). DoD: PATCH/DELETE /channels/{id} com guards espelhando 181, métodos _in_tx org-scoped, contrato novo (messaging 12->13, total 138), UI gated; prova = contratos PG18 + required verdes no PR. Alternativas descartadas: digest/email (sem consumidor/config de envio — esforço/risco altos), soft-delete de canal (schema é cascade físico; follow-up nomeado).
+- `[NV]` CI remoto, ACR, promoção e deploy.
+- `[EV]` Execução 185: rotas + repo _in_tx + contrato (messaging 13/13) + UI gated; suítes completas verdes em PG18 descartável `flora185`.
