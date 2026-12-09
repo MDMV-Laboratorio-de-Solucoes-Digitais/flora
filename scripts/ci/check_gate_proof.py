@@ -559,6 +559,24 @@ def self_test() -> int:
             [status("frontend-build", target="https://github.com/acme/flora/actions/runs/999")]
             + push_statuses[1:], push_runs,
         ),
+        # 182b (ACR L1): a proof bound to an earlier FAILED run must stay
+        # rejected even when a later different run succeeded — deleting the
+        # conclusion filter in the widened set would flip this to PASS.
+        "proof bound to earlier failed run": (
+            "push", "frontend-build: proof target_url run 123 does not match",
+            [status("frontend-build")] + push_statuses[1:],
+            [
+                check_run(
+                    "frontend-build", conclusion="failure",
+                    html_url="https://github.com/acme/flora/actions/runs/123/job/1",
+                ),
+                check_run(
+                    "frontend-build", created=t1,
+                    html_url="https://github.com/acme/flora/actions/runs/999/job/2",
+                ),
+            ]
+            + push_runs[1:],
+        ),
         "later failed status on same context": (
             "push", "frontend-build: (later failing status|proof .* state='failure')",
             push_statuses + [status("frontend-build", state="failure", created=t1)], push_runs,
