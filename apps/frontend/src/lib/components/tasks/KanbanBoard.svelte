@@ -22,7 +22,7 @@
 	}: {
 		tasks: BoardTask[];
 		assigneeOptions?: readonly BoardAssigneeOption[];
-		onStatusChange: (id: string, status: string) => Promise<void>;
+		onStatusChange?: ((id: string, status: string) => Promise<void>) | undefined;
 		onAssigneeChange?: ((id: string, assigneeId: string | null) => Promise<void>) | undefined;
 		onDeleteTask?: ((task: BoardTask) => Promise<void>) | undefined;
 		busy?: boolean;
@@ -59,6 +59,7 @@
 	}
 
 	async function applyStatusDrag(id: string, targetStatus: string) {
+		if (!onStatusChange) return;
 		try {
 			await onStatusChange(id, targetStatus);
 		} catch {
@@ -67,6 +68,7 @@
 	}
 
 	async function handleStatusSelect(task: BoardTask, event: Event) {
+		if (!onStatusChange) return;
 		const select = event.currentTarget as HTMLSelectElement;
 		const attempted = select.value;
 		if (!attempted || attempted === task.status) {

@@ -99,3 +99,11 @@ export interface OrganizationMemberItem {
 	roleName: string;
 	joinedAt: ISO8601Date;
 }
+
+/** Caller's own role + canonical permissions (GET /api/v1/roles/me, 183). */
+export interface MyPermissions {
+	roleId: UUID;
+	roleName: string;
+	permissions: string[];
+	isWildcard: boolean;
+}

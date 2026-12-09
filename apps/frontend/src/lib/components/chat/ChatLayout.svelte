@@ -15,7 +15,7 @@
 	import { partitionThreadMessages } from '$lib/utils/threadMessages';
 	import type { Message } from '$lib/types/models';
 
-	let { channelId = '' } = $props<{ channelId?: string }>();
+	let { channelId = '', canSend = true } = $props<{ channelId?: string; canSend?: boolean }>();
 
 	let newMessage = $state('');
 	let isSending = $state(false);
@@ -501,17 +501,17 @@
 				placeholder={channelId ? t['chat.writePlaceholder'] : t['chat.selectFirst']}
 				class="min-h-[60px] w-full resize-none scrollbar-thin bg-transparent px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none"
 				onkeydown={(event) => {
-					if (event.key !== 'Enter' || event.shiftKey) return;
+					if (!canSend || event.key !== 'Enter' || event.shiftKey) return;
 					event.preventDefault();
 					sendMessage();
 				}}
-				disabled={isSending || !channelId}></textarea>
+				disabled={isSending || !channelId || !canSend}></textarea>
 
 			<div class="flex items-center justify-end p-2 pt-0">
 				<Button
 					size="sm"
 					onclick={sendMessage}
-					disabled={isSending || !channelId || !newMessage.trim()}
+					disabled={isSending || !channelId || !canSend || !newMessage.trim()}
 					class="h-8 gap-1.5 px-3"
 				>
 					<Send class="h-3.5 w-3.5" />

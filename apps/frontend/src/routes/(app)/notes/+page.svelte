@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiClient } from '$lib/api/client';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -25,6 +26,12 @@
 	let successMessage = $state('');
 
 	const preview = $derived(renderMarkdown(content));
+
+	// 183: write affordances follow the caller's permissions (UX only).
+	const canWriteNotes = $derived(permissionStore.has('workspace:write'));
+	const canDeleteNotes = $derived(
+		permissionStore.has('workspace:admin') || permissionStore.has('org:admin')
+	);
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
@@ -163,7 +170,9 @@
 					<option value={workspace.id}>{workspace.name}</option>
 				{/each}
 			</select>
-			<Button variant="outline" onclick={newNote}>{t['notes.new']}</Button>
+			{#if canWriteNotes}
+				<Button variant="outline" onclick={newNote}>{t['notes.new']}</Button>
+			{/if}
 		</div>
 	</div>
 
@@ -237,8 +246,10 @@
 				</div>
 				<div class="flex items-center justify-between gap-2">
 					<div class="flex gap-2">
-						<Button onclick={save} disabled={isSaving || !title.trim()}>{t['notes.save']}</Button>
-						{#if selectedNoteId}
+						{#if canWriteNotes}
+							<Button onclick={save} disabled={isSaving || !title.trim()}>{t['notes.save']}</Button>
+						{/if}
+						{#if selectedNoteId && canDeleteNotes}
 							{#if isConfirmingDelete}
 								<Button variant="destructive" onclick={remove} disabled={isSaving}
 									>{t['notes.deleteConfirm']}</Button

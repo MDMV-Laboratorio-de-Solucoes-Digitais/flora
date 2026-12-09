@@ -4,6 +4,7 @@
 	import { ApiClient } from '$lib/api/client';
 	import { toChannel, type ApiChannel } from '$lib/api/mappers';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import type { Channel } from '$lib/types/models';
 	import ChatLayout from '$lib/components/chat/ChatLayout.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -21,6 +22,12 @@
 	let isLoading = $state(false);
 	let isSaving = $state(false);
 	let errorMessage = $state('');
+
+	// 183: creation/composer affordances follow the caller's permissions.
+	const canCreateChannel = $derived(permissionStore.has('channel:write'));
+	const canPostMessage = $derived(
+		permissionStore.has('message:write') || permissionStore.has('channel:write')
+	);
 
 	async function loadWorkspaces() {
 		const result = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
@@ -150,22 +157,24 @@
 	<div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
 		<section class="flex min-h-0 flex-col rounded-md border bg-card">
 			<div class="border-b p-3">
-				<Label for="new-channel">{t['channels.newChannel']}</Label>
-				<div class="mt-2 flex gap-2">
-					<Input
-						id="new-channel"
-						bind:value={newChannelName}
-						placeholder={t['channels.namePlaceholder']}
-						disabled={!selectedWorkspaceId || isSaving}
-						onkeydown={(event_) => event_.key === 'Enter' && createChannel()}
-					/>
-					<Button
-						onclick={createChannel}
-						disabled={!selectedWorkspaceId || !newChannelName.trim() || isSaving}
-					>
-						{t['channels.create']}
-					</Button>
-				</div>
+				{#if canCreateChannel}
+					<Label for="new-channel">{t['channels.newChannel']}</Label>
+					<div class="mt-2 flex gap-2">
+						<Input
+							id="new-channel"
+							bind:value={newChannelName}
+							placeholder={t['channels.namePlaceholder']}
+							disabled={!selectedWorkspaceId || isSaving}
+							onkeydown={(event_) => event_.key === 'Enter' && createChannel()}
+						/>
+						<Button
+							onclick={createChannel}
+							disabled={!selectedWorkspaceId || !newChannelName.trim() || isSaving}
+						>
+							{t['channels.create']}
+						</Button>
+					</div>
+				{/if}
 			</div>
 			<div class="flex-1 overflow-y-auto p-2">
 				{#if isLoading}
@@ -199,7 +208,7 @@
 					</h2>
 				</div>
 				<div class="min-h-0 flex-1">
-					<ChatLayout channelId={selectedChannelId} />
+					<ChatLayout channelId={selectedChannelId} canSend={canPostMessage} />
 				</div>
 			</div>
 		</section>

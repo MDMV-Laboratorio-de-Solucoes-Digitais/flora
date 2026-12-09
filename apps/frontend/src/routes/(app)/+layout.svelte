@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fetchOrganizationNotifications } from '$lib/api/notifications';
+	import { fetchMyPermissions } from '$lib/api/permissions';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import { authState } from '$lib/state/AuthState.svelte';
 	import { notificationStore } from '$lib/state/NotificationStore.svelte';
 	import { dmUnreadStore } from '$lib/state/DmUnreadStore.svelte';
@@ -122,6 +124,17 @@
 			notificationStore.clear();
 		} else if (notificationStore.syncContext(nextNotifKey)) {
 			void preloadNotifications(nextNotifKey);
+		}
+
+		// 183: load the caller's own permissions for the active org; the
+		// token is part of the key so a re-login cannot leak a prior set.
+		const permKey = key;
+		if (!permKey) {
+			permissionStore.clear();
+		} else if (permissionStore.syncContext(permKey)) {
+			void permissionStore.load({ contextKey: permKey, fetcher: fetchMyPermissions }).then((ok) => {
+				if (!ok) logger.warn('permissions', 'Failed to load own permissions');
+			});
 		}
 	});
 </script>
