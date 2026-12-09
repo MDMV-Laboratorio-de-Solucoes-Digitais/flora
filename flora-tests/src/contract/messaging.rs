@@ -1330,7 +1330,7 @@ mod db_messaging {
         let app = channels_app(state.clone());
         let channel_id = insert_channel(&state, seed.workspace.id, seed.org.id, "geral").await?;
 
-        // A message so the cascade can be proven after delete.
+        // A message so preservation after soft-delete can be proven.
         let (status, on_channel) = authed_json(
             app.clone(),
             "POST",
@@ -1551,6 +1551,49 @@ mod db_messaging {
             "re-delete of soft-deleted must be 404: {status}"
         );
 
+        // Writes to a soft-deleted channel are refused like a missing one
+        // (187): post and rename both resolve through the live-only lookup.
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/messages"),
+            &seed.token,
+            Some(json!({ "content": "nao deve gravar" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "post to deleted channel must be 404: {status}"
+        );
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            Some(json!({ "name": "zumbi" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "rename of deleted channel must be 404: {status}"
+        );
+
+        // Cross-org restore is 404 (org-scoped deleted lookup) and must not
+        // resurrect the channel — the member restore below proves it stayed
+        // deleted until then.
+        let (status, _) = authed_json(
+            app.clone(),
+            "POST",
+            format!("/channels/{channel_id}/restore"),
+            &other.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "cross-org restore must be 404: {status}"
+        );
+
         // Viewer cannot restore (403); Member (channel:write) can (187).
         let (status, _) = authed_json(
             app.clone(),
@@ -1590,12 +1633,15 @@ mod db_messaging {
             status == StatusCode::OK && listed.as_array().is_some_and(|arr| arr.len() == 1),
             "restored messages must be readable: {status} {listed}"
         );
-        let (is_deleted_back,): (bool,) =
-            sqlx::query_as("SELECT is_deleted FROM channels WHERE id = $1")
+        let (is_deleted_back, deleted_at_cleared): (bool, bool) =
+            sqlx::query_as("SELECT is_deleted, deleted_at IS NULL FROM channels WHERE id = $1")
                 .bind(channel_id)
                 .fetch_one(&*state.db_pool)
                 .await?;
-        anyhow::ensure!(!is_deleted_back, "restore must clear is_deleted");
+        anyhow::ensure!(
+            !is_deleted_back && deleted_at_cleared,
+            "restore must clear flag and timestamp"
+        );
         let (status, _) = authed_json(
             app.clone(),
             "POST",

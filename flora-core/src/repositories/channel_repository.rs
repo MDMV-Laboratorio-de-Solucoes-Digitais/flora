@@ -115,8 +115,8 @@ impl PgChannelRepository {
     }
 
     /// Deletes a channel scoped to an organization through a tenant-bound
-    /// transaction executor (185). Messages cascade via the FK. Returns
-    /// `false` when no row matches `(id, organization_id)`.
+    /// transaction executor (185; soft since 187). Messages survive for
+    /// a later restore. Returns `false` when no live row matches.
     ///
     /// # Errors
     ///

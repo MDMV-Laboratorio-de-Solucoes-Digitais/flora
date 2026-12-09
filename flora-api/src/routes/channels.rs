@@ -447,7 +447,8 @@ async fn rename_channel(
 
 /// `DELETE /api/v1/channels/{channel_id}` — Deletes a channel (185).
 ///
-/// Requires `channel:delete` (or admin). Messages cascade via the FK.
+/// Requires `channel:delete` (or admin). Soft-delete since 187: the row
+/// and its messages survive marked; restore brings them back.
 /// Cross-org channels return `ChannelNotAccessible`, like reads.
 async fn delete_channel(
     State(state): State<AppState>,
