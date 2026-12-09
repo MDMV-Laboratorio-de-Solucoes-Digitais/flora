@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{Channel, Message, Notification, NotificationType, Permission, User};
+use flora_core::models::{Channel, Message, Notification, NotificationType, User};
 use flora_core::repositories::{
     PgChannelRepository, PgMembershipRepository, PgMessageRepository, PgNotificationRepository,
     PgUserRepository, PgWorkspaceRepository,
@@ -28,45 +28,13 @@ use crate::extractors::AuthExtractor;
 use crate::realtime::{self, HubEnvelope, MessageEventPayload, RealtimeEvent, resolve_sender_name};
 use crate::tenant::ensure_any_permission_in_tx;
 
-/// Channel-creation policy (181): channel writers, or any admin.
-const CHANNEL_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::ChannelWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Message-post policy (181): message writers (or channel writers), or any admin.
-const MESSAGE_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::MessageWrite,
-    Permission::ChannelWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Message-edit policy (181): editors (or writers), or any admin. Authorship
-/// is still required and checked separately before this guard.
-const MESSAGE_EDIT_PERMISSIONS: &[Permission] = &[
-    Permission::MessageEdit,
-    Permission::MessageWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Message-delete policy (181): deleters, or any admin. Admins may moderate
-/// (delete) other users' messages; authors need this list to delete their own.
-const MESSAGE_DELETE_PERMISSIONS: &[Permission] = &[
-    Permission::MessageDelete,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Channel-delete policy (185): channel deleters, or any admin. Until now
-/// `channel:delete` was declared but enforced nowhere (no route consulted it).
-const CHANNEL_DELETE_PERMISSIONS: &[Permission] = &[
-    Permission::ChannelDelete,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
+// 186: permission lists live in flora_core::models::role::policy (single
+// source); local names below keep call sites readable.
+use flora_core::models::role::policy::{
+    CHANNEL_DELETE as CHANNEL_DELETE_PERMISSIONS, CHANNEL_WRITE as CHANNEL_WRITE_PERMISSIONS,
+    MESSAGE_DELETE as MESSAGE_DELETE_PERMISSIONS, MESSAGE_EDIT as MESSAGE_EDIT_PERMISSIONS,
+    MESSAGE_WRITE as MESSAGE_WRITE_PERMISSIONS,
+};
 
 /// Request body for renaming a channel (185).
 #[derive(Debug, Deserialize)]

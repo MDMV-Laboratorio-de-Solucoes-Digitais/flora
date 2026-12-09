@@ -381,13 +381,8 @@ async fn validate_dm_participant(
     }
 }
 
-/// Message-post policy for the WebSocket path (181): same list as HTTP post.
-const WS_MESSAGE_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::MessageWrite,
-    Permission::ChannelWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
+// 186: WebSocket posting uses the canonical message-write slice.
+const WS_MESSAGE_WRITE_PERMISSIONS: &[Permission] = flora_core::models::role::policy::MESSAGE_WRITE;
 
 enum PersistWsOutcome {
     Forbidden,

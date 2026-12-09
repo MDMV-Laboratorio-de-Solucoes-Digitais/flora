@@ -21,8 +21,7 @@ use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::{
-    DmConversation, DmConversationSummary, DmMessage, Notification, NotificationType, Permission,
-    User,
+    DmConversation, DmConversationSummary, DmMessage, Notification, NotificationType, User,
 };
 use flora_core::repositories::{PgDmRepository, PgNotificationRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
@@ -35,38 +34,12 @@ use crate::realtime::{
 };
 use crate::tenant::{ensure_any_permission_in_tx, ensure_user_in_org_in_tx};
 
-/// DM post policy (184): same list as channel posts, or any admin.
-const DM_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::MessageWrite,
-    Permission::ChannelWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// DM edit policy (184): authorship is checked first; the caller must also
-/// hold an edit/write permission (or admin).
-const DM_EDIT_PERMISSIONS: &[Permission] = &[
-    Permission::MessageEdit,
-    Permission::MessageWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// DM delete policy (184): authorship first, then this list. Unlike public
-/// channels there is no peer moderation bypass — the other participant is
-/// not the author and keeps the authorship 403.
-const DM_DELETE_PERMISSIONS: &[Permission] = &[
-    Permission::MessageDelete,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// DM attachment policy (184): same list as file uploads.
-const DM_ATTACH_PERMISSIONS: &[Permission] = &[
-    Permission::FileWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
+// 186: lists are the canonical policy slices (181 channel lists reused for
+// DMs; authorship rules stay at the call sites below).
+use flora_core::models::role::policy::{
+    FILE_WRITE as DM_ATTACH_PERMISSIONS, MESSAGE_DELETE as DM_DELETE_PERMISSIONS,
+    MESSAGE_EDIT as DM_EDIT_PERMISSIONS, MESSAGE_WRITE as DM_WRITE_PERMISSIONS,
+};
 
 /// Query params for listing direct messages.
 #[derive(Debug, Deserialize)]
