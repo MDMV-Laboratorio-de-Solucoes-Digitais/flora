@@ -293,6 +293,10 @@ def evaluate(
                         run.get("status") != "completed"
                         and published_run in check_run_ids(run)
                         for run in same_sha_runs
+                    ) and not any(
+                        run.get("status") == "completed"
+                        and published_run in check_run_ids(run)
+                        for run in same_sha_runs
                     ):
                         failures.append(
                             f"{job}: proof run {published_run} not yet completed/success "

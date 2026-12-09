@@ -19,3 +19,7 @@
 - 182b: run-id cross-check widened from latest-run-only to all
   completed/success runs of the job on the SHA (evaluate only; acceptance
   semantics otherwise unchanged).
+- 182c: transient mismatch (`not yet decidable`) when the publishing run
+  is present but not yet completed/success and has NO completed entry —
+  duplicate-entry snapshots with a definitive completed entry fail fast
+  (ACR PR #707 L2 hardening).
