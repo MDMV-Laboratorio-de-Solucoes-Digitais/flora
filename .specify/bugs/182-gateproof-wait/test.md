@@ -15,3 +15,8 @@ landed, then image build + webhook steps proceed).
   run 123, latest same-SHA run is 999 (also successful) -> PASS; the
   pre-existing `target_url run id from another run` negative (999 not
   among successful runs) still fails.
+
+- Final live proof (2026-12-09T00:57Z): push run 48199829200 on
+  `dev@5ccc989d6` — verifier polled 11 attempts and PASSed, image
+  build + Coolify webhook proceeded, run completed/success. The
+  48155718036 rerun path was not needed.
