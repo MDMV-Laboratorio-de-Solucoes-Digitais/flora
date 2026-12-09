@@ -71,24 +71,35 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test'; DELETE FROM dm_messages WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM dm_conversations WHERE organization_id = '${ACME_ID}'::uuid;`
 	);
 
-	// 1. select-org proves the auth state was read on the frontend origin with a
-	//    nil organization. This rotates the injected jti — never reuse that token.
-	await page.goto('/select-org');
-	await expect(page).toHaveTitle('Selecionar organização · Flora');
-	await expect(page.getByRole('heading', { name: t['org.selectTitle'] })).toBeVisible();
-	await expect(page.getByText('Acme Corporation')).toBeVisible();
-	await expect(page.getByText('acme-corp')).toBeVisible();
-	await capture(page, '01-select-org.png');
+	// 188: an earlier test file navigating an (app) route auto-selects the sole
+	// organization and rotates the shared minted jti (revoking its session row).
+	// Re-applying the smoke-session upsert reactivates that fixed-jti session so
+	// the token in this context is valid again; Alice still has a nil org here.
+	execFileSync(
+		'psql',
+		[
+			'-v',
+			'ON_ERROR_STOP=1',
+			'-h',
+			'127.0.0.1',
+			'-U',
+			'postgres',
+			'-d',
+			'flora',
+			'-f',
+			path.resolve(import.meta.dirname, '../../../../scripts/dev-smoke-session.sql')
+		],
+		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
+	);
 
-	// Scope to the Acme row: the seed has more than one organization, so a bare
-	// getByRole('button', { name: 'Selecionar' }) is ambiguous in strict mode.
-	await page
-		.getByText('Acme Corporation')
-		.locator('xpath=../..')
-		.getByRole('button', { name: t['org.select'] })
-		.click();
+	// 1. select-org proves the auth state was read on the frontend origin with a
+	//    nil organization. Alice belongs to exactly one organization in
+	//    dev-seed.sql, so since 188 the page auto-selects it (rotating the
+	//    injected jti — never reuse that token) and lands on /tasks click-free.
+	await page.goto('/select-org');
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByRole('heading', { name: t['tasks.title'], level: 1 })).toBeVisible();
+	await capture(page, '01-select-org-auto-tasks.png');
 
 	await auditAccessibility(page, '/tasks');
 
@@ -523,11 +534,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	try {
 		const bobPage = await bobContext.newPage();
 		await bobPage.goto('/select-org');
-		await bobPage
-			.getByText('Acme Corporation')
-			.locator('xpath=../..')
-			.getByRole('button', { name: t['org.select'] })
-			.click();
+		// 188: Bob also has exactly one organization, so selection is automatic.
 		await expect(bobPage).toHaveURL(/\/tasks$/);
 		await bobPage.goto('/dms');
 		await expect(bobPage.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
