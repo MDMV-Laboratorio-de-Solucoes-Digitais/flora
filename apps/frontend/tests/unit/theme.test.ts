@@ -119,12 +119,22 @@ describe('theme utilities', () => {
 	});
 });
 
-function createFakeMedia(initialDark: boolean): ThemeMediaQueryLike & { setDark: (v: boolean) => void } {
-	let dark = initialDark;
+function isOsDark(): boolean {
+	return true;
+}
+
+function isOsLight(): boolean {
+	return false;
+}
+
+function createFakeMedia(
+	isInitiallyDark: boolean
+): ThemeMediaQueryLike & { setDark: (isNextDark: boolean) => void } {
+	let isDarkNow = isInitiallyDark;
 	const listeners = new Set<(event: { matches: boolean }) => void>();
 	return {
 		get matches() {
-			return dark;
+			return isDarkNow;
 		},
 		addEventListener: (_type, listener) => {
 			listeners.add(listener);
@@ -132,9 +142,9 @@ function createFakeMedia(initialDark: boolean): ThemeMediaQueryLike & { setDark:
 		removeEventListener: (_type, listener) => {
 			listeners.delete(listener);
 		},
-		setDark(next: boolean) {
-			dark = next;
-			for (const listener of listeners) listener({ matches: next });
+		setDark(isNextDark: boolean) {
+			isDarkNow = isNextDark;
+			for (const listener of listeners) listener({ matches: isNextDark });
 		}
 	};
 }
@@ -149,29 +159,31 @@ describe('theme system setting (188)', () => {
 	});
 
 	it('resolves absent or system setting from the OS preference, explicit choices win', () => {
-		const osDark = () => true;
-		const osLight = () => false;
-		expect(resolveInitialTheme({ storage: createMemoryStorage(), root: null, prefersDark: osDark })).toBe('dark');
-		expect(resolveInitialTheme({ storage: createMemoryStorage(), root: null, prefersDark: osLight })).toBe('light');
+		expect(
+			resolveInitialTheme({ storage: createMemoryStorage(), root: null, prefersDark: isOsDark })
+		).toBe('dark');
+		expect(
+			resolveInitialTheme({ storage: createMemoryStorage(), root: null, prefersDark: isOsLight })
+		).toBe('light');
 		expect(
 			resolveInitialTheme({
 				storage: createMemoryStorage({ [THEME_STORAGE_KEY]: 'system' }),
 				root: null,
-				prefersDark: osDark
+				prefersDark: isOsDark
 			})
 		).toBe('dark');
 		expect(
 			resolveInitialTheme({
 				storage: createMemoryStorage({ [THEME_STORAGE_KEY]: 'light' }),
 				root: null,
-				prefersDark: osDark
+				prefersDark: isOsDark
 			})
 		).toBe('light');
 		expect(
 			resolveInitialTheme({
 				storage: createMemoryStorage({ [THEME_STORAGE_KEY]: 'dark' }),
 				root: null,
-				prefersDark: osLight
+				prefersDark: isOsLight
 			})
 		).toBe('dark');
 	});

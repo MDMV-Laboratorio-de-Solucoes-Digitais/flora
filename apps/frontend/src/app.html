@@ -14,11 +14,22 @@
 		<script src="%sveltekit.assets%/config.js"></script>
 		<script>
 			try {
-				if (window.localStorage.getItem('flora.theme') === 'dark') {
+				const storedTheme = window.localStorage.getItem('flora.theme');
+				// Explicit saved choices win; 'system', absent, or invalid values follow the OS (188).
+				const followsSystem = storedTheme !== 'light' && storedTheme !== 'dark';
+				const osPrefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+				if (storedTheme === 'dark' || (followsSystem && osPrefersDark)) {
 					document.documentElement.classList.add('dark');
 				}
 			} catch {
 				// Ignore storage access errors in restricted browser contexts.
+				try {
+					if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+						document.documentElement.classList.add('dark');
+					}
+				} catch {
+					// Media query unavailable: keep the default (light) theme.
+				}
 			}
 		</script>
 		%sveltekit.head%

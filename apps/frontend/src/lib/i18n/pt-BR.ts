@@ -60,6 +60,9 @@ export const t = {
 		'A senha deve ter ao menos 15 caracteres com maiúscula, minúscula, número e símbolo.',
 	'members.accountExistsConflict':
 		'Já existe uma conta cadastrada com este e-mail. Desmarque a criação de conta para adicioná-la.',
+	'members.existingAccountHint':
+		'Você pode adicionar a conta existente abaixo. A senha atual dela não será alterada.',
+	'members.addExistingSubmit': 'Adicionar conta existente',
 
 	// Autenticação — login
 	'auth.login.title': 'Bem-vindo ao Flora',
@@ -247,12 +250,15 @@ export const t = {
 	// Tema e aparência
 	'theme.title': 'Aparência',
 	'theme.description':
-		'Escolha entre o tema claro ou escuro. A preferência fica salva neste navegador.',
+		'Escolha entre o tema claro, o escuro ou seguir o tema do seu sistema. A preferência fica salva neste navegador.',
 	'theme.groupLabel': 'Seleção de tema da interface',
 	'theme.light': 'Claro',
 	'theme.dark': 'Escuro',
+	'theme.system': 'Sistema',
 	'theme.statusLight': 'Tema atual: claro.',
 	'theme.statusDark': 'Tema atual: escuro.',
+	'theme.statusSystemLight': 'Seguindo o sistema: tema claro.',
+	'theme.statusSystemDark': 'Seguindo o sistema: tema escuro.',
 
 	// Papéis e permissões (RBAC)
 	'roles.title': 'Papéis e permissões',
