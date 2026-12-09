@@ -2428,3 +2428,9 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 
 - Decisão 80/20 (v5 §F/3125): `policy` canônica — impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 4 × risco⁻¹ 5 = **600**. Consumidor: toda rota de mutação (drift entre cópias é o risco nomeado em 3 ACRs). DoD: definição única por lista em flora-core, suíte DB completa verde sem mudar expectativas, board sem select de responsável para quem não tem task:assign.
 - `[EV]` Execução 186: listas centralizadas em `flora-core` (grep = definição única), suíte DB completa **138/138 verde sem mudar expectativas**, board gated por task:assign; clippy workspace 0.
+
+## Estado verificado — 2026-12-09 (ciclo 187 — soft-delete de canais; em curso)
+
+- Decisão 80/20 (v5 §F/3125): soft-delete+restore de canais — impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 4 × risco⁻¹ 5 = **600**. Consumidor: admins/membros que apagam canal por engano (hoje: perda irreversível de mensagens). DoD: migração is_deleted/deleted_at, leituras filtram apagados em toda superfície (HTTP+WS), DELETE soft, POST restore, contrato prova preservação+round-trip.
+- `[EV]` Execução 187: migração + modelo/repo soft + restore; messaging 13/13 em PG18 descartável com migração do zero (preservação + round-trip provados); regressões completas verdes.
+- `[EV]` ACR r1 do #723 (H1 busca) corrigida: FTS ignora mensagens de canal soft-deletado (DM preservada), provas em search+messaging; suites verdes, clippy 0.
