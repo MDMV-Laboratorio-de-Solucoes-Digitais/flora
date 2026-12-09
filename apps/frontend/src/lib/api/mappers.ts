@@ -6,6 +6,7 @@ export interface ApiChannel {
 	name: string;
 	type: string;
 	created_at: string;
+	deleted_at?: string | null;
 }
 
 export interface ApiMessage {

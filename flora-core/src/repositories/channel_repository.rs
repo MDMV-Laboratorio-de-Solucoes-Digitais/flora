@@ -164,6 +164,33 @@ impl PgChannelRepository {
         Ok(channel)
     }
 
+    /// Lists soft-deleted channels of a workspace, newest deletion first
+    /// (189), for the gated deleted listing. Callers must apply the restore
+    /// permission gate before exposing this.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_deleted_by_workspace_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        workspace_id: Uuid,
+    ) -> Result<Vec<Channel>> {
+        let channels = sqlx::query_as::<_, Channel>(
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at, \
+                    is_deleted, deleted_at
+             FROM channels
+             WHERE workspace_id = $1 AND organization_id = $2 AND is_deleted
+             ORDER BY deleted_at DESC",
+        )
+        .bind(workspace_id)
+        .bind(organization_id)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(channels)
+    }
+
     /// Restores a soft-deleted channel (187). Returns `None` when no
     /// deleted row matches `(id, organization_id)`.
     ///

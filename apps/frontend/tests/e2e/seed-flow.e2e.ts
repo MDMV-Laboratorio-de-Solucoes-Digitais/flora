@@ -344,6 +344,11 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	await auditAccessibility(page, '/files after delete');
 	await capture(page, '08-files-deleted.png');
 
+	// The in-memory general limiter (100/min/IP) is shared by every app boot
+	// this smoke drives from one IP; drain once here so the notifications
+	// steps below cannot hit a 429 (same pattern as the later waits).
+	await page.waitForTimeout(61_000);
+
 	// 6. notifications — honest navigation (no fake AI drawer) and org-scoped /notifications.
 	await expect(page.getByRole('button', { name: t['nav.openAiPanel'] })).toHaveCount(0);
 
@@ -853,6 +858,65 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	// drives the whole app from one IP. Let the sliding window drain once here so the settings and
 	// members steps below cannot hit a 429 (single deterministic wait; limiter itself is unchanged).
 	await page.waitForTimeout(61_000);
+
+	// 3c (189) moved here (after the rate-limit drain): create a throwaway channel,
+	// post, soft-delete it, then restore it from the deleted section.
+	await page.goto('/channels');
+	// The 1a pins above restore a nil-org session (workspaceId cleared), so
+	// the page may land on the first workspace; pin Main Workspace explicitly.
+	await page.getByLabel(t['channels.workspace'], { exact: true }).selectOption({
+		label: 'Main Workspace'
+	});
+	await expect(page.getByRole('button', { name: '# general' })).toBeVisible();
+	// 3c (189): create a throwaway channel, post, soft-delete it, then restore
+	// it from the deleted section — it returns with its message readable.
+	const restoreChannelName = `restaura-${suffix}`;
+	await page.getByLabel(t['channels.newChannel'], { exact: true }).fill(restoreChannelName);
+	const createChannelPromise = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname === '/api/v1/channels' &&
+			response.request().method() === 'POST'
+	);
+	await page.getByRole('button', { name: t['channels.create'], exact: true }).click();
+	const createChannelResponse = await createChannelPromise;
+	expect(createChannelResponse.status()).toBe(201);
+	const restoreChannelButton = page.getByRole('button', { name: `# ${restoreChannelName}` });
+	await expect(restoreChannelButton).toBeVisible();
+	await restoreChannelButton.click();
+	await page.locator('textarea').fill(`e2e restore msg ${suffix}`);
+	await page.getByRole('button', { name: t['chat.send'] }).click();
+	await expect(page.getByText(`e2e restore msg ${suffix}`)).toBeVisible();
+	await page.getByRole('button', { name: t['channels.delete'], exact: true }).click();
+	const deleteChannelPromise = page.waitForResponse(
+		(response) =>
+			/\/api\/v1\/channels\/[^/]+$/.test(new URL(response.url()).pathname) &&
+			response.request().method() === 'DELETE'
+	);
+	await page.getByRole('button', { name: t['channels.deleteConfirm'], exact: true }).click();
+	const deleteChannelResponse = await deleteChannelPromise;
+	expect(deleteChannelResponse.status()).toBe(204);
+	await expect(restoreChannelButton).toHaveCount(0);
+	const deletedItem = page.getByRole('listitem').filter({ hasText: restoreChannelName });
+	await expect(deletedItem).toBeVisible();
+	await auditAccessibility(page, '/channels (deleted section)');
+	const restoreChannelPromise = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname.endsWith('/restore') &&
+			response.request().method() === 'POST'
+	);
+	await page
+		.getByRole('button', {
+			name: format('channels.restoreAria', { name: restoreChannelName }),
+			exact: true
+		})
+		.click();
+	const restoreChannelResponse = await restoreChannelPromise;
+	expect(restoreChannelResponse.status()).toBe(200);
+	await restoreChannelButton.click();
+	await expect(page.getByText(`e2e restore msg ${suffix}`)).toBeVisible();
+	await capture(page, '03b-channel-restored.png');
+
+	await page.goto('/settings');
 
 	const roleName = `Auditor E2E ${suffix}`;
 	const updatedRoleName = `Auditor E2E ${suffix} Editado`;

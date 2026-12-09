@@ -48,6 +48,9 @@ pub struct RenameChannelRequest {
 pub struct ListChannelsQuery {
     /// Workspace to list channels for.
     pub workspace_id: Uuid,
+    /// When true, lists soft-deleted channels instead (189). Requires the
+    /// restore permission (`channel:write` or admin); defaults to live channels.
+    pub deleted: Option<bool>,
 }
 
 /// Query params for listing messages.
@@ -103,6 +106,8 @@ pub struct ChannelResponse {
     pub channel_type: String,
     /// The creation timestamp.
     pub created_at: String,
+    /// Soft-deletion timestamp (189); null for live channels.
+    pub deleted_at: Option<String>,
 }
 
 /// Response for a message.
@@ -228,6 +233,7 @@ impl From<Channel> for ChannelResponse {
             name: ch.name,
             channel_type: ch.channel_type.to_string(),
             created_at: ch.created_at.to_rfc3339(),
+            deleted_at: ch.deleted_at.map(|deleted_at| deleted_at.to_rfc3339()),
         }
     }
 }
@@ -305,6 +311,28 @@ async fn list_channels(
         if workspace.organization_id != org_id {
             return Err(Error::Forbidden(
                 "Workspace belongs to a different organization".to_string(),
+            ));
+        }
+
+        // 189: deleted listing is gated by the restore permission — viewers
+        // and non-members never see names of soft-deleted channels.
+        if params.deleted == Some(true) {
+            ensure_any_permission_in_tx(
+                &state,
+                tenant.executor(),
+                org_id,
+                user_id,
+                CHANNEL_WRITE_PERMISSIONS,
+            )
+            .await?;
+            let deleted = PgChannelRepository::list_deleted_by_workspace_in_tx(
+                tenant.executor(),
+                org_id,
+                workspace_id,
+            )
+            .await?;
+            return Ok(Json(
+                deleted.into_iter().map(ChannelResponse::from).collect(),
             ));
         }
 
