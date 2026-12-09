@@ -1368,6 +1368,31 @@ mod db_messaging {
             status == StatusCode::UNPROCESSABLE_ENTITY,
             "blank rename must be 422: {status}"
         );
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{channel_id}"),
+            &seed.token,
+            Some(json!({ "name": "x".repeat(256) })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "oversize rename must be 422: {status}"
+        );
+        // Missing channel -> 404 (same verb, member token).
+        let (status, _) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/channels/{}", Uuid::now_v7()),
+            &seed.token,
+            Some(json!({ "name": "fantasma" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::NOT_FOUND,
+            "rename missing must be 404: {status}"
+        );
 
         // Viewer cannot rename (403) nor delete (403).
         let (_viewer, viewer_token) = seed_actor(

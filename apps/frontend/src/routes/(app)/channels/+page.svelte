@@ -134,15 +134,24 @@
 
 	const selectedChannel = $derived(channels.find((c) => c.id === selectedChannelId) ?? null);
 
+	// 185 r2 (H1): an armed delete-confirmation or rename draft must never
+	// leak across channels — switching selection disarms both.
+	$effect(() => {
+		void selectedChannelId;
+		renameDraft = '';
+		isConfirmingChannelDelete = false;
+	});
+
 	async function renameChannel() {
 		if (!selectedChannel || !canRenameChannel) return;
+		const targetId = selectedChannel.id;
 		const name = renameDraft.trim();
 		if (!name || isRenaming || name.length > 255) return;
 		isRenaming = true;
 		errorMessage = '';
 		try {
 			const updated = await ApiClient.request<ApiChannel>(
-				`/api/v1/channels/${encodeURIComponent(selectedChannel.id)}`,
+				`/api/v1/channels/${encodeURIComponent(targetId)}`,
 				{ method: 'PATCH', body: JSON.stringify({ name }) }
 			);
 			const channel = toChannel(updated);
@@ -159,14 +168,17 @@
 
 	async function deleteChannel() {
 		if (!selectedChannel || !canDeleteChannel || !isConfirmingChannelDelete) return;
+		const targetId = selectedChannel.id;
 		isDeletingChannel = true;
 		errorMessage = '';
 		try {
-			await ApiClient.request(`/api/v1/channels/${encodeURIComponent(selectedChannel.id)}`, {
+			await ApiClient.request(`/api/v1/channels/${encodeURIComponent(targetId)}`, {
 				method: 'DELETE'
 			});
-			channels = channels.filter((c) => c.id !== selectedChannel?.id);
-			selectedChannelId = channels[0]?.id ?? '';
+			channels = channels.filter((c) => c.id !== targetId);
+			if (selectedChannelId === targetId) {
+				selectedChannelId = channels[0]?.id ?? '';
+			}
 			isConfirmingChannelDelete = false;
 			renameDraft = '';
 		} catch (error) {
