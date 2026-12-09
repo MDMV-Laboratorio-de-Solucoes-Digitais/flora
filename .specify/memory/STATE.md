@@ -2434,3 +2434,8 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - Decisão 80/20 (v5 §F/3125): soft-delete+restore de canais — impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 4 × risco⁻¹ 5 = **600**. Consumidor: admins/membros que apagam canal por engano (hoje: perda irreversível de mensagens). DoD: migração is_deleted/deleted_at, leituras filtram apagados em toda superfície (HTTP+WS), DELETE soft, POST restore, contrato prova preservação+round-trip.
 - `[EV]` Execução 187: migração + modelo/repo soft + restore; messaging 13/13 em PG18 descartável com migração do zero (preservação + round-trip provados); regressões completas verdes.
 - `[EV]` ACR r1 do #723 (H1 busca) corrigida: FTS ignora mensagens de canal soft-deletado (DM preservada), provas em search+messaging; suites verdes, clippy 0.
+
+## Estado verificado — 2026-12-09 (ciclo 188 — primeiro uso sem atrito; em curso)
+
+- Decisão 80/20 (v5 §F/3125): tema-padrão do sistema + auto-seleção de org única + erro de membro junto ao form com reuso em 1 ação — impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 4 = **1200**. Consumidor: todo usuário em primeiro login e admins que readmitem membros. DoD: `system` como padrão sem escolha salva (salva sempre vence), 1 org → `/tasks` sem clique pelo endpoint existente, erro de submit focado no form com ação de reuso; reset por admin segue DEFER (assessment 188, item 4).
+- `[EV]` Execução 188 (frontend-only): testes RED→GREEN (tema/org/conflito), Vitest server 152/152, E2E headless 4/4 (seed-flow 6.2m incl. passo de conflito/reuso e axe), capturas pareadas antes/depois (tema escuro do SO, auto-select, erro no form focado), gates Rust/oracle 138 intactos. Issues R6 #725–#733.
