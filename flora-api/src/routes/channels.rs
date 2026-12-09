@@ -266,6 +266,7 @@ pub fn create_channels_router() -> Router<AppState> {
         .route("/", post(create_channel))
         .route("/{channel_id}", patch(rename_channel))
         .route("/{channel_id}", delete(delete_channel))
+        .route("/{channel_id}/restore", post(restore_channel))
         .route("/{channel_id}/messages", get(list_messages))
         .route("/{channel_id}/messages", post(post_message))
         .route("/{channel_id}/messages/{msg_id}", patch(edit_message))
@@ -379,6 +380,8 @@ async fn create_channel(
             channel_type,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            is_deleted: false,
+            deleted_at: None,
         };
 
         let created = PgChannelRepository::create_in_tx(tenant.executor(), &channel).await?;
@@ -485,6 +488,51 @@ async fn delete_channel(
     let () = finish_tenant_tx(tenant, outcome).await?;
     tracing::info!(channel_id = %channel_id, user_id = %user_id, "Channel deleted");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/channels/{channel_id}/restore` — Restores a soft-deleted
+/// channel (187).
+///
+/// Requires `channel:write` (or admin) — restoring is a write, not a
+/// delete. A channel that is not deleted (or missing/cross-org) is 404;
+/// membership is re-checked by the guard for every attempt.
+async fn restore_channel(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path(channel_id): Path<Uuid>,
+) -> Result<Json<ChannelResponse>> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let user_id = auth.user_id;
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        // Membership+permission first (403 for non-members/viewers), then
+        // the deleted-only lookup decides 404 vs restore.
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            CHANNEL_WRITE_PERMISSIONS,
+        )
+        .await?;
+        let _deleted =
+            PgChannelRepository::find_deleted_in_tx(tenant.executor(), org_id, channel_id)
+                .await?
+                .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        let restored = PgChannelRepository::restore_in_tx(tenant.executor(), org_id, channel_id)
+            .await?
+            .ok_or_else(|| Error::ChannelNotFound(channel_id.to_string()))?;
+        Ok(Json(ChannelResponse::from(restored)))
+    }
+    .await;
+
+    let response = finish_tenant_tx(tenant, outcome).await?;
+    tracing::info!(channel_id = %channel_id, user_id = %user_id, "Channel restored");
+    Ok(response)
 }
 
 /// `GET /api/v1/channels/{channel_id}/messages` — List messages in a channel.

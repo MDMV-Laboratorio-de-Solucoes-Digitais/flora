@@ -31,9 +31,9 @@ impl PgChannelRepository {
         id: Uuid,
     ) -> Result<Option<Channel>> {
         let channel = sqlx::query_as::<_, Channel>(
-            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at
              FROM channels
-             WHERE id = $1",
+             WHERE id = $1 AND NOT is_deleted",
         )
         .bind(id)
         .fetch_optional(&mut *executor)
@@ -52,9 +52,9 @@ impl PgChannelRepository {
         workspace_id: Uuid,
     ) -> Result<Vec<Channel>> {
         let channels = sqlx::query_as::<_, Channel>(
-            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at
              FROM channels
-             WHERE workspace_id = $1
+             WHERE workspace_id = $1 AND NOT is_deleted
              ORDER BY name",
         )
         .bind(workspace_id)
@@ -73,7 +73,7 @@ impl PgChannelRepository {
         let created = sqlx::query_as::<_, Channel>(
             "INSERT INTO channels (id, workspace_id, organization_id, name, type)
              VALUES ($1, $2, $3, $4, $5)
-             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at",
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at",
         )
         .bind(channel.id)
         .bind(channel.workspace_id)
@@ -102,8 +102,8 @@ impl PgChannelRepository {
         let updated = sqlx::query_as::<_, Channel>(
             "UPDATE channels
              SET name = $3, updated_at = NOW()
-             WHERE id = $1 AND organization_id = $2
-             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at",
+             WHERE id = $1 AND organization_id = $2 AND NOT is_deleted
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at",
         )
         .bind(id)
         .bind(organization_id)
@@ -126,13 +126,68 @@ impl PgChannelRepository {
         organization_id: Uuid,
         id: Uuid,
     ) -> Result<bool> {
-        let result = sqlx::query("DELETE FROM channels WHERE id = $1 AND organization_id = $2")
-            .bind(id)
-            .bind(organization_id)
-            .execute(&mut *executor)
-            .await
-            .map_err(Error::from_sqlx)?;
+        // 187: soft delete — mark the row; messages survive for restore.
+        let result = sqlx::query(
+            "UPDATE channels SET is_deleted = TRUE, deleted_at = NOW(), updated_at = NOW() \
+             WHERE id = $1 AND organization_id = $2 AND NOT is_deleted",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .execute(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Finds a soft-deleted channel scoped to an organization (187), for
+    /// the restore path. Live channels are invisible here.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn find_deleted_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Channel>> {
+        let channel = sqlx::query_as::<_, Channel>(
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at, \
+                    is_deleted, deleted_at
+             FROM channels
+             WHERE id = $1 AND organization_id = $2 AND is_deleted",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(channel)
+    }
+
+    /// Restores a soft-deleted channel (187). Returns `None` when no
+    /// deleted row matches `(id, organization_id)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn restore_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Channel>> {
+        let restored = sqlx::query_as::<_, Channel>(
+            "UPDATE channels
+             SET is_deleted = FALSE, deleted_at = NULL, updated_at = NOW()
+             WHERE id = $1 AND organization_id = $2 AND is_deleted
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at, \
+                       is_deleted, deleted_at",
+        )
+        .bind(id)
+        .bind(organization_id)
+        .fetch_optional(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(restored)
     }
 }
 
@@ -140,9 +195,9 @@ impl PgChannelRepository {
 impl ChannelRepository for PgChannelRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Channel>> {
         let channel = sqlx::query_as::<_, Channel>(
-            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at
              FROM channels
-             WHERE id = $1",
+             WHERE id = $1 AND NOT is_deleted",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -153,9 +208,9 @@ impl ChannelRepository for PgChannelRepository {
 
     async fn find_by_workspace_id(&self, workspace_id: Uuid) -> Result<Vec<Channel>> {
         let channels = sqlx::query_as::<_, Channel>(
-            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at
+            "SELECT id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at
              FROM channels
-             WHERE workspace_id = $1
+             WHERE workspace_id = $1 AND NOT is_deleted
              ORDER BY name",
         )
         .bind(workspace_id)
@@ -169,7 +224,7 @@ impl ChannelRepository for PgChannelRepository {
         let created = sqlx::query_as::<_, Channel>(
             "INSERT INTO channels (id, workspace_id, organization_id, name, type)
              VALUES ($1, $2, $3, $4, $5)
-             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at",
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at",
         )
         .bind(channel.id)
         .bind(channel.workspace_id)
@@ -186,8 +241,8 @@ impl ChannelRepository for PgChannelRepository {
         let updated = sqlx::query_as::<_, Channel>(
             "UPDATE channels
              SET name = $2, type = $3
-             WHERE id = $1
-             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at",
+             WHERE id = $1 AND NOT is_deleted
+             RETURNING id, workspace_id, organization_id, name, type, created_at, updated_at, is_deleted, deleted_at",
         )
         .bind(id)
         .bind(&channel.name)
@@ -200,11 +255,14 @@ impl ChannelRepository for PgChannelRepository {
     }
 
     async fn delete(&self, id: Uuid) -> Result<()> {
-        let result = sqlx::query("DELETE FROM channels WHERE id = $1")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
+        let result = sqlx::query(
+            "UPDATE channels SET is_deleted = TRUE, deleted_at = NOW(), updated_at = NOW() \
+             WHERE id = $1 AND NOT is_deleted",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(Error::from_sqlx)?;
         if result.rows_affected() == 0 {
             return Err(Error::ChannelNotFound(id.to_string()));
         }
