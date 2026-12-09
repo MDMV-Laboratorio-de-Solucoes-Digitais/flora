@@ -49,7 +49,7 @@ FLOORS = {
     "files": 9,
     "tasks": 13,
     "workspace": 3,
-    "rbac": 6,
+    "rbac": 7,
     "bootstrap": 13,
     "notes": 3,
     "hitl": 3,

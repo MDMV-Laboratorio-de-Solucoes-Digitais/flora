@@ -4,6 +4,7 @@
 	import { ApiClient } from '$lib/api/client';
 	import { fetchOrganizationMembers } from '$lib/api/roles';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -44,6 +45,20 @@
 		const id = authState.user?.id;
 		return typeof id === 'string' ? id : null;
 	}
+
+	// 183: hide write affordances the server would deny (UX only; the
+	// server remains authoritative). Lists mirror the backend any-of
+	// policies incl. admin fallbacks. Fail-closed while permissions load.
+	const canWriteTasks = $derived(
+		permissionStore.has('task:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	const canDeleteTasks = $derived(
+		permissionStore.has('task:delete') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
 
 	async function loadMembersBestEffort() {
 		let members: Awaited<ReturnType<typeof fetchOrganizationMembers>>;
@@ -315,11 +330,13 @@
 			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}
 				>{t['tasks.export']}</Button
 			>
-			<Button
-				variant="outline"
-				onclick={() => importInput?.click()}
-				disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
-			>
+			{#if canWriteTasks}
+				<Button
+					variant="outline"
+					onclick={() => importInput?.click()}
+					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
+				>
+			{/if}
 			<input
 				bind:this={importInput}
 				type="file"
@@ -350,42 +367,53 @@
 	{/if}
 
 	<div class="grid gap-4 lg:grid-cols-2">
-		<div class="space-y-4 rounded-lg border p-4">
-			<h2 class="font-semibold">{t['tasks.createPanelTitle']}</h2>
-			<div class="space-y-2">
-				<Label for="workspace">{t['tasks.workspace']}</Label>
-				<select
-					id="workspace"
-					class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm"
-					value={selectedWorkspaceId}
-					onchange={onWorkspaceChange}
-					disabled={isLoading || workspaces.length === 0}
-				>
-					{#if workspaces.length === 0}
-						<option value="">{t['tasks.noWorkspaces']}</option>
-					{:else}
-						{#each workspaces as workspace (workspace.id)}
-							<option value={workspace.id}>{workspace.name}</option>
-						{/each}
-					{/if}
-				</select>
+		{#if canWriteTasks}
+			<div class="space-y-4 rounded-lg border p-4">
+				<h2 class="font-semibold">{t['tasks.createPanelTitle']}</h2>
+				<div class="space-y-2">
+					<Label for="workspace">{t['tasks.workspace']}</Label>
+					<select
+						id="workspace"
+						class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm"
+						value={selectedWorkspaceId}
+						onchange={onWorkspaceChange}
+						disabled={isLoading || workspaces.length === 0}
+					>
+						{#if workspaces.length === 0}
+							<option value="">{t['tasks.noWorkspaces']}</option>
+						{:else}
+							{#each workspaces as workspace (workspace.id)}
+								<option value={workspace.id}>{workspace.name}</option>
+							{/each}
+						{/if}
+					</select>
+				</div>
+				<div class="space-y-2">
+					<Label for="title">{t['tasks.titleLabel']}</Label>
+					<Input id="title" bind:value={title} placeholder={t['tasks.titlePlaceholder']} />
+				</div>
+				<div class="space-y-2">
+					<Label for="desc">{t['tasks.descriptionLabel']}</Label>
+					<Input
+						id="desc"
+						bind:value={description}
+						placeholder={t['tasks.descriptionPlaceholder']}
+					/>
+				</div>
+				<label class="flex items-center gap-2 text-sm">
+					<input type="checkbox" bind:checked={shouldAssignToMe} />
+					{t['tasks.assignToMe']}
+				</label>
+				{#if canWriteTasks}
+					<Button
+						disabled={isSubmitting || !title.trim() || !selectedWorkspaceId}
+						onclick={createTask}
+					>
+						{t['tasks.create']}
+					</Button>
+				{/if}
 			</div>
-			<div class="space-y-2">
-				<Label for="title">{t['tasks.titleLabel']}</Label>
-				<Input id="title" bind:value={title} placeholder={t['tasks.titlePlaceholder']} />
-			</div>
-			<div class="space-y-2">
-				<Label for="desc">{t['tasks.descriptionLabel']}</Label>
-				<Input id="desc" bind:value={description} placeholder={t['tasks.descriptionPlaceholder']} />
-			</div>
-			<label class="flex items-center gap-2 text-sm">
-				<input type="checkbox" bind:checked={shouldAssignToMe} />
-				{t['tasks.assignToMe']}
-			</label>
-			<Button disabled={isSubmitting || !title.trim() || !selectedWorkspaceId} onclick={createTask}>
-				{t['tasks.create']}
-			</Button>
-		</div>
+		{/if}
 
 		<div class="space-y-3 rounded-lg border p-4">
 			<div class="flex flex-wrap items-center justify-between gap-2">
@@ -415,9 +443,9 @@
 					{tasks}
 					{assigneeOptions}
 					busy={isMutating}
-					onStatusChange={changeStatus}
-					onAssigneeChange={changeAssignee}
-					onDeleteTask={deleteTask}
+					onStatusChange={canWriteTasks ? changeStatus : undefined}
+					onAssigneeChange={canWriteTasks ? changeAssignee : undefined}
+					onDeleteTask={canDeleteTasks ? deleteTask : undefined}
 				/>
 			{/if}
 		</div>

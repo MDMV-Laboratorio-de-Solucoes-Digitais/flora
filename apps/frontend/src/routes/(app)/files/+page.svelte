@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiClient } from '$lib/api/client';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import { fileStore } from '$lib/state/FileStore.svelte';
 	import FileUpload from '$lib/components/files/FileUpload.svelte';
 	import FilePreview from '$lib/components/files/FilePreview.svelte';
@@ -21,6 +22,20 @@
 	let errorMessage = $state('');
 	let successMessage = $state('');
 	let loadSeq = 0;
+
+	// 183: upload follows file:write (or admin); deleting another user's
+	// file needs file:delete/admin, but the owner always may (backend rule).
+	const canUploadFiles = $derived(
+		permissionStore.has('file:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	const canModerateFiles = $derived(
+		permissionStore.has('file:delete') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	const currentUserId = $derived(typeof authState.user?.id === 'string' ? authState.user.id : null);
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
@@ -156,7 +171,9 @@
 				{/if}
 			</select>
 		</div>
-		<FileUpload workspaceId={selectedWorkspaceId} {onUploadComplete} />
+		{#if canUploadFiles}
+			<FileUpload workspaceId={selectedWorkspaceId} {onUploadComplete} />
+		{/if}
 	</div>
 
 	<div class="space-y-2">
@@ -177,7 +194,11 @@
 			<p class="text-sm text-muted-foreground">{t['files.empty']}</p>
 		{:else}
 			{#each fileStore.files as file (file.id)}
-				<FilePreview {file} onDelete={handleDeleted} />
+				<FilePreview
+					{file}
+					onDelete={handleDeleted}
+					canDelete={canModerateFiles || file.ownerId === currentUserId}
+				/>
 			{/each}
 		{/if}
 	</div>

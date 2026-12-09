@@ -133,7 +133,6 @@ mod db_files {
         org: Organization,
         workspace: Workspace,
         token: String,
-        #[expect(dead_code, reason = "seed fixture retained for symmetry/debug")]
         user_id: Uuid,
     }
 
@@ -929,11 +928,11 @@ mod db_files {
         )
         .await?;
 
-        // Workspace 1 lists only alpha.txt with exact 6 DTO keys (no storage_path/metadata leak)
+        // Workspace 1 lists only alpha.txt with exact 7 DTO keys (no storage_path/metadata leak)
         let items_a =
             list_workspace_files(&app, &seed.token, seed.org.id, seed.workspace.id).await?;
         assert_eq!(items_a.len(), 1);
-        assert_eq!(items_a[0].as_object().map(serde_json::Map::len), Some(6));
+        assert_eq!(items_a[0].as_object().map(serde_json::Map::len), Some(7));
         assert_eq!(items_a[0]["id"], id_a);
         assert_eq!(items_a[0]["fileName"], "alpha.txt");
         assert_eq!(items_a[0]["mimeType"], "text/plain");
@@ -942,6 +941,7 @@ mod db_files {
             items_a[0]["rustFsUrl"],
             format!("/api/v1/files/download/{id_a}")
         );
+        assert_eq!(items_a[0]["ownerId"], seed.user_id.to_string());
         assert!(items_a[0].get("storage_path").is_none());
 
         // Workspace 2 lists only beta.txt

@@ -33,6 +33,8 @@ pub fn create_rbac_router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_roles).post(create_role))
         .route("/members", get(list_members).post(add_member))
+        // 183: `/me` must precede `/{id}` or axum reads "me" as a role id.
+        .route("/me", get(get_my_role))
         .route(
             "/{id}",
             get(get_role).patch(update_role).delete(delete_role),
@@ -167,6 +169,115 @@ fn can_manage_roles(role: &Role) -> bool {
 /// Pure guard for modifying/deleting a role: built-ins are immutable by SE decision.
 const fn can_modify_role(role: &Role) -> bool {
     !role.is_builtin
+}
+
+/// Every canonical permission, for wildcard expansion (183).
+const ALL_PERMISSIONS: &[Permission] = &[
+    Permission::OrgRead,
+    Permission::OrgWrite,
+    Permission::OrgAdmin,
+    Permission::WorkspaceRead,
+    Permission::WorkspaceWrite,
+    Permission::WorkspaceAdmin,
+    Permission::ChannelRead,
+    Permission::ChannelWrite,
+    Permission::ChannelDelete,
+    Permission::MessageRead,
+    Permission::MessageWrite,
+    Permission::MessageEdit,
+    Permission::MessageDelete,
+    Permission::TaskRead,
+    Permission::TaskWrite,
+    Permission::TaskAssign,
+    Permission::TaskDelete,
+    Permission::FileRead,
+    Permission::FileWrite,
+    Permission::FileDelete,
+    Permission::SearchGlobal,
+    Permission::NotificationRead,
+    Permission::RoleRead,
+    Permission::RoleWrite,
+    Permission::MemberRead,
+    Permission::MemberInvite,
+    Permission::MemberRemove,
+];
+
+/// Canonicalizes a stored permission list for `/roles/me` (183): wildcard
+/// expands to the full canonical set, legacy `PascalCase` seed names map to
+/// canonical via `Permission::from_str` fallbacks in `has_permission`
+/// (mirrored here by checking each candidate), unknown strings drop.
+fn canonical_permissions(role: &Role) -> Vec<String> {
+    let stored: Vec<String> = role.permissions.as_array().map_or_else(Vec::new, |arr| {
+        arr.iter()
+            .filter_map(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    });
+    if stored.iter().any(|value| value == "*") {
+        return ALL_PERMISSIONS
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+    }
+    ALL_PERMISSIONS
+        .iter()
+        .copied()
+        .filter(|perm| role.has_permission(*perm))
+        .map(|perm| perm.to_string())
+        .collect()
+}
+
+/// Response for `GET /api/v1/roles/me` (183): the caller's own role.
+#[derive(Debug, Serialize)]
+pub struct MyRoleResponse {
+    /// Role ID.
+    pub role_id: Uuid,
+    /// Role name.
+    pub role_name: String,
+    /// Canonical permission strings (wildcards expanded, legacy mapped).
+    pub permissions: Vec<String>,
+}
+
+/// `GET /api/v1/roles/me` — The caller's own role and canonical permissions.
+///
+/// Authorization is membership-only (any member may read their OWN role):
+/// deliberately not `require_org_reader_in_tx`, which demands
+/// org:read|org:admin and would leave a read-minimal Viewer without the
+/// very answer the UI needs to hide write affordances.
+///
+/// # Errors
+///
+/// Returns `Error::Forbidden` when the caller is not a member of the
+/// session organization, or `Error::RoleNotFound` when the membership's
+/// role is missing.
+async fn get_my_role(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+) -> Result<Json<MyRoleResponse>> {
+    let org_id = auth
+        .require_org()
+        .map_err(|_| Error::OrganizationContextRequired)?;
+    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let membership = membership_repo
+            .find_by_user_and_organization_in_tx(tx.executor(), auth.user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let role = role_repo
+            .find_by_id_and_organization_in_tx(tx.executor(), membership.role_id, org_id)
+            .await?
+            .ok_or_else(|| Error::RoleNotFound(membership.role_id.to_string()))?;
+        Ok(Json(MyRoleResponse {
+            role_id: role.id,
+            role_name: role.name.clone(),
+            permissions: canonical_permissions(&role),
+        }))
+    }
+    .await;
+    let response = finish_tenant_tx(tx, outcome).await?;
+    Ok(response)
 }
 
 /// Normalizes and validates an email address for adding an existing user as member.

@@ -6,17 +6,24 @@
 	import { Input } from '$lib/components/ui/input';
 	import { t } from '$lib/i18n';
 
-	let { parentMessageId, channelId, onSent } = $props<{
+	let {
+		parentMessageId,
+		channelId,
+		onSent,
+		canSend = true
+	} = $props<{
 		parentMessageId: string;
 		channelId: string;
 		onSent?: (message: ApiMessage) => void | Promise<void>;
+		/** 183: hide/disable the reply composer the server would deny. */
+		canSend?: boolean;
 	}>();
 
 	let replyContent = $state('');
 	let isSubmitting = $state(false);
 
 	async function sendReply() {
-		if (!channelId || !replyContent.trim()) return;
+		if (!canSend || !channelId || !replyContent.trim()) return;
 		isSubmitting = true;
 		try {
 			const created = await ApiClient.request<ApiMessage>(
@@ -46,10 +53,13 @@
 		class="h-8 text-sm"
 		bind:value={replyContent}
 		placeholder={t['chat.replyPlaceholder']}
-		onkeydown={(event_: KeyboardEvent) => event_.key === 'Enter' && sendReply()}
-		disabled={isSubmitting || !channelId}
+		onkeydown={(event_: KeyboardEvent) => canSend && event_.key === 'Enter' && sendReply()}
+		disabled={isSubmitting || !channelId || !canSend}
 	/>
-	<Button size="sm" class="h-8" onclick={sendReply} disabled={isSubmitting || !channelId}
-		>{t['chat.reply']}</Button
+	<Button
+		size="sm"
+		class="h-8"
+		onclick={sendReply}
+		disabled={isSubmitting || !channelId || !canSend}>{t['chat.reply']}</Button
 	>
 </div>
