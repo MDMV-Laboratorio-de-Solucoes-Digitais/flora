@@ -338,35 +338,8 @@ mod proptests {
     use super::{Permission, Role, legacy_permission_name};
     use uuid::Uuid;
 
-    const PERMISSIONS: &[Permission] = &[
-        Permission::OrgRead,
-        Permission::OrgWrite,
-        Permission::OrgAdmin,
-        Permission::WorkspaceRead,
-        Permission::WorkspaceWrite,
-        Permission::WorkspaceAdmin,
-        Permission::ChannelRead,
-        Permission::ChannelWrite,
-        Permission::ChannelDelete,
-        Permission::MessageRead,
-        Permission::MessageWrite,
-        Permission::MessageEdit,
-        Permission::MessageDelete,
-        Permission::TaskRead,
-        Permission::TaskWrite,
-        Permission::TaskAssign,
-        Permission::TaskDelete,
-        Permission::FileRead,
-        Permission::FileWrite,
-        Permission::FileDelete,
-        Permission::SearchGlobal,
-        Permission::NotificationRead,
-        Permission::RoleRead,
-        Permission::RoleWrite,
-        Permission::MemberRead,
-        Permission::MemberInvite,
-        Permission::MemberRemove,
-    ];
+    // 186: sample from the canonical set so a future variant cannot escape.
+    const PERMISSIONS: &[Permission] = Permission::ALL;
 
     proptest! {
         #[test]
