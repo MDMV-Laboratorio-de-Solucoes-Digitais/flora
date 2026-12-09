@@ -15,7 +15,7 @@ use uuid::Uuid;
 use validator::Validate;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{CreateNoteInput, Note, Permission, UpdateNoteInput};
+use flora_core::models::{CreateNoteInput, Note, UpdateNoteInput};
 use flora_core::repositories::PgNoteRepository;
 use flora_core::rls::{TenantTx, begin_tenant};
 
@@ -25,15 +25,10 @@ use crate::tenant::{
     ensure_any_permission_in_tx, ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx,
 };
 
-/// Write policy for notes (177): workspace writers, or any admin.
-const NOTE_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::WorkspaceWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Delete policy for notes (177): workspace or org admins only.
-const NOTE_DELETE_PERMISSIONS: &[Permission] = &[Permission::WorkspaceAdmin, Permission::OrgAdmin];
+// 186: canonical policy slices.
+use flora_core::models::role::policy::{
+    NOTE_DELETE as NOTE_DELETE_PERMISSIONS, NOTE_WRITE as NOTE_WRITE_PERMISSIONS,
+};
 
 /// Query params for listing notes.
 #[derive(Debug, Deserialize)]

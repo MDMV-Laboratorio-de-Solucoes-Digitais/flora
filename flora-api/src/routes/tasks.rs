@@ -12,9 +12,7 @@ use sqlx::{Acquire, PgConnection};
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{
-    Notification, NotificationType, Pagination, Permission, Task, TaskStatus,
-};
+use flora_core::models::{Notification, NotificationType, Pagination, Task, TaskStatus};
 use flora_core::repositories::{PgTaskRepository, PgUserRepository};
 use flora_core::rls::{TenantTx, begin_tenant};
 use flora_core::utils::csv;
@@ -28,28 +26,12 @@ use crate::tenant::{
     ensure_any_permission_in_tx, ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx,
 };
 
-/// Write policy for tasks (177): task writers, or any admin.
-const TASK_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::TaskWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Delete policy for tasks (177): task deleters, or any admin.
-const TASK_DELETE_PERMISSIONS: &[Permission] = &[
-    Permission::TaskDelete,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// Assign policy for tasks (178): assigning to another user requires the
-/// dedicated permission, or any admin. Self-assignment and unassigning stay
-/// at plain write level.
-const TASK_ASSIGN_PERMISSIONS: &[Permission] = &[
-    Permission::TaskAssign,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
+// 186: canonical policy slices (self-assign/unassign stay at write level
+// at the call sites, per 178).
+use flora_core::models::role::policy::{
+    TASK_ASSIGN as TASK_ASSIGN_PERMISSIONS, TASK_DELETE as TASK_DELETE_PERMISSIONS,
+    TASK_WRITE as TASK_WRITE_PERMISSIONS,
+};
 
 /// Query parameters for `GET /tasks`. Omitting the workspace keeps the legacy
 /// organization-wide view; supplying it scopes the list to that workspace.

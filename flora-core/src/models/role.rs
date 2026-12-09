@@ -390,3 +390,127 @@ mod proptests {
         }
     }
 }
+
+/// Canonical any-of permission policies (186): single source for every
+/// mutation guard list; route modules import these slices.
+pub mod policy {
+    use super::Permission;
+
+    /// Task creation/update/import (177).
+    pub const TASK_WRITE: &[Permission] = &[
+        Permission::TaskWrite,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Task deletion (177).
+    pub const TASK_DELETE: &[Permission] = &[
+        Permission::TaskDelete,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Assigning a task to another user (178). Self-assign/unassign stay
+    /// at plain write level (enforced at the call sites, not here).
+    pub const TASK_ASSIGN: &[Permission] = &[
+        Permission::TaskAssign,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Channel creation and rename (181/185).
+    pub const CHANNEL_WRITE: &[Permission] = &[
+        Permission::ChannelWrite,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Channel deletion (185).
+    pub const CHANNEL_DELETE: &[Permission] = &[
+        Permission::ChannelDelete,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Message posting — channels, WebSocket sends, and DMs share this list.
+    pub const MESSAGE_WRITE: &[Permission] = &[
+        Permission::MessageWrite,
+        Permission::ChannelWrite,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Message editing (authorship additionally required at call sites).
+    pub const MESSAGE_EDIT: &[Permission] = &[
+        Permission::MessageEdit,
+        Permission::MessageWrite,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Message deletion (authorship additionally required in DMs; channel
+    /// admins may moderate others' messages at the call site).
+    pub const MESSAGE_DELETE: &[Permission] = &[
+        Permission::MessageDelete,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Note creation/update (177).
+    pub const NOTE_WRITE: &[Permission] = &[
+        Permission::WorkspaceWrite,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// Note deletion (177): workspace or org admins only.
+    pub const NOTE_DELETE: &[Permission] = &[Permission::WorkspaceAdmin, Permission::OrgAdmin];
+
+    /// File upload (181) and DM attachments (184).
+    pub const FILE_WRITE: &[Permission] = &[
+        Permission::FileWrite,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+
+    /// File deletion (181): owner rule is enforced at the call site.
+    pub const FILE_DELETE: &[Permission] = &[
+        Permission::FileDelete,
+        Permission::WorkspaceAdmin,
+        Permission::OrgAdmin,
+    ];
+}
+
+impl Permission {
+    /// Every permission in enum order — the wildcard expansion set (186:
+    /// single source replacing the copy that lived in the RBAC routes).
+    pub const ALL: &[Self] = &[
+        Self::OrgRead,
+        Self::OrgWrite,
+        Self::OrgAdmin,
+        Self::WorkspaceRead,
+        Self::WorkspaceWrite,
+        Self::WorkspaceAdmin,
+        Self::ChannelRead,
+        Self::ChannelWrite,
+        Self::ChannelDelete,
+        Self::MessageRead,
+        Self::MessageWrite,
+        Self::MessageEdit,
+        Self::MessageDelete,
+        Self::TaskRead,
+        Self::TaskWrite,
+        Self::TaskAssign,
+        Self::TaskDelete,
+        Self::FileRead,
+        Self::FileWrite,
+        Self::FileDelete,
+        Self::SearchGlobal,
+        Self::NotificationRead,
+        Self::RoleRead,
+        Self::RoleWrite,
+        Self::MemberRead,
+        Self::MemberInvite,
+        Self::MemberRemove,
+    ];
+}

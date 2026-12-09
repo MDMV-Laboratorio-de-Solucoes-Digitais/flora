@@ -15,7 +15,7 @@ use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{Pagination, Permission};
+use flora_core::models::Pagination;
 use flora_core::rls::{TenantTx, begin_tenant};
 use flora_core::services::StagedUpload;
 
@@ -25,20 +25,10 @@ use crate::tenant::{
     ensure_any_permission_in_tx, ensure_user_in_org_in_tx, ensure_workspace_in_org_in_tx,
 };
 
-/// File-upload policy (181): file writers, or any admin.
-const FILE_WRITE_PERMISSIONS: &[Permission] = &[
-    Permission::FileWrite,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
-
-/// File-delete policy (181): deleters, or any admin. The owner may always
-/// delete their own file (pre-existing rule); admins moderate others' files.
-const FILE_DELETE_PERMISSIONS: &[Permission] = &[
-    Permission::FileDelete,
-    Permission::WorkspaceAdmin,
-    Permission::OrgAdmin,
-];
+// 186: canonical policy slices (owner rule stays at the call site).
+use flora_core::models::role::policy::{
+    FILE_DELETE as FILE_DELETE_PERMISSIONS, FILE_WRITE as FILE_WRITE_PERMISSIONS,
+};
 
 /// Request body for legacy metadata-only upload.
 #[derive(Debug, Deserialize)]
