@@ -21,6 +21,7 @@
 	import { wsClient, type WsDmMessagePayload } from '$lib/api/websocket';
 	import { fetchOrganizationMembers } from '$lib/api/roles';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { permissionStore } from '$lib/state/PermissionStore.svelte';
 	import { dmUnreadStore } from '$lib/state/DmUnreadStore.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Label } from '$lib/components/ui/label';
@@ -63,6 +64,31 @@
 		return typeof id === 'string' ? id : null;
 	}
 
+	// 184: DM write affordances follow the same permission lists the server
+	// enforces (UX only; server stays authoritative, fail-closed on load).
+	const canPostDms = $derived(
+		permissionStore.has('message:write') ||
+			permissionStore.has('channel:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	const canEditDms = $derived(
+		permissionStore.has('message:edit') ||
+			permissionStore.has('message:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	const canDeleteDms = $derived(
+		permissionStore.has('message:delete') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+	const canAttachDms = $derived(
+		permissionStore.has('file:write') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
+
 	function formatTimestamp(value: string | null): string {
 		if (!value) return '';
 		const date = new Date(value);
@@ -83,6 +109,15 @@
 	function isOwnMessage(message: DmMessage): boolean {
 		const id = currentUserId();
 		return Boolean(id) && message.senderId === id;
+	}
+
+	// 184: per-message action visibility = authorship AND the permission list.
+	function canEditMessage(message: DmMessage): boolean {
+		return isOwnMessage(message) && canEditDms;
+	}
+
+	function canDeleteMessage(message: DmMessage): boolean {
+		return isOwnMessage(message) && canDeleteDms;
 	}
 
 	function isEdited(message: DmMessage): boolean {
@@ -602,7 +637,7 @@
 	}
 
 	function onComposerKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Enter' || event.shiftKey) return;
+		if (!canPostDms || event.key !== 'Enter' || event.shiftKey) return;
 		event.preventDefault();
 		void sendMessage();
 	}
@@ -823,25 +858,29 @@
 												{format('dms.downloadAttachment', { name: message.attachment.name })}
 											</Button>
 										{/if}
-										{#if isOwnMessage(message)}
+										{#if isOwnMessage(message) && (canEditDms || canDeleteDms)}
 											<div class="mt-1 flex gap-1">
-												<Button
-													size="xs"
-													variant="ghost"
-													aria-label={editLabel(message)}
-													onclick={() => startEditing(message)}
-												>
-													{t['chat.edit']}
-												</Button>
-												<Button
-													size="xs"
-													variant="ghost"
-													class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-													aria-label={deleteLabel(message)}
-													onclick={() => startDelete(message)}
-												>
-													{t['chat.delete']}
-												</Button>
+												{#if canEditMessage(message)}
+													<Button
+														size="xs"
+														variant="ghost"
+														aria-label={editLabel(message)}
+														onclick={() => startEditing(message)}
+													>
+														{t['chat.edit']}
+													</Button>
+												{/if}
+												{#if canDeleteMessage(message)}
+													<Button
+														size="xs"
+														variant="ghost"
+														class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+														aria-label={deleteLabel(message)}
+														onclick={() => startDelete(message)}
+													>
+														{t['chat.delete']}
+													</Button>
+												{/if}
 											</div>
 										{/if}
 									{/if}
@@ -886,29 +925,31 @@
 					{#if sendError}
 						<p class="mb-2 text-sm text-destructive" role="alert">{sendError}</p>
 					{/if}
-					<div class="mb-2 flex items-center gap-2">
-						<label
-							class="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
-						>
-							<input
-								type="file"
-								class="sr-only"
-								onchange={onAttachmentSelected}
-								disabled={!selectedConversation || isSending}
-							/>
-							{t['dms.attach']}
-						</label>
-						{#if pendingAttachment}
-							<span class="max-w-40 truncate text-xs">{pendingAttachment.name}</span>
-							<button
-								type="button"
-								class="text-xs text-destructive"
-								onclick={() => (pendingAttachment = null)}
+					{#if canAttachDms}
+						<div class="mb-2 flex items-center gap-2">
+							<label
+								class="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
 							>
-								{t['dms.removeAttachment']}
-							</button>
-						{/if}
-					</div>
+								<input
+									type="file"
+									class="sr-only"
+									onchange={onAttachmentSelected}
+									disabled={!selectedConversation || isSending || !canPostDms}
+								/>
+								{t['dms.attach']}
+							</label>
+							{#if pendingAttachment}
+								<span class="max-w-40 truncate text-xs">{pendingAttachment.name}</span>
+								<button
+									type="button"
+									class="text-xs text-destructive"
+									onclick={() => (pendingAttachment = null)}
+								>
+									{t['dms.removeAttachment']}
+								</button>
+							{/if}
+						</div>
+					{/if}
 					<div class="flex items-end gap-2">
 						<textarea
 							class="min-h-10 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
@@ -916,9 +957,12 @@
 							bind:value={draft}
 							placeholder={t['dms.placeholder']}
 							aria-label={t['dms.placeholder']}
-							disabled={!selectedConversation || isSending}
+							disabled={!selectedConversation || isSending || !canPostDms}
 							onkeydown={onComposerKeydown}></textarea>
-						<Button type="submit" disabled={!selectedConversation || !draft.trim() || isSending}>
+						<Button
+							type="submit"
+							disabled={!selectedConversation || !canPostDms || !draft.trim() || isSending}
+						>
 							{t['dms.send']}
 						</Button>
 					</div>
