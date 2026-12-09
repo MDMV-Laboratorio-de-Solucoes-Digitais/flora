@@ -253,7 +253,7 @@ jobs:
             [ "$passed" -ge "$floor" ]
           }
           run_leg auth          contract::auth::db_          25
-          run_leg messaging     contract::messaging::db_      13
+          run_leg messaging     contract::messaging::db_      14
           run_leg dms           contract::dms::db_            24
           run_leg websocket     contract::websocket::db_      10
           run_leg search        contract::search::db_         9
