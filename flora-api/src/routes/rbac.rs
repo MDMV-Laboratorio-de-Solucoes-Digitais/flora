@@ -171,36 +171,8 @@ const fn can_modify_role(role: &Role) -> bool {
     !role.is_builtin
 }
 
-/// Every canonical permission, for wildcard expansion (183).
-const ALL_PERMISSIONS: &[Permission] = &[
-    Permission::OrgRead,
-    Permission::OrgWrite,
-    Permission::OrgAdmin,
-    Permission::WorkspaceRead,
-    Permission::WorkspaceWrite,
-    Permission::WorkspaceAdmin,
-    Permission::ChannelRead,
-    Permission::ChannelWrite,
-    Permission::ChannelDelete,
-    Permission::MessageRead,
-    Permission::MessageWrite,
-    Permission::MessageEdit,
-    Permission::MessageDelete,
-    Permission::TaskRead,
-    Permission::TaskWrite,
-    Permission::TaskAssign,
-    Permission::TaskDelete,
-    Permission::FileRead,
-    Permission::FileWrite,
-    Permission::FileDelete,
-    Permission::SearchGlobal,
-    Permission::NotificationRead,
-    Permission::RoleRead,
-    Permission::RoleWrite,
-    Permission::MemberRead,
-    Permission::MemberInvite,
-    Permission::MemberRemove,
-];
+/// Wildcard expansion set (186): the canonical `Permission::ALL`.
+const ALL_PERMISSIONS: &[Permission] = Permission::ALL;
 
 /// Canonicalizes a stored permission list for `/roles/me` (183): wildcard
 /// expands to the full canonical set, legacy `PascalCase` seed names map to

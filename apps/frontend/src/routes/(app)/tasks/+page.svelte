@@ -54,6 +54,13 @@
 			permissionStore.has('workspace:admin') ||
 			permissionStore.has('org:admin')
 	);
+	// 186: reassigning to another user needs task:assign (or admin) — the
+	// board select is hidden without it (server mirrors this exactly).
+	const canAssignTasks = $derived(
+		permissionStore.has('task:assign') ||
+			permissionStore.has('workspace:admin') ||
+			permissionStore.has('org:admin')
+	);
 	const canDeleteTasks = $derived(
 		permissionStore.has('task:delete') ||
 			permissionStore.has('workspace:admin') ||
@@ -444,7 +451,7 @@
 					{assigneeOptions}
 					busy={isMutating}
 					onStatusChange={canWriteTasks ? changeStatus : undefined}
-					onAssigneeChange={canWriteTasks ? changeAssignee : undefined}
+					onAssigneeChange={canAssignTasks ? changeAssignee : undefined}
 					onDeleteTask={canDeleteTasks ? deleteTask : undefined}
 				/>
 			{/if}
