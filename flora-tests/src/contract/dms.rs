@@ -2041,6 +2041,82 @@ mod db_dms {
                     .any(|m| m["id"].as_str() == Some(message_id.as_str())),
             "message must survive denied attempts: {status} {listed}"
         );
+
+        // M1 (184 ACR): author-side denials. A Viewer-authored message cannot
+        // be created via the API (post is denied above), so seed one by SQL —
+        // the Viewer as AUTHOR must still be denied edit and attach.
+        let viewer_msg_id = Uuid::now_v7();
+        let _ = sqlx::query(
+            "INSERT INTO dm_messages (id, organization_id, conversation_id, sender_id, content, created_at, updated_at) \
+             VALUES ($1,$2,$3,$4,'viewer msg',now(),now())",
+        )
+        .bind(viewer_msg_id)
+        .bind(org.id)
+        .bind(Uuid::parse_str(&conversation_id)?)
+        .bind(viewer.user.id)
+        .execute(&*state.db_pool)
+        .await?;
+
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{conversation_id}/messages/{viewer_msg_id}"),
+            &viewer.token,
+            Some(serde_json::json!({ "content": "editada pelo viewer" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without edit/write must be 403: {status} {body}"
+        );
+
+        let (status, _) = upload_attachment(
+            app.clone(),
+            &viewer.token,
+            &conversation_id,
+            &viewer_msg_id.to_string(),
+            b"x",
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "author without file:write must be forbidden on attach: {status}"
+        );
+
+        // Admin as AUTHOR succeeds on edit (wildcard satisfies every list);
+        // the admin must be a participant, so open admin<->alice first.
+        assert_admin_author_can_edit(&state, &config, &admin, &alice).await?;
+        Ok(())
+    }
+
+    async fn assert_admin_author_can_edit(
+        state: &AppState,
+        config: &Config,
+        admin: &Seed,
+        alice: &Seed,
+    ) -> anyhow::Result<()> {
+        let app = dms_app(state.clone());
+        let _ = config;
+        let (status, created2) = create_dm(app.clone(), &admin.token, alice.user.id).await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "admin create: {status} {created2}"
+        );
+        let admin_conv_id = conversation_id(&created2)?;
+        let admin_msg = send_message(app.clone(), &admin.token, &admin_conv_id, "do admin").await?;
+        let admin_msg_id = message_id(&admin_msg)?;
+        let (status, body) = authed_json(
+            app.clone(),
+            "PATCH",
+            format!("/dms/{admin_conv_id}/messages/{admin_msg_id}"),
+            &admin.token,
+            Some(serde_json::json!({ "content": "editada pelo admin" })),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::OK,
+            "admin author edit: {status} {body}"
+        );
         Ok(())
     }
 }

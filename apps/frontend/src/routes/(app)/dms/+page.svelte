@@ -150,7 +150,7 @@
 
 	async function saveEdit(message: DmMessage) {
 		const content = editDraft.trim();
-		if (!content || isSavingMessage) return;
+		if (!content || isSavingMessage || !canEditMessage(message)) return;
 		const conversationId = message.conversationId;
 		const isLatest = messages.at(-1)?.id === message.id;
 		isSavingMessage = true;
@@ -196,7 +196,7 @@
 	}
 
 	async function confirmDelete(message: DmMessage) {
-		if (isDeletingMessage) return;
+		if (isDeletingMessage || !canDeleteMessage(message)) return;
 		const conversationId = message.conversationId;
 		isDeletingMessage = true;
 		messageActionError = '';
@@ -564,7 +564,7 @@
 	async function sendMessage() {
 		const conversationId = selectedConversationId;
 		const content = draft.trim();
-		if (!conversationId || !content || isSending) return;
+		if (!canPostDms || !conversationId || !content || isSending) return;
 		isSending = true;
 		sendError = '';
 		try {
@@ -925,7 +925,7 @@
 					{#if sendError}
 						<p class="mb-2 text-sm text-destructive" role="alert">{sendError}</p>
 					{/if}
-					{#if canAttachDms}
+					{#if canAttachDms && canPostDms}
 						<div class="mb-2 flex items-center gap-2">
 							<label
 								class="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
