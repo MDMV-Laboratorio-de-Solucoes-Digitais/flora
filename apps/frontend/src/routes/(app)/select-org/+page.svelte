@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiClient } from '$lib/api/client';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { autoSelectOrganizationId } from '$lib/utils/organizations';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -21,6 +22,7 @@
 	let createName = $state('');
 	let createSlug = $state('');
 	let isSubmitting = $state(false);
+	let hasAttemptedAutoSelect = false;
 
 	function slugify(value: string): string {
 		return value
@@ -41,6 +43,13 @@
 		errorMessage = '';
 		try {
 			organizations = await ApiClient.request<Organization[]>('/api/v1/organizations');
+			// Cycle 188: with exactly one organization there is nothing to choose; enter it
+			// through the same endpoint (server revalidates membership) exactly once per mount.
+			const autoSelectId = autoSelectOrganizationId(organizations);
+			if (autoSelectId !== null && !hasAttemptedAutoSelect && !authState.organizationId) {
+				hasAttemptedAutoSelect = true;
+				await selectOrganization(autoSelectId);
+			}
 		} catch (error_) {
 			errorMessage = apiErrorMessage(error_, 'error.loadOrganizations');
 		} finally {

@@ -1,10 +1,18 @@
 <script lang="ts">
 	import './layout.css';
+	import { onMount } from 'svelte';
 	import favicon from '$lib/assets/favicon.svg';
 	import { authState } from '$lib/state/AuthState.svelte';
+	import { themeStore } from '$lib/state/ThemeStore.svelte';
 	import { t } from '$lib/i18n';
 
 	let { children } = $props();
+
+	// Cycle 188: resolve the theme (and follow OS changes while the setting is
+	// `system`) from the first mount, whichever route the user lands on.
+	onMount(() => {
+		themeStore.syncFromEnvironment();
+	});
 
 	$effect(() => {
 		if (authState.isInvalidated) {

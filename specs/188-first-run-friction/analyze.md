@@ -1,0 +1,9 @@
+# Analyze — 188 (read-only)
+
+- **Consumidores de tema contidos**: `themeStore`/`ThemePreference` só são usados por `ThemeSelector.svelte`, `ThemeStore.svelte.ts`, `theme.ts` e `app.html` (grep `apps/frontend/src`) — separar setting (`system` incluso) de tema resolvido não quebra nenhum outro consumidor.
+- **Org no seed**: Alice/Bob têm >1 organização (`seed-flow.e2e.ts:83-84`) — os passos atuais de clique manual seguem válidos e passam a provar o ramo ≥2. O ramo positivo (exatamente 1) não tem fixture E2E pronta (mint de sessão é para Alice/Bob fixos): cobertura = teste unitário do helper + captura real no roadmap com usuário local de org única criado via SQL/mint na stack local. T007 ajustada nesse sentido.
+- **Membros no E2E**: o ponto ideal do passo de erro é entre o revoke de Carol (`seed-flow.e2e.ts:925`) e o re-add atual sem criação (`:927-939`, que já prova o reuso puro): inserir tentativa com criação marcada → 409 → erro focado junto ao botão → reuso em 1 clique → 201, reaproveitando as labels i18n existentes.
+- **FOUC**: a resolução de mídia precisa acontecer no bootstrap pré-pintura (`app.html`), não só na store — senão o primeiro paint claro pisca em SO escuro. O plano cobre os dois lugares com a mesma regra.
+- **Loop de auto-seleção**: guarda de uma tentativa por montagem + permanência na página com erro em falha; o guard `(app)` continua redirecionando quem não tem org, sem competir com a seleção.
+- **Consistência FR↔T↔SC**: FR-001→T001/T002→SC-001; FR-002→T002→SC-001; FR-003→T003/T004→SC-002; FR-004/FR-005→T005/T006→SC-003; FR-006→T007/T008/T009→SC-004. Nenhum FR sem tarefa, nenhuma tarefa sem FR.
+- **Fora de escopo preservado**: nenhum endpoint novo; `409` anti-takeover (135) continua o mecanismo — a ação de reuso apenas reenvia sem senha pelo caminho já existente e contratualizado.
