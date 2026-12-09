@@ -2397,3 +2397,10 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[EV]` Irmão web no mesmo push (`48199829221`, 00:57:14Z) falhou por corrida residual do snapshot: proof recém-publicado cujo run ainda lia `in_progress` enquanto o run PR-merge já completara — mismatch não-pendente encerrou o poll 2s antes do run da API passar. Correção 182c: mismatch transitório (`not yet decidable`) é pendente; mismatch estável continua fail-fast. [NV] prova viva aguarda merge.
 
 - `[EV]` Prova viva 182c (2026-12-09T01:29Z): runs de push `48204653000` (api) e `48204652971` (web) em `dev@c56a309e1` — ambos `gate-proof: PASS` (10 tentativas) e `completed/success`; o web, que falhou no snapshot transitório às 00:57Z, deploya limpo. ACR do #707 CORRECT (C0/H0/M0/L3; L2 endurecido no head final). Ciclo 182 fechado; promoção #703 segue com o SWE (caminho de deploy destravado em dev; em `main` o mesmo verificador vale).
+
+## Estado verificado — 2026-12-09 (ciclo 183 — permissões na UI; em curso)
+
+- `[EV]` Drenagem: zero PRs para `dev`; #703 CLEAN/GREEN aguardando o SWE (reconfirmado) — preservado intocado.
+- `[EV]` Ciclo 183 (`feature/183-my-permissions`): `GET /api/v1/roles/me` com canonicalização (`*`→27 canônicas, legado→canônico, desconhecido descartado) e guarda membership-only; frontend com `PermissionStore`/`hasPermission` e affordances de escrita ocultas sem permissão (tarefas, notas, canais/composer, arquivos). Contratos PG18 em DB descartável `flora183`: rbac 7/7; fmt/clippy/oracle (13 legs/136) PASS; frontend check/lint/Vitest server 142/build PASS. Evidência: `.specify/validations/183-my-permissions/evidence.md`.
+- `[NV]` CI remoto no head do PR, ACR independente, promoção `dev -> main` do ciclo, E2E visual completo e deploy/produção.
+- Limitação registrada: gating é UX (servidor segue autoritativo); a lista de permissões duplicada WS/HTTP (L4 do 181) permanece follow-up.
