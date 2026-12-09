@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { format, t } from '../../src/lib/i18n';
 import { WCAG_22_AA_TAGS, summarizeWcagAudit } from '../../src/lib/utils/a11yAudit';
@@ -65,30 +65,42 @@ async function auditAccessibility(page: Page, route: string): Promise<void> {
 }
 
 test('smoke: select-org -> workspace/channel -> message -> task', async ({ page, browser }) => {
-	test.setTimeout(420_000);
+	// 188: headroom for the auto-select failure/multi-org pins (step 1a).
+	test.setTimeout(600_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
 	runSql(
 		`DELETE FROM notifications WHERE user_id = '${ALICE_ID}'::uuid; DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'e2e %'; DELETE FROM files WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM roles WHERE organization_id = '${ACME_ID}'::uuid AND is_builtin = false AND name LIKE 'Auditor E2E %'; DELETE FROM users WHERE email LIKE 'diana.e2e.%@acme.test'; DELETE FROM dm_messages WHERE organization_id = '${ACME_ID}'::uuid; DELETE FROM dm_conversations WHERE organization_id = '${ACME_ID}'::uuid;`
 	);
 
-	// 1. select-org proves the auth state was read on the frontend origin with a
-	//    nil organization. This rotates the injected jti — never reuse that token.
-	await page.goto('/select-org');
-	await expect(page).toHaveTitle('Selecionar organização · Flora');
-	await expect(page.getByRole('heading', { name: t['org.selectTitle'] })).toBeVisible();
-	await expect(page.getByText('Acme Corporation')).toBeVisible();
-	await expect(page.getByText('acme-corp')).toBeVisible();
-	await capture(page, '01-select-org.png');
+	// 188: an earlier test file navigating an (app) route auto-selects the sole
+	// organization and rotates the shared minted jti (revoking its session row).
+	// Re-applying the smoke-session upsert reactivates that fixed-jti session so
+	// the token in this context is valid again; Alice still has a nil org here.
+	execFileSync(
+		'psql',
+		[
+			'-v',
+			'ON_ERROR_STOP=1',
+			'-h',
+			'127.0.0.1',
+			'-U',
+			'postgres',
+			'-d',
+			'flora',
+			'-f',
+			path.resolve(import.meta.dirname, '../../../../scripts/dev-smoke-session.sql')
+		],
+		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
+	);
 
-	// Scope to the Acme row: the seed has more than one organization, so a bare
-	// getByRole('button', { name: 'Selecionar' }) is ambiguous in strict mode.
-	await page
-		.getByText('Acme Corporation')
-		.locator('xpath=../..')
-		.getByRole('button', { name: t['org.select'] })
-		.click();
+	// 1. select-org proves the auth state was read on the frontend origin with a
+	//    nil organization. Alice belongs to exactly one organization in
+	//    dev-seed.sql, so since 188 the page auto-selects it (rotating the
+	//    injected jti — never reuse that token) and lands on /tasks click-free.
+	await page.goto('/select-org');
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByRole('heading', { name: t['tasks.title'], level: 1 })).toBeVisible();
+	await capture(page, '01-select-org-auto-tasks.png');
 
 	await auditAccessibility(page, '/tasks');
 
@@ -523,11 +535,7 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	try {
 		const bobPage = await bobContext.newPage();
 		await bobPage.goto('/select-org');
-		await bobPage
-			.getByText('Acme Corporation')
-			.locator('xpath=../..')
-			.getByRole('button', { name: t['org.select'] })
-			.click();
+		// 188: Bob also has exactly one organization, so selection is automatic.
 		await expect(bobPage).toHaveURL(/\/tasks$/);
 		await bobPage.goto('/dms');
 		await expect(bobPage.getByRole('heading', { name: t['dms.title'], level: 1 })).toBeVisible();
@@ -756,6 +764,91 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	await auditAccessibility(page, '/settings (roles dark mode)');
 	await capture(page, '18-settings-roles-dark.png');
 
+	// 1a (188 pins): a failed auto-select stays on the manual page, and the
+	// multi-org manual branch still works. Both restore the minted nil-org
+	// token (step 1 rotated that fixed-jti session into an org-scoped one).
+	const aliceState = JSON.parse(
+		readFileSync(path.resolve(import.meta.dirname, '../../playwright/.auth/alice.json'), 'utf8')
+	) as { origins: Array<{ localStorage: Array<{ name: string; value: string }> }> };
+	const mintedAliceToken = (
+		JSON.parse(
+			aliceState.origins[0]?.localStorage.find((entry) => entry.name === 'flora.auth.v1')?.value ??
+				'{}'
+		) as { token: string }
+	).token;
+	expect(mintedAliceToken, 'minted alice token must exist').toBeTruthy();
+	async function useMintedNilAliceSession(): Promise<void> {
+		execFileSync(
+			'psql',
+			[
+				'-v',
+				'ON_ERROR_STOP=1',
+				'-h',
+				'127.0.0.1',
+				'-U',
+				'postgres',
+				'-d',
+				'flora',
+				'-f',
+				path.resolve(import.meta.dirname, '../../../../scripts/dev-smoke-session.sql')
+			],
+			{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
+		);
+		await page.evaluate((token: string) => {
+			const raw = localStorage.getItem('flora.auth.v1');
+			if (!raw) return;
+			const parsed = JSON.parse(raw) as Record<string, unknown>;
+			parsed.token = token;
+			parsed.organizationId = null;
+			parsed.workspaceId = null;
+			localStorage.setItem('flora.auth.v1', JSON.stringify(parsed));
+		}, mintedAliceToken);
+		await page.reload();
+	}
+	await page.route('**/api/v1/auth/select-organization', (route) =>
+		route.fulfill({
+			status: 503,
+			contentType: 'application/json',
+			body: JSON.stringify({ error: 'service_unavailable', message: 'simulated failure' })
+		})
+	);
+	await useMintedNilAliceSession();
+	await expect(page).toHaveURL(/\/select-org$/);
+	await expect(page.getByText('Acme Corporation')).toBeVisible();
+	await expect(page.getByText(t['error.selectOrganization'])).toBeVisible();
+	await page.unroute('**/api/v1/auth/select-organization');
+	await page
+		.getByText('Acme Corporation')
+		.locator('xpath=../..')
+		.getByRole('button', { name: t['org.select'] })
+		.click();
+	await expect(page).toHaveURL(/\/tasks$/);
+
+	const orgToken = await page.evaluate(() => {
+		const raw = localStorage.getItem('flora.auth.v1') ?? '{}';
+		return (JSON.parse(raw) as { token: string }).token;
+	});
+	const manualSlug = `manual-188-${suffix}`;
+	const createOrgResponse = await page.request.post(`${API_ORIGIN}/api/v1/organizations`, {
+		headers: { Authorization: `Bearer ${orgToken}` },
+		data: { name: 'Organização Manual 188', slug: manualSlug }
+	});
+	expect(createOrgResponse.status()).toBe(201);
+	await useMintedNilAliceSession();
+	await expect(page).toHaveURL(/\/select-org$/);
+	await expect(page.getByText('Acme Corporation')).toBeVisible();
+	await expect(page.getByText('Organização Manual 188')).toBeVisible();
+	await page
+		.getByText('Acme Corporation')
+		.locator('xpath=../..')
+		.getByRole('button', { name: t['org.select'] })
+		.click();
+	await expect(page).toHaveURL(/\/tasks$/);
+	runSql(
+		`DELETE FROM memberships WHERE organization_id IN (SELECT id FROM organizations WHERE slug = '${manualSlug}'); DELETE FROM roles WHERE organization_id IN (SELECT id FROM organizations WHERE slug = '${manualSlug}'); DELETE FROM workspaces WHERE organization_id IN (SELECT id FROM organizations WHERE slug = '${manualSlug}'); DELETE FROM organizations WHERE slug = '${manualSlug}';`
+	);
+	await page.goto('/settings');
+
 	// The API's in-memory general rate limiter allows 100 requests/minute per IP and this smoke
 	// drives the whole app from one IP. Let the sliding window drain once here so the settings and
 	// members steps below cannot hit a 429 (single deterministic wait; limiter itself is unchanged).
@@ -838,6 +931,34 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
 		.toBe(false);
+
+	// 188 ACR H1 pin: with the Sistema setting, an OS theme change live-updates
+	// any page (subscription registered at the root layout), without revisiting
+	// the theme selector.
+	await page.getByRole('button', { name: t['theme.system'], exact: true }).click();
+	await expect(page.getByText(t['theme.statusSystemLight'], { exact: true })).toBeVisible();
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+		.toBe(true);
+	await page.goto('/tasks');
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+		.toBe(true);
+	await page.emulateMedia({ colorScheme: 'light' });
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
+		.toBe(false);
+	await page.goto('/settings');
+	await page.getByRole('button', { name: t['theme.light'], exact: true }).click();
+	await expect
+		.poll(() =>
+			page.evaluate(() => ({
+				isDark: document.documentElement.classList.contains('dark'),
+				stored: localStorage.getItem('flora.theme')
+			}))
+		)
+		.toEqual({ isDark: false, stored: 'light' });
 
 	const deleteRolePromise = page.waitForResponse(
 		(response) =>
@@ -924,16 +1045,40 @@ test('smoke: select-org -> workspace/channel -> message -> task', async ({ page,
 	expect(revokeCarolResponse.status()).toBe(204);
 	await expect(page.getByText('carol@acme.test', { exact: true })).toHaveCount(0);
 
+	// 10b (188): recreating Carol WITH local-account creation must fail 409 with the
+	// error next to the submit button (focused alert), then the existing-account
+	// reuse action re-adds her without touching her credential.
+	await page.getByLabel(t['members.createLocalAccount'], { exact: true }).check();
+	await page.getByLabel(t['members.displayNameLabel'], { exact: true }).fill('Carol Viewer');
 	await page.getByLabel(t['members.emailLabel'], { exact: true }).fill('carol@acme.test');
 	await page
 		.getByLabel(t['members.roleSelectLabel'], { exact: true })
 		.selectOption({ label: 'Viewer' });
-	const addCarolPromise = page.waitForResponse(
+	await page.locator('#member-password').fill('CarolE2e!Passw0rd188');
+	const conflictCarolPromise = page.waitForResponse(
 		(response) =>
 			new URL(response.url()).pathname === '/api/v1/roles/members' &&
 			response.request().method() === 'POST'
 	);
 	await page.getByRole('button', { name: t['members.addSubmit'], exact: true }).click();
+	const conflictCarolResponse = await conflictCarolPromise;
+	expect(conflictCarolResponse.status()).toBe(409);
+	const submitError = page.locator('#member-submit-error');
+	await expect(submitError).toBeVisible();
+	await expect(submitError).toContainText(t['members.accountExistsConflict']);
+	await expect(submitError).toBeFocused();
+	await expect(page.getByLabel(t['members.emailLabel'], { exact: true })).toHaveAttribute(
+		'aria-describedby',
+		'member-submit-error'
+	);
+	// 188 ACR: audit the focused error state itself, while it is visible.
+	await auditAccessibility(page, '/settings (member conflict error)');
+	const addCarolPromise = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname === '/api/v1/roles/members' &&
+			response.request().method() === 'POST'
+	);
+	await page.getByRole('button', { name: t['members.addExistingSubmit'], exact: true }).click();
 	const addCarolResponse = await addCarolPromise;
 	expect(addCarolResponse.status()).toBe(201);
 	await expect(page.getByText('carol@acme.test', { exact: true })).toBeVisible();
