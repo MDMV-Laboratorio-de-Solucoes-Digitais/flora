@@ -11,6 +11,7 @@ pub mod hitl;
 pub mod messaging;
 pub mod notes;
 pub mod notifications;
+pub mod ratelimit;
 pub mod rbac;
 pub mod search;
 pub mod tasks;
