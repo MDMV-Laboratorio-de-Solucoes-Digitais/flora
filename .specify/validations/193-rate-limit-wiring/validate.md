@@ -21,7 +21,7 @@ do PR e à ACR independente — ambos registrados no PR antes do merge em `dev`.
 | R-5 | Cleanup respeita a janela de cada bucket (invite 3600s não é evictado por janela de 60s) | `cleanup_honours_each_bucket_window` |
 | R-6 | Sem `VALKEY_URL` a leg falha fechada | `NOENV_RC=101` |
 | R-7 | Gate autoritativo reconhece a nova leg | `gate-integrity: PASS (14 legs / 145)` |
-| R-8 | Indisponibilidade do Valkey não adiciona latência ilimitada | `VALKEY_CHECK_TIMEOUT` + cooldown, `cooldown_marks_valkey_degraded_until_deadline` |
+| R-8 | Indisponibilidade do Valkey não adiciona latência ilimitada | `VALKEY_CHECK_TIMEOUT` (100 ms) + `VALKEY_COOLDOWN` (5 s); teste unitário cobre o estado degradado; falha real de socket fica `[NV]` no CI (a leg `ratelimit` exercita o caminho saudável) |
 
 ## Riscos residuais
 
