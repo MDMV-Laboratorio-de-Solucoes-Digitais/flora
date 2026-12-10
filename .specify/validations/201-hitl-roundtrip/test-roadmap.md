@@ -7,7 +7,7 @@
 
 | Passo | Ação | Resultado esperado | Automatizável? |
 |---|---|---|---|
-| 1 | `python3 scripts/contract/check_hitl_receipt_roundtrip.py` | 11/11 PASS exit 0 (incl. RT-004b-DIVERGENCE documentada) | sim |
+| 1 | `python3 scripts/contract/check_hitl_receipt_roundtrip.py` | 16/16 PASS exit 0 (incl. RT-004b-DIVERGENCE documentada) | sim |
 | 2 | `python3 scripts/contract/check_hitl_receipt_roundtrip.py --self-test` | PASS (detecta corrupção) | sim |
 | 3 | `cargo test -p flora-api hitl_receipt` | vetor canônico + rejeições verdes | sim |
 | 4 | `python3 scripts/ci/check_gate_integrity.py` | PASS pisos intactos (15/156) | sim |

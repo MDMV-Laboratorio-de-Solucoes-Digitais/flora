@@ -4,7 +4,7 @@
 - **Plano**: 2026-11-21
 - **Assessment**: ./assessment.md
 - **Fix**: ./fix.md (proposta, não aplicada)
-- **Result**: **executado no ciclo 201 (2026-12-10)** — 11/11 cenários PASS via `scripts/contract/check_hitl_receipt_roundtrip.py` contra os validadores atuais da Autonoma (import somente-leitura); ver seção de execução ao final
+- **Result**: **executado no ciclo 201 (2026-12-10)** — 16/16 cenários PASS via `scripts/contract/check_hitl_receipt_roundtrip.py` contra os validadores atuais da Autonoma (import somente-leitura); ver seção de execução ao final
 
 ## Summary
 
