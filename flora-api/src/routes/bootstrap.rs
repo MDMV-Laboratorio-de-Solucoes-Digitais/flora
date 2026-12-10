@@ -159,13 +159,14 @@ async fn insert_tenant(
     workspace: &Workspace,
 ) -> Result<()> {
     let _ = sqlx::query(
-        "INSERT INTO organizations (id, name, slug, settings, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO organizations (id, name, slug, settings, idp_org_id, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(org.id)
     .bind(&org.name)
     .bind(&org.slug)
     .bind(&org.settings)
+    .bind(&org.idp_org_id)
     .bind(org.created_at)
     .bind(org.updated_at)
     .execute(&mut **tx)

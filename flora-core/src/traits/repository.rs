@@ -69,6 +69,11 @@ pub trait OrganizationRepository: Send + Sync + std::fmt::Debug {
     /// Find an organization by slug.
     async fn find_by_slug(&self, slug: &str) -> crate::Result<Option<Organization>>;
 
+    /// Find an organization by its external `IdP` organization id.
+    ///
+    /// The mapping is unique: at most one Flora tenant owns an `idp_org_id`.
+    async fn find_by_idp_org_id(&self, idp_org_id: &str) -> crate::Result<Option<Organization>>;
+
     /// List organizations with pagination.
     async fn list(&self, pagination: Pagination) -> crate::Result<Page<Organization>>;
 

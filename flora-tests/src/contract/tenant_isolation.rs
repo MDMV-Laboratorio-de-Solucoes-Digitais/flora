@@ -1,0 +1,572 @@
+//! Cross-tenant isolation contracts (cycle 167).
+//!
+//! Every contract here seeds two independent tenants (A and B) and proves that
+//! A never observes B through Postgres RLS or through the HTTP surfaces. The
+//! tests are DB-gated (`#[ignore]`) like the rest of `contract/*`.
+
+#[cfg(test)]
+mod db {
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use chrono::{Duration, Utc};
+    use flora_api::routes::{
+        org::create_org_router, search::create_search_router, tasks::create_tasks_router,
+        workspace::create_workspace_router,
+    };
+    use flora_api::state::AppState;
+    use flora_core::config::Config;
+    use flora_core::migrations::run_migrations;
+    use flora_core::models::{
+        Membership, Notification, NotificationType, Organization, Role, Session, Task, User,
+        Workspace,
+    };
+    use flora_core::repositories::{
+        PgMembershipRepository, PgNotificationRepository, PgOrganizationRepository,
+        PgRoleRepository, PgSessionRepository, PgTaskRepository, PgUserRepository,
+        PgWorkspaceRepository,
+    };
+    use flora_core::rls::begin_tenant;
+    use flora_core::traits::{
+        MembershipRepository, NotificationRepository, OrganizationRepository, RoleRepository,
+        SessionRepository, TaskRepository, UserRepository, WorkspaceRepository,
+    };
+    use flora_core::utils::jwt::{FloraClaims, encode_token};
+    use serde_json::Value;
+    use sqlx::{Connection, PgConnection, PgPool};
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    use super::super::auth::make_test_state;
+
+    /// Role used to prove RLS as a non-owner, non-superuser principal.
+    const APP_ROLE: &str = "flora_rls_contract_app";
+
+    /// Every tenant table the RLS migration must cover.
+    const TENANT_TABLES: [&str; 14] = [
+        "organizations",
+        "users",
+        "memberships",
+        "roles",
+        "workspaces",
+        "channels",
+        "messages",
+        "tasks",
+        "files",
+        "notifications",
+        "sessions",
+        "dm_conversations",
+        "dm_messages",
+        "notes",
+    ];
+
+    struct Seed {
+        user_id: Uuid,
+        org_id: Uuid,
+        workspace_id: Uuid,
+        token: String,
+    }
+
+    fn database_url() -> anyhow::Result<String> {
+        std::env::var("FLORA_DATABASE__POSTGRES_URL")
+            .ok()
+            .or_else(|| std::env::var("DATABASE_URL").ok())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "FLORA_DATABASE__POSTGRES_URL/DATABASE_URL required for DB contract tests"
+                )
+            })
+    }
+
+    async fn db_state() -> anyhow::Result<(AppState, Config)> {
+        let pool = PgPool::connect(&database_url()?).await?;
+        run_migrations(&pool).await?;
+        let config = Config::default();
+        Ok((make_test_state(pool, &config), config))
+    }
+
+    async fn seed_member(state: &AppState, config: &Config) -> anyhow::Result<Seed> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(User::new(
+                &format!("tenant-{uniq}@example.test"),
+                "Tenant User",
+            ))
+            .await?;
+        let org = PgOrganizationRepository::new((*state.db_pool).clone())
+            .create(Organization::new(
+                &format!("Tenant Org {uniq}"),
+                &format!("tenant-org-{uniq}"),
+            ))
+            .await?;
+        let role = PgRoleRepository::new((*state.db_pool).clone())
+            .create(Role::new(org.id, "Owner"))
+            .await?;
+        let _membership = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
+        let workspace = PgWorkspaceRepository::new((*state.db_pool).clone())
+            .create(Workspace::new(org.id, &format!("Tenant WS {uniq}"), None))
+            .await?;
+
+        let jti = format!("jti-{}", Uuid::now_v7());
+        let now = Utc::now();
+        let _session = PgSessionRepository::new((*state.db_pool).clone())
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id: user.id,
+                organization_id: org.id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                id_token_hint: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let token = encode_token(
+            &FloraClaims::new(
+                user.id,
+                jti,
+                org.id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        Ok(Seed {
+            user_id: user.id,
+            org_id: org.id,
+            workspace_id: workspace.id,
+            token,
+        })
+    }
+
+    async fn seed_task(state: &AppState, seed: &Seed, title: &str) -> anyhow::Result<Task> {
+        let mut task = Task::new(seed.workspace_id, seed.org_id, seed.user_id, title);
+        task.assignee_id = Some(seed.user_id);
+        Ok(PgTaskRepository::new((*state.db_pool).clone())
+            .create(task)
+            .await?)
+    }
+
+    async fn authed(
+        router: Router,
+        token: &str,
+        method: &str,
+        uri: &str,
+    ) -> anyhow::Result<(StatusCode, Value)> {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("Authorization", format!("Bearer {token}"))
+            .body(Body::empty())?;
+        let response = router.oneshot(request).await?;
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        Ok((status, json))
+    }
+
+    /// Creates the least-privilege role used by the RLS contracts.
+    async fn ensure_app_role(pool: &PgPool) -> anyhow::Result<()> {
+        let _ = sqlx::query(
+            "DO $$
+             BEGIN
+                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_rls_contract_app') THEN
+                     CREATE ROLE flora_rls_contract_app
+                         NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+                 END IF;
+             END $$;",
+        )
+        .execute(pool)
+        .await?;
+        let _ = sqlx::query(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public
+             TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        let _ = sqlx::query(
+            "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn set_app_role(conn: &mut PgConnection) -> anyhow::Result<()> {
+        let _ = sqlx::query("SET LOCAL ROLE flora_rls_contract_app")
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_organizations_idp_org_id_is_unique() -> anyhow::Result<()> {
+        let (state, _config) = db_state().await?;
+        let repo = PgOrganizationRepository::new((*state.db_pool).clone());
+        let uniq = Uuid::now_v7().simple().to_string();
+        let idp_org_id = format!("idp-org-{uniq}");
+
+        let first = repo
+            .create(
+                Organization::new("IdP Org A", &format!("idp-a-{uniq}"))
+                    .with_idp_org_id(&idp_org_id),
+            )
+            .await?;
+        let duplicate = repo
+            .create(
+                Organization::new("IdP Org B", &format!("idp-b-{uniq}"))
+                    .with_idp_org_id(&idp_org_id),
+            )
+            .await;
+        anyhow::ensure!(
+            duplicate.is_err(),
+            "duplicate idp_org_id must violate UNIQUE"
+        );
+
+        let resolved = repo.find_by_idp_org_id(&idp_org_id).await?;
+        anyhow::ensure!(
+            resolved.as_ref().map(|org| org.id) == Some(first.id),
+            "idp_org_id must resolve to exactly the first tenant"
+        );
+
+        // NULL is not a tenant: legacy/bootstrap organizations keep working.
+        let null_a = repo
+            .create(Organization::new("No IdP A", &format!("noidp-a-{uniq}")))
+            .await?;
+        let null_b = repo
+            .create(Organization::new("No IdP B", &format!("noidp-b-{uniq}")))
+            .await?;
+        anyhow::ensure!(
+            null_a.idp_org_id.is_none() && null_b.idp_org_id.is_none(),
+            "organizations without an IdP keep idp_org_id NULL"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_rls_tenant_tables_force_restrictive_policies() -> anyhow::Result<()> {
+        let (state, _config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        let tables: Vec<String> = TENANT_TABLES.iter().map(|t| (*t).to_string()).collect();
+
+        let rows = sqlx::query_as::<_, (String, bool, bool)>(
+            "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+             FROM pg_class c
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = ANY($1)
+             ORDER BY c.relname",
+        )
+        .bind(&tables)
+        .fetch_all(&pool)
+        .await?;
+        anyhow::ensure!(
+            rows.len() == TENANT_TABLES.len(),
+            "expected {} tenant tables, found {}",
+            TENANT_TABLES.len(),
+            rows.len()
+        );
+        for (table, enabled, forced) in rows {
+            anyhow::ensure!(enabled, "{table}: RLS not enabled");
+            anyhow::ensure!(forced, "{table}: RLS not FORCEd");
+        }
+
+        for table in TENANT_TABLES {
+            let restrictive: bool = sqlx::query_scalar(
+                "SELECT EXISTS (
+                     SELECT 1 FROM pg_policies
+                     WHERE schemaname = 'public' AND tablename = $1
+                       AND policyname = 'flora_tenant_isolation'
+                       AND permissive = 'RESTRICTIVE'
+                 )",
+            )
+            .bind(table)
+            .fetch_one(&pool)
+            .await?;
+            anyhow::ensure!(restrictive, "{table}: missing RESTRICTIVE tenant policy");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_rls_missing_guc_returns_no_rows_for_app_role() -> anyhow::Result<()> {
+        let (state, _config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+
+        let (is_super, bypasses): (bool, bool) =
+            sqlx::query_as("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = $1")
+                .bind(APP_ROLE)
+                .fetch_one(&pool)
+                .await?;
+        anyhow::ensure!(
+            !is_super && !bypasses,
+            "app role must be NOSUPERUSER NOBYPASSRLS"
+        );
+
+        let mut conn = pool.acquire().await?;
+        let mut tx = conn.begin().await?;
+        set_app_role(&mut tx).await?;
+        for (table, sql) in [
+            ("tasks", "SELECT COUNT(*) FROM tasks"),
+            ("organizations", "SELECT COUNT(*) FROM organizations"),
+            ("sessions", "SELECT COUNT(*) FROM sessions"),
+        ] {
+            let count: i64 = sqlx::query_scalar(sql).fetch_one(&mut *tx).await?;
+            anyhow::ensure!(count == 0, "{table}: {count} rows leaked without GUC");
+        }
+        tx.rollback().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_rls_cross_tenant_read_is_denied_for_app_role() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let task_a = seed_task(&state, &seed_a, "task A").await?;
+        let task_b = seed_task(&state, &seed_b, "task B").await?;
+
+        let mut tx = begin_tenant(&pool, seed_a.org_id).await?;
+        set_app_role(tx.executor()).await?;
+        let foreign_task: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+            .bind(task_b.id)
+            .fetch_optional(tx.executor())
+            .await?;
+        anyhow::ensure!(foreign_task.is_none(), "tenant A read tenant B task");
+        let own_task: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+            .bind(task_a.id)
+            .fetch_optional(tx.executor())
+            .await?;
+        anyhow::ensure!(own_task == Some(task_a.id), "tenant A lost its own task");
+        tx.rollback().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_rls_cross_tenant_write_is_rejected_by_with_check() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+
+        let mut tx = begin_tenant(&pool, seed_a.org_id).await?;
+        set_app_role(tx.executor()).await?;
+        let result = sqlx::query(
+            "INSERT INTO tasks (id, workspace_id, organization_id, creator_id, title)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(seed_a.workspace_id)
+        .bind(seed_b.org_id)
+        .bind(seed_a.user_id)
+        .bind("cross-tenant insert")
+        .execute(tx.executor())
+        .await;
+        let Err(error) = result else {
+            anyhow::bail!("cross-tenant insert was accepted");
+        };
+        // 42501 = insufficient_privilege, the SQLSTATE Postgres uses for an
+        // RLS policy violation. The message is locale-dependent, so assert on
+        // the code instead of the text.
+        let rejected_by_rls = match &error {
+            sqlx::Error::Database(db_error) => db_error.code().as_deref() == Some("42501"),
+            _ => false,
+        };
+        anyhow::ensure!(rejected_by_rls, "unexpected rejection: {error}");
+        tx.rollback().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_rls_guc_is_transaction_scoped_on_same_connection() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let task_a = seed_task(&state, &seed_a, "scoped A").await?;
+        let task_b = seed_task(&state, &seed_b, "scoped B").await?;
+
+        let mut conn = pool.acquire().await?;
+        {
+            let mut tx = conn.begin().await?;
+            let _ = sqlx::query("SELECT set_config('app.current_organization_id', $1, true)")
+                .bind(seed_a.org_id.to_string())
+                .execute(&mut *tx)
+                .await?;
+            set_app_role(&mut tx).await?;
+            let seen: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+                .bind(task_a.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+            anyhow::ensure!(seen == Some(task_a.id), "A cannot see itself");
+            tx.commit().await?;
+        }
+        {
+            let mut tx = conn.begin().await?;
+            let _ = sqlx::query("SELECT set_config('app.current_organization_id', $1, true)")
+                .bind(seed_b.org_id.to_string())
+                .execute(&mut *tx)
+                .await?;
+            set_app_role(&mut tx).await?;
+            let leaked: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+                .bind(task_a.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+            anyhow::ensure!(leaked.is_none(), "GUC leaked from A into B's transaction");
+            let own: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+                .bind(task_b.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+            anyhow::ensure!(own == Some(task_b.id), "B cannot see itself");
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_http_object_paths_never_leak_other_tenant() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let task_b = seed_task(&state, &seed_b, "B secret task").await?;
+
+        let tasks = create_tasks_router().with_state(state.clone());
+        let (status, body) =
+            authed(tasks, &seed_a.token, "GET", &format!("/{}", task_b.id)).await?;
+        anyhow::ensure!(
+            !status.is_success(),
+            "task B readable by A: {status} {body}"
+        );
+        anyhow::ensure!(
+            !body.to_string().contains("B secret task"),
+            "task B content leaked: {body}"
+        );
+
+        let workspaces = create_workspace_router().with_state(state.clone());
+        let (status, body) = authed(
+            workspaces,
+            &seed_a.token,
+            "GET",
+            &format!("/{}", seed_b.workspace_id),
+        )
+        .await?;
+        anyhow::ensure!(
+            !status.is_success(),
+            "workspace B readable by A: {status} {body}"
+        );
+
+        let orgs = create_org_router().with_state(state);
+        let (status, body) =
+            authed(orgs, &seed_a.token, "GET", &format!("/{}", seed_b.org_id)).await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND,
+            "org B path accepted for A: {status} {body}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_http_lists_never_include_other_tenant() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let task_a = seed_task(&state, &seed_a, "list A").await?;
+        let task_b = seed_task(&state, &seed_b, "list B").await?;
+
+        // A notification that belongs to tenant B but targets user A: only the
+        // organization filter can keep it out of A's list.
+        let notification_b = Notification::new(
+            seed_b.org_id,
+            seed_a.user_id,
+            NotificationType::Assignment,
+            task_b.id,
+            None,
+        );
+        let _notification_b = PgNotificationRepository::new((*state.db_pool).clone())
+            .create(notification_b)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("notification B not created"))?;
+
+        let tasks = create_tasks_router().with_state(state.clone());
+        let (status, body) = authed(tasks, &seed_a.token, "GET", "/").await?;
+        anyhow::ensure!(status == StatusCode::OK, "tasks list {status}: {body}");
+        anyhow::ensure!(
+            !body.to_string().contains(&task_b.id.to_string()),
+            "task B in A's list: {body}"
+        );
+        anyhow::ensure!(
+            body.to_string().contains(&task_a.id.to_string()),
+            "task A missing from own list: {body}"
+        );
+
+        let workspaces = create_workspace_router().with_state(state.clone());
+        let (status, body) = authed(workspaces, &seed_a.token, "GET", "/").await?;
+        anyhow::ensure!(status == StatusCode::OK, "workspaces list {status}: {body}");
+        anyhow::ensure!(
+            !body.to_string().contains(&seed_b.workspace_id.to_string()),
+            "workspace B in A's list: {body}"
+        );
+
+        let orgs = create_org_router().with_state(state);
+        let (status, body) = authed(orgs, &seed_a.token, "GET", "/").await?;
+        anyhow::ensure!(status == StatusCode::OK, "orgs list {status}: {body}");
+        anyhow::ensure!(
+            !body.to_string().contains(&seed_b.org_id.to_string()),
+            "org B in A's list: {body}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_http_search_never_returns_other_tenant() -> anyhow::Result<()> {
+        let (state, config) = db_state().await?;
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let marker = format!("xtenant{}", Uuid::now_v7().simple());
+        let _task_b = seed_task(&state, &seed_b, &format!("B {marker}")).await?;
+
+        let search = create_search_router().with_state(state.clone());
+        let (status, body) = authed(
+            search.clone(),
+            &seed_b.token,
+            "GET",
+            &format!("/?q={marker}"),
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "B search {status}: {body}");
+        anyhow::ensure!(
+            body["results"]
+                .as_array()
+                .is_some_and(|results| !results.is_empty()),
+            "marker not searchable for its own tenant: {body}"
+        );
+
+        let (status, body) = authed(search, &seed_a.token, "GET", &format!("/?q={marker}")).await?;
+        anyhow::ensure!(status == StatusCode::OK, "A search {status}: {body}");
+        anyhow::ensure!(
+            body["results"].as_array().is_none_or(Vec::is_empty),
+            "tenant B result returned to A: {body}"
+        );
+        Ok(())
+    }
+}

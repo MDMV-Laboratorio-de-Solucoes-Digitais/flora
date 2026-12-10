@@ -19,6 +19,12 @@ pub struct Organization {
     pub slug: String,
     /// JSONB settings: `retention_days`, `file_upload_limit_mb`, etc.
     pub settings: serde_json::Value,
+    /// Organization id in the external identity provider (Zitadel org).
+    ///
+    /// This is a *selector* used to resolve the `IdP` organization to the Flora
+    /// tenant; it is never the tenant proof (the verified DB session is).
+    /// `NULL` for tenants that only use the local/bootstrap identity path.
+    pub idp_org_id: Option<String>,
     /// When the organization was created.
     pub created_at: DateTime<Utc>,
     /// When the organization was last updated.
@@ -40,9 +46,17 @@ impl Organization {
                 "org_quota_bytes": 10u64 * 1024 * 1024 * 1024,
                 "workspace_quota_bytes": 2u64 * 1024 * 1024 * 1024,
             }),
+            idp_org_id: None,
             created_at: now,
             updated_at: now,
         }
+    }
+
+    /// Binds the external `IdP` organization id to this tenant.
+    #[must_use]
+    pub fn with_idp_org_id(mut self, idp_org_id: &str) -> Self {
+        self.idp_org_id = Some(idp_org_id.to_owned());
+        self
     }
 
     /// Gets a setting value by key.
