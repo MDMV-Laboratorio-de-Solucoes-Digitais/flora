@@ -33,6 +33,7 @@ axum.workspace = true
 jsonwebtoken.workspace = true
 serde_urlencoded.workspace = true
 sqlx.workspace = true
+redis.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http = "1.0"
 url = "2.5"

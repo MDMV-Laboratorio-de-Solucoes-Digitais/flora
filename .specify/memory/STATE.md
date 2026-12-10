@@ -1,3 +1,16 @@
+# STATE — sessão 2026-12-10 (ciclo 193 — RATE-01: topologia/wiring do rate limit)
+
+**Atualizado:** 2026-12-10T09:40Z · **session_title:** `Flora - 193 rate-limit topologia e wiring` · **session_id:** `orch-20261210T0930Z-193-rate-limit` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `RATE-01` — wire do Valkey já existente no `RateLimiterState`, `EVAL` atômico (sem TTL órfão) e cap de memória do fallback. Fecha o item "rate-limit topology/wiring definido" do fechamento Seed v0.1 sem novo config nem infra obrigatória.
+- **Pontuação:** impacto 4 × confiança 5 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 3 = **720/3125**.
+- **Consumidor nomeado:** operador de deploy multi-nó (Sprout/Grove com Valkey) e qualquer cliente de endpoints públicos sob ataque de credenciais; comportamento observável: contadores compartilhados e 429 consistente entre réplicas; nenhum bloqueio permanente por TTL ausente.
+- **Comando de prova:** `VALKEY_URL=… cargo test -p flora-tests 'contract::ratelimit::db_' -- --ignored --test-threads=1`; `python3 scripts/ci/check_gate_integrity.py`.
+- **DoD:** `RATE-01` fechado (implementação + ADR-0009 + leg CI), PR em `dev` com tríade. RLS/`BF-05`, `BF-06`, `REL-01` seguem decisão humana/SWE.
+
 # STATE — sessão 2026-12-08 (ciclo 181 — Tier 4, fatia 1: prova de gate)
 
 **Atualizado:** 2026-12-08T18:05Z · **session_title:** `flora - Tier 4: prova de gate do mesmo SHA no deploy` · **session_id:** `20261208T1800-flora-tier4-181` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
