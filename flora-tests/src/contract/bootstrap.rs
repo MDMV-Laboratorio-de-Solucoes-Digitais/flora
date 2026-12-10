@@ -9,7 +9,6 @@ mod tests {
     use axum::body::{Body, to_bytes};
     use axum::http::{Method, Request, StatusCode};
     use axum::response::Response;
-    use flora_api::routes::auth::create_auth_router;
     use flora_api::routes::bootstrap::create_bootstrap_router;
     use flora_api::state::AppState;
     use flora_core::config::Config;
@@ -411,7 +410,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
-    async fn db_startup_password_wildcard_targets_first_active_user() -> anyhow::Result<()> {
+    async fn db_startup_password_wildcard_expired_is_rejected() -> anyhow::Result<()> {
         let db = TestDb::create().await?;
         let pool = PgPool::connect(&db.url).await?;
         let repo = PgUserRepository::new(pool.clone());
@@ -436,7 +435,7 @@ mod tests {
             .create(Membership::new(first.id, org.id, role.id))
             .await?;
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        let second = repo
+        let _second = repo
             .create(User::new("segundo@exemplo.test", "Segundo"))
             .await?;
 
@@ -447,48 +446,19 @@ mod tests {
             },
             ..Config::default()
         };
-        let state = AppState::new(pool.clone(), config).await?;
-
-        let applied = repo
-            .find_by_id(first.id)
-            .await?
-            .and_then(|user| user.password_hash)
-            .ok_or_else(|| {
-                anyhow::anyhow!("wildcard password was not applied to the first active user")
-            })?;
-        assert!(PasswordService::shared().verify("SenhaCoringa@12345", &applied));
+        // ADR-0007 expired on 2026-11-29: `*` is rejected at startup and no
+        // password is written to any account.
         assert!(
-            repo.find_by_id(second.id)
-                .await?
-                .and_then(|user| user.password_hash)
-                .is_none()
+            AppState::new(pool.clone(), config).await.is_err(),
+            "expired wildcard must fail startup configuration"
         );
         assert!(
-            repo.find_by_id(inactive.id)
+            repo.find_by_id(first.id)
                 .await?
                 .and_then(|user| user.password_hash)
-                .is_none()
+                .is_none(),
+            "expired wildcard must not write a password"
         );
-
-        // The recovered password must actually unlock local login with the
-        // real e-mail of the selected account.
-        let response = Router::new()
-            .nest("/auth", create_auth_router())
-            .with_state(state)
-            .oneshot(
-                Request::builder()
-                    .method(Method::POST)
-                    .uri("/auth/password/login")
-                    .header("content-type", "application/json")
-                    .body(Body::from(serde_json::to_vec(&json!({
-                        "email": "primeiro@exemplo.test",
-                        "password": "SenhaCoringa@12345",
-                    }))?))?,
-            )
-            .await?;
-        assert_eq!(response.status(), StatusCode::OK);
-        let payload = json_body(response).await?;
-        assert!(payload["session_token"].as_str().is_some());
 
         db.cleanup().await?;
         Ok(())
@@ -580,7 +550,8 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
-    async fn db_startup_password_wildcard_without_active_user_is_noop() -> anyhow::Result<()> {
+    async fn db_startup_password_wildcard_expired_is_rejected_without_active_user()
+    -> anyhow::Result<()> {
         let db = TestDb::create().await?;
         let pool = PgPool::connect(&db.url).await?;
         let repo = PgUserRepository::new(pool.clone());
@@ -597,8 +568,8 @@ mod tests {
             ..Config::default()
         };
         let applied =
-            apply_startup_password(&pool, &config.bootstrap, PasswordService::shared()).await?;
-        assert!(!applied, "no active user must be a no-op");
+            apply_startup_password(&pool, &config.bootstrap, PasswordService::shared()).await;
+        assert!(applied.is_err(), "expired wildcard must be rejected");
         assert!(
             repo.find_by_id(user.id)
                 .await?

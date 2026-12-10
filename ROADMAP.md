@@ -465,3 +465,9 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   PASS (14 legs / 145, inalterado).
 - **`[NV]`** Scrape Prometheus real, CI remoto do PR, ACR, merge em `dev`,
   promoção `dev→main`, tag e deploy.
+
+## Estado verificado — 2026-12-10C (ciclo 197: BF-06 wildcard expiry; append-only)
+
+- **`[EV]`** ADR-0007 executado em código: `*` é rejeitado após 2026-11-29 na validação de config e no branch de login wildcard (`wildcard_active`); recuperação por e-mail exato preservada. Contratos de auth/bootstrap atualizados para o comportamento expirado, sem mudar pisos (15 legs / 156).
+- **`[EV]`** Prova local no worktree `197-bf06`: unit `config::bootstrap` 11 passed; DB `contract::auth::db_password_login::` 10 passed e `contract::bootstrap::` 13 passed em PG18 fresco (`flora_197`); gate/clippy/workspace a registrar na evidência do PR.
+- **`[NV]`** Remoção das envs em produção/staging (ação operacional do SWE), CI remoto do PR, ACR, merge, promoção e deploy.

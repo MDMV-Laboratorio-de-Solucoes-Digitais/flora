@@ -574,7 +574,7 @@ async fn password_login(
     let email = req.email.trim().to_lowercase();
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
     // `*` é opt-in temporário: apenas administradores e no máximo uma sessão.
-    let user = if email == "*" && state.config.bootstrap.is_wildcard_selector() {
+    let user = if email == "*" && state.config.bootstrap.wildcard_active() {
         flora_core::services::find_wildcard_admin(state.db_pool.as_ref()).await?
     } else {
         user_repo.find_by_email(&email).await?
@@ -588,7 +588,7 @@ async fn password_login(
     }
     let user = user.ok_or(Error::InvalidCredentials)?;
     if email == "*"
-        && state.config.bootstrap.is_wildcard_selector()
+        && state.config.bootstrap.wildcard_active()
         && !flora_core::services::try_consume_wildcard(state.db_pool.as_ref(), user.id).await?
     {
         return Err(Error::InvalidCredentials);
