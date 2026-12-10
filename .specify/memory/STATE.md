@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-10D (ciclo 198 — CI repaginação Fase A)
+
+**Atualizado:** 2026-12-10T16:05-04:00 · **session_title:** `Flora - 198 CI repaginacao fase A` · **session_id:** `orch-20261210T1605-04-198-ci-fase-a` · **Alvo:** worktree `198-ci-fase-a`
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CI-198a` — Fase A da repaginação (INBOX 2026-12-08, decisão SWE A): baseline versionada, canários estáticos (`check_ci_canaries.py`), namespaces de cache Rust por job (save só em `main`) e DEFER registrado do agregador único `if: always()` (Tier-4: exige janela do SWE + canários verdes).
+- **Pontuação:** impacto 4 × confiança 4 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 4 = **768/3125**.
+- **Consumidor nomeado:** mantenedores de CI e autores de PR (baseline reproduzível + guarda contra gate vazio/path-gating indevido).
+- **Comando de prova:** `python3 scripts/ci/check_ci_canaries.py`; `python3 scripts/ci/measure_ci_baseline.py --limit 50`; `check_gate_integrity.py` + `check_deploy_workflows.py` + `check_ci_path_policy.py` PASS.
+- **DoD:** canários verdes local e no CI (step em `rust-build`), baseline snapshot versionada, caches nomeados por job sem salvar fora de `main`, DEFER do agregador com gatilho registrado; nenhuma mudança de contexto required/proteção/secrets/deploy.
+
+---
+
 # STATE — sessão 2026-12-10C (ciclo 197 — BF-06: expiração do wildcard em código)
 
 **Atualizado:** 2026-12-10T15:45-04:00 · **session_title:** `Flora - 197 BF-06 expiracao do wildcard` · **session_id:** `orch-20261210T1524-04-197-bf06-wildcard-expiry` · **Alvo:** worktree `197-bf06`
