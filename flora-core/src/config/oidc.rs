@@ -19,6 +19,20 @@ pub struct OidcConfig {
     /// The configured application callback is always allowed without listing it here.
     #[serde(default)]
     pub allowed_redirect_uris: Vec<String>,
+    /// Optional `post_logout_redirect_uri` sent on RP-initiated logout.
+    /// It must be registered at the provider; unset means the provider's own page.
+    #[serde(default)]
+    pub post_logout_redirect_uri: Option<String>,
+    /// Whether the local Argon2id password endpoint stays mounted.
+    ///
+    /// `true` for Seed/bootstrap/recovery. Set `false` when an external OP is
+    /// authoritative: the local path bypasses the OP's MFA/passkey policy.
+    #[serde(default = "default_local_password_login_enabled")]
+    pub local_password_login_enabled: bool,
+}
+
+const fn default_local_password_login_enabled() -> bool {
+    true
 }
 
 impl Default for OidcConfig {
@@ -36,6 +50,8 @@ impl Default for OidcConfig {
             ],
             code_challenge_method: "S256".to_owned(),
             allowed_redirect_uris: Vec::new(),
+            post_logout_redirect_uri: None,
+            local_password_login_enabled: true,
         }
     }
 }
@@ -65,6 +81,13 @@ impl OidcConfig {
         if !self.code_challenge_method.eq_ignore_ascii_case("S256") {
             return Err(crate::Error::Configuration(
                 "oidc.code_challenge_method must be S256".to_owned(),
+            ));
+        }
+        if let Some(post_logout) = &self.post_logout_redirect_uri
+            && !(post_logout.starts_with("https://") || post_logout.starts_with("http://"))
+        {
+            return Err(crate::Error::Configuration(
+                "oidc.post_logout_redirect_uri must be an absolute http(s) URI".to_owned(),
             ));
         }
         Ok(())

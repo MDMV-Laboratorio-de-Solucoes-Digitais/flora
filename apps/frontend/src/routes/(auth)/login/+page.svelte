@@ -107,7 +107,8 @@
 		try {
 			const redirectUri = `${location.origin}/callback`;
 			const response = await fetch(
-				`${API_BASE_URL}/api/v1/auth/login?redirect_uri=${encodeURIComponent(redirectUri)}`
+				`${API_BASE_URL}/api/v1/auth/login?redirect_uri=${encodeURIComponent(redirectUri)}`,
+				{ credentials: 'include' }
 			);
 			if (!response.ok) {
 				const body = await readError(response);
