@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-10G (ciclo 201 — round-trip HITL D15 Flora→Autonoma)
+
+**Atualizado:** 2026-12-10T22:20-04:00 · **session_title:** `flora - proximo incremento 80/20 (ciclo 201)` · **session_id:** `orch-20261210T2220-201-hitl-roundtrip` · **Alvo:** worktree `201-hitl-roundtrip` (base `github/dev@7eccd6a86`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**; teto de governança respeitado (ciclo 200 foi GOVERNANÇA/docs — este é CORREÇÃO com consumidor executável).
+- **Candidato:** `D15-201a` (CORREÇÃO) — executar a verificação round-trip do contrato HITL (RT-001…009) contra os validadores atuais da Autonoma, nunca executada desde o plano de 2026-11-21. Pontuação: impacto 4 × confiança 4 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 4 = **768/3125**. Derrotados: drenagem do holdout preservado (54/3125, rebase pesado — ciclo próprio), import/export P1 (96/3125, feature nova em ciclo único).
+- **Consumidor nomeado:** `ingest_flora_hitl_receipt` da MDMV-Autonoma — executa de fato no harness (import somente-leitura), fora dos artefatos do ciclo.
+- **Comando de prova:** `python3 scripts/contract/check_hitl_receipt_roundtrip.py` → **16/16 PASS** (2026-12-10; contagem inicial 11/11 da rodada 1 da ACR, sincronizada na rodada 2); `--self-test` PASS; `cargo test -p flora-api hitl_receipt` 3 passed; gate PASS 15/156.
+- **DoD:** harness no repo + bug D15 atualizado (proposta→aplicada/verificada) + divergência RT-004b registrada nos dois lados (bug test.md + INBOX `INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md` na Autonoma); nenhum código Flora alterado (sem drift encontrado); tríade no PR antes do merge em `dev`.
+- **Abertura:** PR #772 `dev→main` MERGED pelo SWE entre os ciclos (`github/main@8386f02b4`); zero PRs abertos na abertura; probes de produção `ok=true` pós-merge; `main` não-ancestral de `dev` (reconciliação cabe ao próximo ciclo de promoção, §7).
+
+---
+
 # STATE — sessão 2026-12-10F (ciclo 200 — fechamento operacional Seed: drift README/AGENTS)
 
 **Atualizado:** 2026-12-10T21:45-04:00 · **session_title:** `flora - fechamento operacional Seed v0.1 (ciclo 200)` · **session_id:** `orch-20261210T2145-seed200-readme-drift` · **Alvo:** worktree `200-readme-drift` (base `github/dev@492bed37e`)

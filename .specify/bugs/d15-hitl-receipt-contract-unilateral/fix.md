@@ -3,7 +3,7 @@
 - **Slug**: d15-hitl-receipt-contract-unilateral
 - **Proposto**: 2026-11-21
 - **Assessment**: ./assessment.md
-- **Status**: **proposta** — não aplicada (este ciclo é somente documental; implementação e verificação ficam no handoff)
+- **Status**: **aplicada e verificada** — produtor entregue no ciclo 120 (`HitlReceiptPort` + adapter + endpoint RBAC); verificação round-trip executada no ciclo 201 (2026-12-10), ver seção de execução ao final
 - **Adjudicação**: ciclo 106 — `.specify/assessments/106-hitl-receipt-port/decision.md` (go)
 
 ## Summary
@@ -92,3 +92,11 @@ As menções a `hmac 0.12` acima estavam erradas: `hmac 0.12.1` usa `digest 0.10
 ### Fechamento (2026-11-22, append-only)
 
 Implementação mesclada no ciclo 106 (`HitlReceiptPort` + `HitlReceiptAdapter` + modelo). O rótulo "proposta" no cabeçalho é histórico; status verificado em 2026-11-22: `cargo test -p flora-api hitl_receipt` → **2 passed**, exit 0.
+
+## Execução (ciclo 201, 2026-12-10)
+
+- Produtor entregue no ciclo 120: `HitlReceiptPort` (`flora-core/src/traits/hitl_receipt.rs`), envelope/validação (`flora-core/src/models/hitl_receipt.rs`), `HitlConfig` (`FLORA_HITL__HMAC_SECRET`, ≥32 chars, vazio desliga fail-closed), adapter HMAC (`flora-api/src/adapters/hitl_receipt.rs`) e endpoint `POST /api/v1/hitl/receipts` com `operator_id` exclusivo da sessão.
+- Verificação round-trip entregue no ciclo 201: `scripts/contract/check_hitl_receipt_roundtrip.py` extrai o vetor dourado das constantes do adapter, importa somente-leitura os validadores atuais da Autonoma (`verify_verification_receipt` + `ingest_flora_hitl_receipt`) e executa RT-001…RT-014 (+RT-004b). Resultado: **16/16 PASS, exit 0**; `--self-test` PASS (detecta assinatura corrompida).
+- Nenhuma correção de código Flora foi necessária: canonicalização (serde BTreeMap compacto) e HMAC equivalem ao `json.dumps(sort_keys, separators, ensure_ascii=False)` + HMAC-SHA256 da Autonoma; `producer_system="flora"` casa com `TargetSystem.FLORA_CORPORATE_SUITE`; campos de atribuição são opcionais no verify atual (legado de 8 campos preservado).
+- Divergência registrada (lado Autonoma, sem ação na Flora): `next_stage` em caixa alta é normalizado com `.lower()` no ingest e aceito (RT-004b-DIVERGENCE); o emissor Flora rejeita caixa alta na origem. Detalhe no INBOX da Autonoma `INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md`.
+- Limite conhecido: o harness roda localmente (árvore irma da Autonoma no disco); sem wiring no CI porque o runner não tem a árvore irma — registrar como oportunidade de automação se um dia houver venue compartilhada. [NV] CI.
