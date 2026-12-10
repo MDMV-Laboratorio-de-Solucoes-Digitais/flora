@@ -125,8 +125,7 @@ export class AuthState {
 					headers: { Authorization: `Bearer ${token}` }
 				}).then((response) => {
 					// G2: RP-initiated logout when the API returns an end-session URL.
-					const endSessionUrl = (response as { end_session_url?: string })
-						.end_session_url;
+					const endSessionUrl = (response as { end_session_url?: string }).end_session_url;
 					if (endSessionUrl && typeof location !== 'undefined') {
 						location.assign(endSessionUrl);
 					}
