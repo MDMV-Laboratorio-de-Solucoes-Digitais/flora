@@ -149,7 +149,7 @@ impl OrganizationRepository for PgOrganizationRepository {
              SET name = COALESCE($2, name),
                  settings = COALESCE($3, settings)
              WHERE id = $1
-             RETURNING id, name, slug, settings, created_at, updated_at",
+             RETURNING id, name, slug, settings, idp_org_id, created_at, updated_at",
         )
         .bind(id)
         .bind(updates.name)

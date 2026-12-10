@@ -251,7 +251,8 @@ async fn get_org(
                 field: "organization_id".to_string(),
                 message,
             },
-            _ => Error::Forbidden(message),
+            StatusCode::FORBIDDEN => Error::Forbidden(message),
+            _ => Error::ServiceUnavailable("Authentication service unavailable".to_string()),
         })?;
     if org_id.is_nil() || org_id != session_org {
         return Err(Error::Forbidden(

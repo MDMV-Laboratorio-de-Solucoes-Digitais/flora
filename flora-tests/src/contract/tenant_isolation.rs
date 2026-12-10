@@ -293,6 +293,21 @@ mod db {
             .await?;
             anyhow::ensure!(restrictive, "{table}: missing RESTRICTIVE tenant policy");
         }
+
+        // Inverse check: any table that carries organization_id must be in the
+        // list above, so a future tenant table cannot silently skip the policy.
+        let org_tables: Vec<String> = sqlx::query_scalar(
+            "SELECT table_name FROM information_schema.columns
+             WHERE table_schema = 'public' AND column_name = 'organization_id'",
+        )
+        .fetch_all(&pool)
+        .await?;
+        for table in org_tables {
+            anyhow::ensure!(
+                TENANT_TABLES.contains(&table.as_str()),
+                "{table}: has organization_id but is missing from TENANT_TABLES"
+            );
+        }
         Ok(())
     }
 
@@ -437,6 +452,43 @@ mod db {
             anyhow::ensure!(own == Some(task_b.id), "B cannot see itself");
             tx.commit().await?;
         }
+
+        // Production helper on a one-connection pool: after begin_tenant
+        // commits, the next transaction on the same connection must see zero
+        // rows. A session-scoped set_config(..., false) would leak the GUC and
+        // make this fail; set_config(..., true) is transaction-local.
+        let url = database_url()?;
+        let single = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await?;
+        {
+            let mut tx = begin_tenant(&single, seed_a.org_id).await?;
+            set_app_role(tx.executor()).await?;
+            let seen: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+                .bind(task_a.id)
+                .fetch_optional(tx.executor())
+                .await?;
+            anyhow::ensure!(
+                seen == Some(task_a.id),
+                "begin_tenant cannot see its own row"
+            );
+            tx.commit().await?;
+        }
+        {
+            let mut tx = single.begin().await?;
+            set_app_role(&mut tx).await?;
+            let none: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
+                .bind(task_a.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+            anyhow::ensure!(
+                none.is_none(),
+                "no-GUC transaction must see zero rows on the same connection"
+            );
+            tx.rollback().await?;
+        }
+        single.close().await;
         Ok(())
     }
 
