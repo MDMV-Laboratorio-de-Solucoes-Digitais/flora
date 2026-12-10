@@ -62,6 +62,7 @@ pub struct MetricsState {
     pool: Arc<PgPool>,
     search_enabled: bool,
     messaging_enabled: bool,
+    ratelimit_valkey_fallbacks: AtomicU64,
 }
 
 impl MetricsState {
@@ -78,7 +79,23 @@ impl MetricsState {
             pool,
             search_enabled,
             messaging_enabled,
+            ratelimit_valkey_fallbacks: AtomicU64::new(0),
         }
+    }
+
+    /// Records one rate-limiter fallback to the in-memory window after a
+    /// Valkey error or timeout. Called once per failure event (the 5 s
+    /// cooldown absorbs the rest), never per request.
+    pub fn observe_ratelimit_valkey_fallback(&self) {
+        let _previous = self
+            .ratelimit_valkey_fallbacks
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Number of recorded rate-limiter Valkey fallback events.
+    #[must_use]
+    pub fn ratelimit_valkey_fallbacks(&self) -> u64 {
+        self.ratelimit_valkey_fallbacks.load(Ordering::Relaxed)
     }
 
     fn observe_duration(&self, nanos: u64) {
@@ -182,6 +199,16 @@ pub fn render(state: &MetricsState) -> String {
          # HELP flora_api_info Static service metadata.\n\
          # TYPE flora_api_info gauge\n\
          flora_api_info{service=\"flora-api\"} 1\n",
+    );
+    let _ = writeln!(
+        out,
+        "# HELP flora_ratelimit_valkey_fallbacks_total Times the rate limiter fell back to the in-memory window after a Valkey error or timeout (once per failure event, not per request)."
+    );
+    let _ = writeln!(out, "# TYPE flora_ratelimit_valkey_fallbacks_total counter");
+    let _ = writeln!(
+        out,
+        "flora_ratelimit_valkey_fallbacks_total {}",
+        state.ratelimit_valkey_fallbacks()
     );
     out
 }
@@ -310,6 +337,10 @@ mod tests {
         assert!(body.contains("flora_http_request_duration_seconds_count 0"));
         assert!(body.contains("flora_capability_enabled{capability=\"messaging\"} 1"));
         assert!(body.contains("flora_capability_enabled{capability=\"search\"} 0"));
+        assert!(body.contains(
+            "# HELP flora_ratelimit_valkey_fallbacks_total Times the rate limiter fell back"
+        ));
+        assert!(body.contains("flora_ratelimit_valkey_fallbacks_total 0"));
         assert!(body.ends_with('\n'));
         // Line-exact exposition checks (ACR cycle 163 C-1): a TYPE line
         // glued to the first sample would still satisfy contains() above.
@@ -321,6 +352,7 @@ mod tests {
             "# TYPE flora_db_pool_connections gauge",
             "# TYPE flora_process_uptime_seconds gauge",
             "# TYPE flora_capability_enabled gauge",
+            "# TYPE flora_ratelimit_valkey_fallbacks_total counter",
         ] {
             assert!(lines.contains(&expected), "missing exact line: {expected}");
         }
@@ -334,6 +366,20 @@ mod tests {
             lines
                 .iter()
                 .any(|line| line.starts_with("flora_process_uptime_seconds "))
+        );
+    }
+
+    #[tokio::test]
+    async fn ratelimit_fallback_counter_increments_and_renders_exact_value() {
+        let state = test_state();
+        assert_eq!(state.ratelimit_valkey_fallbacks(), 0);
+        state.observe_ratelimit_valkey_fallback();
+        let body = render(&state);
+        assert_eq!(state.ratelimit_valkey_fallbacks(), 1);
+        assert!(
+            body.lines()
+                .any(|line| line == "flora_ratelimit_valkey_fallbacks_total 1"),
+            "counter sample must be the exact rendered value"
         );
     }
 

@@ -26,6 +26,8 @@ use std::{
 use tokio::sync::RwLock;
 use tracing::warn;
 
+use crate::middleware::metrics::MetricsState;
+
 /// Default general-purpose budget (requests per window).
 pub const DEFAULT_GENERAL_LIMIT: usize = 100;
 /// Default general-purpose window, in seconds.
@@ -78,6 +80,9 @@ pub struct RateLimiterState {
     in_memory: Arc<RwLock<HashMap<String, InMemoryBucket>>>,
     /// Epoch millis until which the Valkey path is skipped; `0` means healthy.
     valkey_cooldown_until: Arc<AtomicU64>,
+    /// Optional metrics state; when present, Valkey failure events increment
+    /// the degraded-mode counter exposed by `/metrics`.
+    metrics: Option<Arc<MetricsState>>,
     default_limit: usize,
     default_window: Duration,
     trusted_proxy_hops: u8,
@@ -103,6 +108,7 @@ impl RateLimiterState {
             redis: None,
             in_memory: Arc::new(RwLock::new(HashMap::new())),
             valkey_cooldown_until: Arc::new(AtomicU64::new(0)),
+            metrics: None,
             default_limit: limit,
             default_window: Duration::from_secs(window_secs),
             trusted_proxy_hops: 0,
@@ -120,10 +126,33 @@ impl RateLimiterState {
             redis: valkey,
             in_memory: Arc::new(RwLock::new(HashMap::new())),
             valkey_cooldown_until: Arc::new(AtomicU64::new(0)),
+            metrics: None,
             default_limit: limit,
             default_window: Duration::from_secs(window_secs),
             trusted_proxy_hops: 0,
         }
+    }
+
+    /// Attaches the shared metrics state so degraded-mode Valkey failures are
+    /// observable at `/metrics`.
+    #[must_use]
+    pub fn with_metrics(mut self, metrics: Arc<MetricsState>) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
+    /// Records one Valkey failure event: arms the cooldown (so the next
+    /// requests skip Valkey instead of paying the timeout) and increments the
+    /// degraded-mode counter when metrics are attached.
+    fn record_valkey_failure(&self, now_millis: u64) {
+        if let Some(metrics) = &self.metrics {
+            metrics.observe_ratelimit_valkey_fallback();
+        }
+        let cooldown_millis = u64::try_from(VALKEY_COOLDOWN.as_millis()).unwrap_or(u64::MAX);
+        self.valkey_cooldown_until.store(
+            now_millis.saturating_add(cooldown_millis),
+            Ordering::Relaxed,
+        );
     }
 
     fn valkey_degraded(&self) -> bool {
@@ -171,12 +200,7 @@ impl RateLimiterState {
                     }
                 }
 
-                let cooldown_millis =
-                    u64::try_from(VALKEY_COOLDOWN.as_millis()).unwrap_or(u64::MAX);
-                self.valkey_cooldown_until.store(
-                    now_millis.saturating_add(cooldown_millis),
-                    Ordering::Relaxed,
-                );
+                self.record_valkey_failure(now_millis);
             }
         }
 
@@ -799,5 +823,36 @@ mod tests {
         assert!(state.valkey_degraded());
         state.valkey_cooldown_until.store(0, Ordering::Relaxed);
         assert!(!state.valkey_degraded());
+    }
+
+    #[tokio::test]
+    #[expect(
+        clippy::expect_used,
+        reason = "test-only lazy pool: a failure here is a test bug, not a production path"
+    )]
+    async fn valkey_failure_arms_cooldown_and_counts_degraded_event() {
+        let pool = flora_core::PgPool::connect_lazy("postgresql://localhost/flora_test")
+            .expect("test pool");
+        let metrics = Arc::new(MetricsState::new(Arc::new(pool), false, true));
+        let state = RateLimiterState::new(10, 60).with_metrics(Arc::clone(&metrics));
+
+        assert!(!state.valkey_degraded());
+        assert_eq!(metrics.ratelimit_valkey_fallbacks(), 0);
+
+        state.record_valkey_failure(epoch_millis());
+        assert!(state.valkey_degraded(), "failure must arm the cooldown");
+        assert_eq!(metrics.ratelimit_valkey_fallbacks(), 1);
+
+        // One increment per failure event, not per request that subsequently
+        // skips Valkey while the cooldown is active.
+        state.record_valkey_failure(epoch_millis());
+        assert_eq!(metrics.ratelimit_valkey_fallbacks(), 2);
+    }
+
+    #[test]
+    fn valkey_failure_without_metrics_does_not_panic() {
+        let state = RateLimiterState::default();
+        state.record_valkey_failure(epoch_millis());
+        assert!(state.valkey_degraded());
     }
 }
