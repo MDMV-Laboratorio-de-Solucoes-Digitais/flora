@@ -241,7 +241,20 @@ async fn get_org(
     auth: AuthExtractor,
     Path(org_id): Path<Uuid>,
 ) -> Result<Json<OrgResponse>> {
-    if org_id.is_nil() {
+    // The path id is a selector, never proof: the verified session must be a
+    // member of it before it can become a tenant GUC.
+    let session_org = auth
+        .require_member_org(&state)
+        .await
+        .map_err(|(status, message)| match status {
+            StatusCode::BAD_REQUEST => Error::Validation {
+                field: "organization_id".to_string(),
+                message,
+            },
+            StatusCode::FORBIDDEN => Error::Forbidden(message),
+            _ => Error::ServiceUnavailable("Authentication service unavailable".to_string()),
+        })?;
+    if org_id.is_nil() || org_id != session_org {
         return Err(Error::Forbidden(
             "You are not a member of this organization".to_string(),
         ));
@@ -250,7 +263,7 @@ async fn get_org(
     let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
     let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
 
-    let mut tx = begin_tenant(&state.db_pool, org_id).await?;
+    let mut tx = begin_tenant(&state.db_pool, session_org).await?;
     let outcome = async {
         let membership = membership_repo
             .find_by_user_and_organization_in_tx(tx.executor(), user_id, org_id)

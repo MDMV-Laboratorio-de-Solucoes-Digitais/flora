@@ -981,14 +981,14 @@ checksum = "d45db016d36b838f563236e9193d0ee6ce38f3f68b6c94e914b4929c96bbb890"
 
 [[package]]
 name = "flora"
-version = "0.1.0"
+version = "0.39.0"
 dependencies = [
  "axum",
 ]
 
 [[package]]
 name = "flora-api"
-version = "0.1.0"
+version = "0.39.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1031,7 +1031,7 @@ dependencies = [
 
 [[package]]
 name = "flora-core"
-version = "0.1.0"
+version = "0.39.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1068,7 +1068,7 @@ dependencies = [
 
 [[package]]
 name = "flora-messaging"
-version = "0.1.0"
+version = "0.39.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1086,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "flora-search"
-version = "0.1.0"
+version = "0.39.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "flora-tests"
-version = "0.1.0"
+version = "0.39.0"
 dependencies = [
  "anyhow",
  "axum",

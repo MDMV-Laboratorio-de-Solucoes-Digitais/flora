@@ -173,6 +173,27 @@ mod db_websocket {
         Ok(())
     }
 
+    /// Seeds a role and membership so the session org has a real member.
+    async fn seed_membership(
+        state: &AppState,
+        user_id: Uuid,
+        organization_id: Uuid,
+        label: &str,
+    ) -> anyhow::Result<()> {
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+        let role = role_repo
+            .create(flora_core::models::Role::new(
+                organization_id,
+                &format!("WS Member {label}"),
+            ))
+            .await?;
+        let _ = membership_repo
+            .create(Membership::new(user_id, organization_id, role.id))
+            .await?;
+        Ok(())
+    }
+
     fn token_for(
         config: &Config,
         user_id: Uuid,
@@ -273,6 +294,7 @@ mod db_websocket {
         };
         let user = seed_user(&state, "valid").await?;
         let org = seed_org(&state, "valid").await?;
+        seed_membership(&state, user.id, org.id, "valid").await?;
         assert_tenant_guc_bound_and_not_leaked(&state, org.id).await?;
         let jti = format!("jti-ws-valid-{}", Uuid::now_v7());
         seed_session(
@@ -290,6 +312,73 @@ mod db_websocket {
         anyhow::ensure!(
             status == StatusCode::SWITCHING_PROTOCOLS || status == StatusCode::UPGRADE_REQUIRED,
             "expected 101 (or 426 when auth passed but upgrade extraction is not available in test harness), got {status}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_ws_session_without_membership_rejected() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let user = seed_user(&state, "no-membership").await?;
+        let org = seed_org(&state, "no-membership").await?;
+        let jti = format!("jti-ws-no-membership-{}", Uuid::now_v7());
+        seed_session(
+            &state,
+            user.id,
+            org.id,
+            &jti,
+            true,
+            Utc::now() + Duration::seconds(3600),
+        )
+        .await?;
+        let token = token_for(&config, user.id, &jti, org.id, &user.email);
+
+        let status = handshake_status(state, Some(&token)).await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "expected 403 when the session has no membership, got {status}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_ws_membership_revoked_after_handshake_rejected() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let user = seed_user(&state, "membership-revoked").await?;
+        let org = seed_org(&state, "membership-revoked").await?;
+        seed_membership(&state, user.id, org.id, "membership-revoked").await?;
+        let jti = format!("jti-ws-membership-revoked-{}", Uuid::now_v7());
+        seed_session(
+            &state,
+            user.id,
+            org.id,
+            &jti,
+            true,
+            Utc::now() + Duration::seconds(3600),
+        )
+        .await?;
+        let token = token_for(&config, user.id, &jti, org.id, &user.email);
+
+        verify_ws_session(&token, &state, user.id, org.id)
+            .await
+            .map_err(|status| anyhow::anyhow!("live session rejected with {status}"))?;
+
+        let _ = sqlx::query("DELETE FROM memberships WHERE user_id = $1 AND organization_id = $2")
+            .bind(user.id)
+            .bind(org.id)
+            .execute(&*state.db_pool)
+            .await?;
+
+        let status = verify_ws_session(&token, &state, user.id, org.id).await;
+        anyhow::ensure!(
+            status == Err(StatusCode::FORBIDDEN),
+            "expected 403 after membership revocation, got {status:?}"
         );
         Ok(())
     }
@@ -330,6 +419,7 @@ mod db_websocket {
         };
         let user = seed_user(&state, "revoked-after-connect").await?;
         let org = seed_org(&state, "revoked-after-connect").await?;
+        seed_membership(&state, user.id, org.id, "revoked-after-connect").await?;
         let jti = format!("jti-ws-revoked-after-connect-{}", Uuid::now_v7());
         seed_session(
             &state,

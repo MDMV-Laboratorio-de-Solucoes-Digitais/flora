@@ -196,6 +196,15 @@ pub async fn verify_ws_session(
         return Err(StatusCode::UNAUTHORIZED);
     }
 
+    // Session validity is not membership: the organization must still contain
+    // the user (revocation can remove the membership while the session lives).
+    crate::tenant::ensure_session_member(state, org_id, user_id)
+        .await
+        .map_err(|error| match error {
+            flora_core::error::Error::Forbidden(_) => StatusCode::FORBIDDEN,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        })?;
+
     Ok(())
 }
 
@@ -287,6 +296,13 @@ async fn extract_org_context(
     if verified.organization_id.is_nil() {
         return Err(StatusCode::UNAUTHORIZED);
     }
+
+    crate::tenant::ensure_session_member(state, verified.organization_id, verified.user_id)
+        .await
+        .map_err(|error| match error {
+            flora_core::error::Error::Forbidden(_) => StatusCode::FORBIDDEN,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        })?;
 
     Ok((token.to_owned(), verified.user_id, verified.organization_id))
 }
@@ -721,6 +737,15 @@ async fn handle_client_message(
     }
 }
 
+/// Returns `true` when a hub envelope belongs to the connection's organization.
+///
+/// The hub is process-wide: every socket receives every envelope, so this
+/// tenant filter is the isolation boundary for WebSocket delivery.
+#[must_use]
+fn envelope_belongs_to_org(envelope: &HubEnvelope, org_id: Uuid) -> bool {
+    envelope.organization_id == org_id
+}
+
 async fn forward_hub_event(
     socket: &mut WebSocket,
     org_id: Uuid,
@@ -728,7 +753,7 @@ async fn forward_hub_event(
     dm_subscriptions: &HashSet<Uuid>,
     envelope: HubEnvelope,
 ) -> bool {
-    if envelope.organization_id != org_id {
+    if !envelope_belongs_to_org(&envelope, org_id) {
         return true;
     }
     let response = match envelope.target {
@@ -812,6 +837,20 @@ async fn close_invalid_session(socket: &mut WebSocket) {
 ///
 /// Returns `false` only when the session is no longer authorized; service
 /// failures are logged and leave the socket open.
+/// Whether a revalidation status must close the live socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RevalidationAction {
+    Keep,
+    Close,
+}
+
+const fn revalidation_action(status: StatusCode) -> RevalidationAction {
+    match status {
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => RevalidationAction::Close,
+        _ => RevalidationAction::Keep,
+    }
+}
+
 async fn revalidate_before_action(
     socket: &mut WebSocket,
     token: &str,
@@ -827,8 +866,10 @@ async fn revalidate_before_action(
 
     match verify_ws_session(token, state, user_id, org_id).await {
         Ok(()) => true,
-        Err(StatusCode::UNAUTHORIZED) => {
-            tracing::warn!(%user_id, %org_id, "WebSocket session invalid after handshake");
+        Err(status) if revalidation_action(status) == RevalidationAction::Close => {
+            // 401 (session revoked/expired) and 403 (membership revoked) must
+            // stop the socket; other statuses are transient and keep it open.
+            tracing::warn!(%user_id, %org_id, %status, "WebSocket session or membership invalid after handshake");
             close_invalid_session(socket).await;
             false
         }
@@ -948,6 +989,37 @@ async fn handle_socket(
 mod tests {
     use super::*;
     use axum::http::HeaderMap;
+
+    #[test]
+    fn envelope_from_other_organization_is_not_forwarded() {
+        let org_a = Uuid::now_v7();
+        let org_b = Uuid::now_v7();
+        let envelope = HubEnvelope::for_org(
+            org_b,
+            RealtimeEvent::PresenceChanged {
+                user_id: Uuid::now_v7(),
+                online: true,
+            },
+        );
+        assert!(envelope_belongs_to_org(&envelope, org_b));
+        assert!(!envelope_belongs_to_org(&envelope, org_a));
+    }
+
+    #[test]
+    fn forbidden_and_unauthorized_revalidation_close_the_socket() {
+        assert_eq!(
+            revalidation_action(StatusCode::UNAUTHORIZED),
+            RevalidationAction::Close
+        );
+        assert_eq!(
+            revalidation_action(StatusCode::FORBIDDEN),
+            RevalidationAction::Close
+        );
+        assert_eq!(
+            revalidation_action(StatusCode::INTERNAL_SERVER_ERROR),
+            RevalidationAction::Keep
+        );
+    }
 
     #[test]
     fn test_ws_message_serialization() {

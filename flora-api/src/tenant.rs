@@ -16,6 +16,35 @@ use flora_core::traits::{MembershipRepository, WorkspaceRepository};
 
 use crate::state::AppState;
 
+/// Ensure the verified session's organization is one the user really belongs to.
+///
+/// The `organization_id` carried by the JWT is a *selector*: it is only trusted
+/// after the DB session (`jti`) matches and the membership row exists. This
+/// guard is the proof step used before opening a tenant transaction with that
+/// organization's GUC.
+///
+/// # Errors
+///
+/// Returns `Forbidden` for a nil organization or a missing membership, and the
+/// database error when the membership lookup itself fails.
+pub async fn ensure_session_member(state: &AppState, org_id: Uuid, user_id: Uuid) -> Result<()> {
+    if org_id.is_nil() {
+        return Err(Error::Forbidden(
+            "Organization context required".to_string(),
+        ));
+    }
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let membership = membership_repo
+        .find_by_user_and_organization(user_id, org_id)
+        .await?;
+    if membership.is_none() {
+        return Err(Error::Forbidden(
+            "Not a member of this organization".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Ensure `workspace_id` belongs to `org_id` (the session-verified organization).
 ///
 /// Returns a validation error on a missing or cross-org workspace. Lookup is scoped
