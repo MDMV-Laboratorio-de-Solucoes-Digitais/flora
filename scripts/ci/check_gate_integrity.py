@@ -53,6 +53,7 @@ FLOORS = {
     "bootstrap": 13,
     "notes": 3,
     "hitl": 3,
+    "ratelimit": 3,
 }
 
 JOB_RE = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):\s*$")
