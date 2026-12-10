@@ -453,10 +453,17 @@ mod db {
             tx.commit().await?;
         }
 
-        // Production helper: begin_tenant binds the GUC as the first statement
-        // of an explicit transaction, and the app role still sees its own row.
+        // Production helper on a one-connection pool: after begin_tenant
+        // commits, the next transaction on the same connection must see zero
+        // rows. A session-scoped set_config(..., false) would leak the GUC and
+        // make this fail; set_config(..., true) is transaction-local.
+        let url = database_url()?;
+        let single = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await?;
         {
-            let mut tx = begin_tenant(&pool, seed_a.org_id).await?;
+            let mut tx = begin_tenant(&single, seed_a.org_id).await?;
             set_app_role(tx.executor()).await?;
             let seen: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
                 .bind(task_a.id)
@@ -468,19 +475,20 @@ mod db {
             );
             tx.commit().await?;
         }
-
-        // Fail-closed: a transaction with no GUC must see zero tenant rows,
-        // even on a pooled connection that previously carried a tenant GUC.
         {
-            let mut tx = pool.begin().await?;
+            let mut tx = single.begin().await?;
             set_app_role(&mut tx).await?;
             let none: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
                 .bind(task_a.id)
                 .fetch_optional(&mut *tx)
                 .await?;
-            anyhow::ensure!(none.is_none(), "no-GUC transaction must see zero rows");
+            anyhow::ensure!(
+                none.is_none(),
+                "no-GUC transaction must see zero rows on the same connection"
+            );
             tx.rollback().await?;
         }
+        single.close().await;
         Ok(())
     }
 

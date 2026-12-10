@@ -9,9 +9,12 @@
 --   psql -v app_password="$FLORA_APP_PASSWORD" \
 --        -f scripts/db/bootstrap_tenant_roles.sql
 --
--- After running this, point the API pool at flora_app. That connection-string
--- change is a deployment/credential step (Tier 4, ADR-0006), not part of this
--- script.
+-- Do NOT point the API pool at flora_app while startup still runs sqlx
+-- migrations through that pool: flora_app owns nothing and cannot write
+-- _sqlx_migrations (both revoked below). Migrations must run as the migration
+-- role (superuser today, or flora_owner via SET ROLE) until ADR-0006 step 2
+-- separates startup migrations from the app pool. The app-pool switch is a
+-- deployment/credential step (Tier 4, ADR-0006), not part of this script.
 
 \set ON_ERROR_STOP on
 
@@ -52,6 +55,8 @@ BEGIN
 END $$;
 
 GRANT USAGE ON SCHEMA public TO flora_app;
+-- flora_owner runs DDL/migrations, so it needs CREATE on the schema.
+GRANT CREATE ON SCHEMA public TO flora_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO flora_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO flora_app;
 
@@ -67,7 +72,12 @@ BEGIN
     END IF;
 END $$;
 
--- Future tables created by flora_owner inherit the same app grants.
+-- Future tables inherit the same app grants whether they are created by the
+-- current migration role (superuser today) or by flora_owner.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO flora_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO flora_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE flora_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO flora_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE flora_owner IN SCHEMA public
