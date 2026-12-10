@@ -48,9 +48,6 @@ CACHE_KEY_BY_JOB = {
 EXPECTED_SAVE_IF = "save-if: ${{ github.ref == 'refs/heads/main' }}"
 
 JOB_RE = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):\s*$")
-COE_RE = re.compile(
-    r"continue-on-error:\s*(?:\$\{\{\s*)?(?:true|True|TRUE)\b", re.IGNORECASE
-)
 
 
 def is_comment(line: str) -> bool:
@@ -92,7 +89,8 @@ def needs_items(block: list[str]) -> list[str]:
                 index += 1
                 continue
             if item.startswith("- "):
-                items.append(item[2:].strip())
+                normalized = item[2:].split("#", 1)[0].strip().strip("\"'")
+                items.append(normalized)
                 index += 1
                 continue
             break
@@ -120,7 +118,7 @@ def has_nightly_schedule(text: str) -> bool:
 def has_workflow_paths(text: str) -> bool:
     head = text.split("\njobs:", 1)[0]
     return any(
-        re.match(r"^\s+paths:\s*$", line) and not is_comment(line)
+        re.match(r"^\s+paths(?:-ignore)?:(?:\s|$)", line) and not is_comment(line)
         for line in head.splitlines()
     )
 
@@ -147,7 +145,7 @@ def collect(texts: dict[str, str], roadmap: str) -> list[str]:
                 indent = len(line) - len(line.lstrip())
                 if indent != 4 and re.match(r"^\s+if:\s", line):
                     failures.append(f"{filename}:{job}: unexpected step-level if: {line.strip()!r}")
-                if COE_RE.search(line):
+                if line.strip().startswith("continue-on-error:"):
                     failures.append(f"{filename}:{job}: required job has continue-on-error")
                     break
 
@@ -254,6 +252,34 @@ def self_test(texts: dict[str, str], roadmap: str) -> int:
             "      - name: Format check\n        if: false\n",
             1,
         ),
+    )
+    mutated(
+        "workflow paths flow form",
+        rust.replace(
+            "  pull_request:\n",
+            "  pull_request:\n    paths: ['**.rs']\n",
+            1,
+        ),
+    )
+    mutated(
+        "workflow paths-ignore block",
+        rust.replace(
+            "  pull_request:\n",
+            "  pull_request:\n    paths-ignore:\n      - '**.md'\n",
+            1,
+        ),
+    )
+    mutated(
+        "multiline needs item with comment on rust-build",
+        rust.replace(
+            "  rust-build:\n    runs-on:",
+            "  rust-build:\n    needs:\n      - changes # gated\n    runs-on:",
+            1,
+        ),
+    )
+    mutated(
+        "continue-on-error quoted on db-tests",
+        rust.replace("  db-tests:\n", '  db-tests:\n    continue-on-error: "true"\n', 1),
     )
     marker = "  supply-chain-vet:\n"
     head, sep, tail = rust.partition(marker)

@@ -124,7 +124,9 @@ jobs:
         run: python3 scripts/ci/check_ci_path_policy.py
       - name: CI canaries (Phase A, cycle 198)
         shell: bash
-        run: python3 scripts/ci/check_ci_canaries.py
+        run: |
+          python3 scripts/ci/check_ci_canaries.py
+          python3 scripts/ci/check_ci_canaries.py --self-test
       - name: Set up Rust
         shell: bash
         run: |
