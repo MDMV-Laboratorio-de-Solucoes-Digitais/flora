@@ -450,3 +450,18 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   `valkey/valkey:8-alpine`; `run_leg` falha fechado se `VALKEY_URL` faltar.
 - **`[NV]`** CI remoto do PR, ACR independente, merge em `dev`, promoção
   `dev→main`, tag e deploy.
+
+## Estado verificado — 2026-12-10B (ciclo 194: métrica de rate limit degradado; append-only)
+
+- **`[EV]`** `/metrics` passa a expor `flora_ratelimit_valkey_fallbacks_total`
+  (counter). O rate limiter incrementa o contador exatamente uma vez por evento
+  de erro/timeout do Valkey, no mesmo ponto em que arma o cooldown de 5 s;
+  requests que apenas pulam o Valkey durante o cooldown não incrementam.
+  ADR-0009 ganhou emenda de 2026-12-10 e o advisory do ciclo 193 foi fechado.
+- **`[EV]`** Prova local no worktree `194-ratelimit-metric`: `fmt` RC 0;
+  `cargo test -p flora-api middleware::metrics` 7 passed; `rate_limit`
+  26 passed; `clippy --workspace --all-targets -D warnings` RC 0;
+  `cargo test --workspace` 201 passed / 158 ignored; `check_gate_integrity.py`
+  PASS (14 legs / 145, inalterado).
+- **`[NV]`** Scrape Prometheus real, CI remoto do PR, ACR, merge em `dev`,
+  promoção `dev→main`, tag e deploy.

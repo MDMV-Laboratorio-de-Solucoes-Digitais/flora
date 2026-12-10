@@ -61,3 +61,13 @@ Two latent defects mattered once the Valkey path is wired:
 - **Per-key background cleanup task:** rejected; extra lifecycle wiring for a
   fallback that only needs a threshold prune; capacity-triggered pruning is
   deterministic and testable.
+
+## Amendment — 2026-12-10 (cycle 194)
+
+- **Degraded mode is observable.** When Valkey is configured and a call fails
+  or times out, `/metrics` exposes `flora_ratelimit_valkey_fallbacks_total`
+  (counter), incremented once per failure event — the same point that arms the
+  5 s cooldown. Requests that skip Valkey during the cooldown do not increment
+  it. Operators can alert on a sustained increase to detect per-node in-memory
+  fallback after a Valkey outage. No limits, windows, config keys, or
+  migrations change.

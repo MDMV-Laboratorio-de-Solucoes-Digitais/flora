@@ -22,6 +22,13 @@ use crate::AppState;
 
 /// Creates the main application router with all routes registered.
 pub fn create_router(app_state: AppState) -> Router {
+    // Shared by the metrics endpoint and the rate limiter (degraded-mode
+    // counter), so one instance must be created before both layers.
+    let metrics = std::sync::Arc::new(crate::middleware::metrics::MetricsState::new(
+        std::sync::Arc::clone(&app_state.db_pool),
+        app_state.search_service.is_some(),
+        app_state.messaging_service.is_some(),
+    ));
     Router::new()
         // Health check & discovery (no auth required)
         .route("/health", get(health::health_check))
@@ -69,7 +76,8 @@ pub fn create_router(app_state: AppState) -> Router {
                 crate::middleware::rate_limit::DEFAULT_GENERAL_LIMIT,
                 crate::middleware::rate_limit::DEFAULT_GENERAL_WINDOW_SECS,
             )
-            .with_trusted_proxy_hops(app_state.config.app.trusted_proxy_hops),
+            .with_trusted_proxy_hops(app_state.config.app.trusted_proxy_hops)
+            .with_metrics(std::sync::Arc::clone(&metrics)),
         )))
         // Wire shared application state to all routes
         .layer(crate::middleware::cors::cors_layer(
@@ -80,13 +88,7 @@ pub fn create_router(app_state: AppState) -> Router {
         .layer(axum::middleware::from_fn(
             crate::middleware::metrics::metrics_middleware,
         ))
-        .layer(axum::extract::Extension(std::sync::Arc::new(
-            crate::middleware::metrics::MetricsState::new(
-                std::sync::Arc::clone(&app_state.db_pool),
-                app_state.search_service.is_some(),
-                app_state.messaging_service.is_some(),
-            ),
-        )))
+        .layer(axum::extract::Extension(std::sync::Arc::clone(&metrics)))
         // 027: zero-cost per-request spans when no OTel SDK/exporter is configured.
         // `tower-http`'s `trace` feature is already enabled; no new dependency or
         // collector is required. Full OTLP export remains gated (NV).
