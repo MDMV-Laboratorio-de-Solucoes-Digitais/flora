@@ -477,3 +477,8 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 - **`[EV]`** Fase A da instrução do INBOX de CI/CD entregue sem tocar proteção: `scripts/ci/check_ci_canaries.py` (required nunca gated por `changes`; advisory condicionais; nightly; cache só salva em `main`), namespaces de cache Rust por job (`flora-rust-build`/`flora-db-tests`/`flora-e2e-browser`) e baseline versionada em `.specify/validations/198-ci-fase-a/baseline.md` (`measure_ci_baseline.py`: 50 runs concluídos, 27 SHAs, p50 de parede somada 11,20 min).
 - **DEFER (198-ci-fase-a):** o agregador único `if: always()` como único contexto required fica **DEFER** — exige canários verdes no CI remoto + janela do SWE para trocar a proteção (GitHub conta `skipped` como sucesso; ADR-0003). Gatilho: canários verdes + janela agendada pelo SWE. Até lá, os quatro required seguem sempre ativos.
 - **`[NV]`** CI remoto do PR, ACR, merge, promoção, deploy e eventual troca de proteção.
+
+## Estado verificado — 2026-12-10E (ciclo 199: endurance dos canários CI; append-only)
+
+- **`[EV]`** Correção dos falsos-negativos F1 do `check_ci_canaries.py` (mutação-provos pelo ACR de #768): `needs:` multilinha, `continue-on-error` por expressão/caixa/comentário, `save-if:` exato de `main`, `paths:` de workflow, schedule só em comentário, `if:` de step em required e `needs:` de advisory removido — todos detectados pelo novo `--self-test` (8 mutações + árvore limpa PASS). Nenhuma mudança semântica de workflow/contexto/proteção.
+- **`[NV]`** CI remoto do PR (step de canários em `rust-build`), ACR, merge e promoção.

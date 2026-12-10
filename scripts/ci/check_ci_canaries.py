@@ -2,15 +2,19 @@
 """Static Phase A canaries for the path-aware CI design (cycle 198).
 
 Deterministic and local; it does not replace remote CI. Fails when:
-- a required job is gated by the `changes` filter or gains a job-level
-  `if:`/`continue-on-error` (the only allowed `if:` is the PR-only
-  dependency-review job, mirroring the gate oracle's narrow allowlist);
-- an advisory job loses its path/schedule condition;
-- the nightly schedule disappears from either required workflow;
-- a rust-cache step saves outside `main` pushes or loses its per-job
-  shared-key namespace;
+- a required job is gated by the `changes` filter (single-line or multiline
+  `needs:`) or gains a job-level/step-level `if:`/`continue-on-error` (the only
+  allowed job-level `if:` is the PR-only dependency-review job, mirroring the
+  gate oracle's narrow allowlist);
+- an advisory job loses its path/schedule condition or its `needs: changes`;
+- the nightly schedule disappears from either required workflow (a schedule
+  surviving only in comments does not count) or a workflow-level `paths:`
+  filter appears;
+- a rust-cache step saves outside `main` pushes (exact `save-if:` line) or
+  loses its per-job shared-key namespace;
 - the aggregator DEFER marker disappears from ROADMAP.md.
 
+`--self-test` runs in-memory mutations proving each encoding is detected.
 The single `if: always()` aggregator remains deferred (Tier 4): adopting it
 changes branch protection and needs canary proof plus a SWE window.
 """
@@ -41,8 +45,16 @@ CACHE_KEY_BY_JOB = {
     "db-tests": "flora-db-tests",
     "e2e-browser": "flora-e2e-browser",
 }
+EXPECTED_SAVE_IF = "save-if: ${{ github.ref == 'refs/heads/main' }}"
 
 JOB_RE = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):\s*$")
+COE_RE = re.compile(
+    r"continue-on-error:\s*(?:\$\{\{\s*)?(?:true|True|TRUE)\b", re.IGNORECASE
+)
+
+
+def is_comment(line: str) -> bool:
+    return line.strip().startswith("#")
 
 
 def parse_jobs(text: str) -> dict[str, list[str]]:
@@ -59,20 +71,62 @@ def parse_jobs(text: str) -> dict[str, list[str]]:
     return jobs
 
 
-def job_if_lines(block: list[str]) -> list[str]:
-    return [line.strip() for line in block if re.match(r"^    if:\s", line)]
-
-
-def main() -> int:
-    failures: list[str] = []
-    texts: dict[str, str] = {}
-    for name in ("rust.yml", "ci.yml"):
-        path = WORKFLOWS / name
-        if not path.is_file():
-            failures.append(f"{name}: missing workflow")
+def needs_items(block: list[str]) -> list[str]:
+    items: list[str] = []
+    index = 0
+    while index < len(block):
+        line = block[index]
+        stripped = line.strip()
+        if is_comment(line) or not stripped.startswith("needs:"):
+            index += 1
             continue
-        texts[name] = path.read_text()
+        rest = stripped.removeprefix("needs:").strip()
+        if rest:
+            items.extend(re.findall(r"[A-Za-z0-9_-]+", rest))
+            index += 1
+            continue
+        index += 1
+        while index < len(block):
+            item = block[index].strip()
+            if is_comment(block[index]) or not item:
+                index += 1
+                continue
+            if item.startswith("- "):
+                items.append(item[2:].strip())
+                index += 1
+                continue
+            break
+    return items
 
+
+def job_if_lines(block: list[str]) -> list[str]:
+    return [
+        line.strip()
+        for line in block
+        if not is_comment(line) and re.match(r"^    if:\s", line)
+    ]
+
+
+def has_nightly_schedule(text: str) -> bool:
+    lines = [line for line in text.splitlines() if not is_comment(line)]
+    for index, line in enumerate(lines):
+        if line.strip() == "schedule:":
+            for following in lines[index + 1 : index + 4]:
+                if following.strip().startswith("- cron:"):
+                    return True
+    return False
+
+
+def has_workflow_paths(text: str) -> bool:
+    head = text.split("\njobs:", 1)[0]
+    return any(
+        re.match(r"^\s+paths:\s*$", line) and not is_comment(line)
+        for line in head.splitlines()
+    )
+
+
+def collect(texts: dict[str, str], roadmap: str) -> list[str]:
+    failures: list[str] = []
     jobs_by_file = {name: parse_jobs(text) for name, text in texts.items()}
 
     for filename, required in REQUIRED_BY_FILE.items():
@@ -82,15 +136,20 @@ def main() -> int:
             if block is None:
                 failures.append(f"{filename}:{job}: required job missing")
                 continue
-            for line in block:
-                stripped = line.strip()
-                if stripped.startswith("needs:") and "changes" in stripped:
-                    failures.append(f"{filename}:{job}: required job gated by changes")
+            if "changes" in needs_items(block):
+                failures.append(f"{filename}:{job}: required job gated by changes")
             for if_line in job_if_lines(block):
                 if ALLOWED_REQUIRED_IF.get(job) != if_line:
                     failures.append(f"{filename}:{job}: unexpected job-level if: {if_line!r}")
-            if any(line.strip() == "continue-on-error: true" for line in block):
-                failures.append(f"{filename}:{job}: required job has continue-on-error")
+            for line in block:
+                if is_comment(line):
+                    continue
+                indent = len(line) - len(line.lstrip())
+                if indent != 4 and re.match(r"^\s+if:\s", line):
+                    failures.append(f"{filename}:{job}: unexpected step-level if: {line.strip()!r}")
+                if COE_RE.search(line):
+                    failures.append(f"{filename}:{job}: required job has continue-on-error")
+                    break
 
     rust_jobs = jobs_by_file.get("rust.yml", {})
     for job, tokens in ADVISORY_EXPECTED_TOKENS.items():
@@ -98,15 +157,18 @@ def main() -> int:
         if block is None:
             failures.append(f"rust.yml:{job}: advisory job missing")
             continue
-        if_lines = job_if_lines(block)
-        joined = " ".join(if_lines)
+        if "changes" not in needs_items(block):
+            failures.append(f"rust.yml:{job}: advisory job lost needs: changes")
+        joined = " ".join(job_if_lines(block))
         for token in tokens:
             if token not in joined:
                 failures.append(f"rust.yml:{job}: if: missing token {token!r} (got {joined!r})")
 
     for name, text in texts.items():
-        if "schedule:" not in text or "cron:" not in text:
-            failures.append(f"{name}: nightly schedule missing")
+        if not has_nightly_schedule(text):
+            failures.append(f"{name}: nightly schedule missing or only in comments")
+        if has_workflow_paths(text):
+            failures.append(f"{name}: workflow-level paths: filter present")
 
     for job, expected_key in CACHE_KEY_BY_JOB.items():
         block = rust_jobs.get(job)
@@ -116,24 +178,132 @@ def main() -> int:
         keys = [
             line.strip().removeprefix("shared-key:").strip()
             for line in block
-            if line.strip().startswith("shared-key:")
+            if not is_comment(line) and line.strip().startswith("shared-key:")
         ]
         if keys != [expected_key]:
-            failures.append(
-                f"rust.yml:{job}: shared-key {keys!r}, expected [{expected_key!r}]"
-            )
+            failures.append(f"rust.yml:{job}: shared-key {keys!r}, expected [{expected_key!r}]")
         saves = [
-            line.strip() for line in block if line.strip().startswith("save-if:")
+            line.strip()
+            for line in block
+            if not is_comment(line) and line.strip().startswith("save-if:")
         ]
-        if not saves or any("refs/heads/main" not in line for line in saves):
-            failures.append(f"rust.yml:{job}: cache must save only on main pushes")
+        if saves != [EXPECTED_SAVE_IF]:
+            failures.append(f"rust.yml:{job}: save-if must be exactly {EXPECTED_SAVE_IF!r}")
 
-    if ROADMAP.is_file():
-        roadmap = ROADMAP.read_text()
-        if "198-ci-fase-a" not in roadmap or "DEFER" not in roadmap:
-            failures.append("ROADMAP.md: cycle 198 DEFER marker missing")
+    if "198-ci-fase-a" not in roadmap or "DEFER" not in roadmap:
+        failures.append("ROADMAP.md: cycle 198 DEFER marker missing")
+    return failures
+
+
+def self_test(texts: dict[str, str], roadmap: str) -> int:
+    rust = texts.get("rust.yml", "")
+    ci = texts.get("ci.yml", "")
+    mutations: list[tuple[str, dict[str, str]]] = []
+
+    def mutated(name: str, new_rust: str) -> None:
+        mutations.append((name, {"rust.yml": new_rust, "ci.yml": ci}))
+
+    mutated(
+        "multiline needs: changes on rust-build",
+        rust.replace(
+            "  rust-build:\n    runs-on:",
+            "  rust-build:\n    needs:\n      - changes\n    runs-on:",
+            1,
+        ),
+    )
+    mutated(
+        "continue-on-error expression on db-tests",
+        rust.replace("  db-tests:\n", "  db-tests:\n    continue-on-error: ${{ true }}\n", 1),
+    )
+    mutated(
+        "continue-on-error with comment on rust-build",
+        rust.replace(
+            "  rust-build:\n",
+            "  rust-build:\n    continue-on-error: true # temporary\n",
+            1,
+        ),
+    )
+    mutated(
+        "widened save-if on rust-build",
+        rust.replace(
+            EXPECTED_SAVE_IF,
+            "save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}",
+            1,
+        ),
+    )
+    mutated(
+        "workflow-level paths filter",
+        rust.replace(
+            "  pull_request:\n",
+            "  pull_request:\n    paths:\n      - '**.rs'\n",
+            1,
+        ),
+    )
+    mutated(
+        "schedule only in comments",
+        rust.replace(
+            "  schedule:\n    - cron: '17 3 * * *'",
+            "  # schedule: disabled\n  # - cron: '17 3 * * *'",
+            1,
+        ),
+    )
+    mutated(
+        "step-level if: false in rust-build",
+        rust.replace(
+            "      - name: Format check\n",
+            "      - name: Format check\n        if: false\n",
+            1,
+        ),
+    )
+    marker = "  supply-chain-vet:\n"
+    head, sep, tail = rust.partition(marker)
+    mutated(
+        "advisory needs removed (supply-chain-vet)",
+        head + sep + tail.replace("    needs: changes\n", "", 1),
+    )
+
+    failures = 0
+    clean = collect(texts, roadmap)
+    if clean:
+        print("ERR self-test clean tree must pass:")
+        for failure in clean:
+            print(f"  {failure}")
+        failures += 1
     else:
+        print("ok  clean tree passes")
+    for name, mutated_texts in mutations:
+        detected = collect(mutated_texts, roadmap)
+        if detected:
+            print(f"ok  mutation detected: {name}")
+        else:
+            print(f"ERR mutation NOT detected: {name}")
+            failures += 1
+    return 1 if failures else 0
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    if "--self-test" in argv:
+        texts = {
+            name: (WORKFLOWS / name).read_text()
+            for name in ("rust.yml", "ci.yml")
+            if (WORKFLOWS / name).is_file()
+        }
+        roadmap = ROADMAP.read_text() if ROADMAP.is_file() else ""
+        return self_test(texts, roadmap)
+
+    failures: list[str] = []
+    texts: dict[str, str] = {}
+    for name in ("rust.yml", "ci.yml"):
+        path = WORKFLOWS / name
+        if not path.is_file():
+            failures.append(f"{name}: missing workflow")
+            continue
+        texts[name] = path.read_text()
+    roadmap = ROADMAP.read_text() if ROADMAP.is_file() else ""
+    if not roadmap:
         failures.append("ROADMAP.md: missing")
+    failures.extend(collect(texts, roadmap))
 
     if failures:
         for failure in failures:
