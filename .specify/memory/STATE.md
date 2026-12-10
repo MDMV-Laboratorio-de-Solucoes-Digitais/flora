@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-10B (ciclo 194 — métrica de rate limit degradado)
+
+**Atualizado:** 2026-12-10T12:40Z · **session_title:** `Flora - 194 metrica de rate limit degradado` · **session_id:** `orch-20261210T1240Z-194-ratelimit-metric` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `RL-METRIC-01` — expor `flora_ratelimit_valkey_fallbacks_total` em `/metrics`, incrementado uma vez por evento de erro/timeout do Valkey no rate limiter (quando o cooldown de 5 s é armado e o caminho cai para a janela em memória). Fecha o advisory "métrica de modo degradado" registrado no release do ciclo 193.
+- **Pontuação:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 4 = **960/3125**.
+- **Consumidor nomeado:** operador de deploy com Prometheus (Seed/Sprout/Grove) que precisa detectar que a proteção por IP degradou para memória por nó; comportamento observável: contador monotônico com HELP/TYPE no scrape, incrementado apenas em falha/timeout do Valkey configurado.
+- **Comando de prova:** `cargo test -p flora-api metrics` e `cargo test -p flora-api rate_limit`; `python3 scripts/ci/check_gate_integrity.py` (pisos inalterados: 14 legs / 145); `cargo clippy --workspace --all-targets -- -D warnings`.
+- **DoD:** métrica exposta e testada (render + bookkeeping de falha), sem mudar limites/janelas/config/migrações; ADR-0009 anotado; PR em `dev` com tríade (CI verde no head exato, evidência, ACR).
+- **Ineligíveis neste ciclo:** `BF-05` (autorização SE), `BF-06`/`REL-01` (decisão humana), `EVALSHA`/wiring test (advisory sem consumidor provado neste ciclo).
+
+---
+
 # STATE — sessão 2026-12-10 (ciclo 193 — RATE-01: topologia/wiring do rate limit)
 
 **Atualizado:** 2026-12-10T09:40Z · **session_title:** `Flora - 193 rate-limit topologia e wiring` · **session_id:** `orch-20261210T0930Z-193-rate-limit` · **Alvo:** `/home/luis/development/MDMV/projetos/flora`
