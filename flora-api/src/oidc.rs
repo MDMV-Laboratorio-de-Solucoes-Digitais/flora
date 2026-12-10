@@ -130,6 +130,28 @@ pub fn verify_id_token(
     )
 }
 
+/// Algoritmo declarado no JWK (`alg`), mapeado para `Algorithm` quando sigável;
+/// chaves de encapsulamento/desconhecidas retornam `None` (sem restrição extra).
+fn declared_jwk_algorithm(jwk: &jsonwebtoken::jwk::Jwk) -> Option<jsonwebtoken::Algorithm> {
+    use jsonwebtoken::Algorithm;
+    use jsonwebtoken::jwk::KeyAlgorithm;
+    Some(match jwk.common.key_algorithm? {
+        KeyAlgorithm::HS256 => Algorithm::HS256,
+        KeyAlgorithm::HS384 => Algorithm::HS384,
+        KeyAlgorithm::HS512 => Algorithm::HS512,
+        KeyAlgorithm::ES256 => Algorithm::ES256,
+        KeyAlgorithm::ES384 => Algorithm::ES384,
+        KeyAlgorithm::RS256 => Algorithm::RS256,
+        KeyAlgorithm::RS384 => Algorithm::RS384,
+        KeyAlgorithm::RS512 => Algorithm::RS512,
+        KeyAlgorithm::PS256 => Algorithm::PS256,
+        KeyAlgorithm::PS384 => Algorithm::PS384,
+        KeyAlgorithm::PS512 => Algorithm::PS512,
+        KeyAlgorithm::EdDSA => Algorithm::EdDSA,
+        _ => return None,
+    })
+}
+
 /// Implementation shared with unit tests, which use an HS256 fixture JWK.
 fn verify_id_token_inner(
     token: &str,
@@ -165,6 +187,17 @@ fn verify_id_token_inner(
     if !algorithm_allowed {
         return Err(Error::OidcProvider(
             "id_token algorithm not allowed".to_owned(),
+        ));
+    }
+
+    // When the JWK declares an intended algorithm, the header must match it:
+    // allowlisted-but-undeclared algorithms (e.g. RS512 against an RS256 key)
+    // are outside the provider contract (holdout WS8 regression pin).
+    if let Some(declared_algorithm) = declared_jwk_algorithm(jwk)
+        && declared_algorithm != header.alg
+    {
+        return Err(Error::OidcProvider(
+            "id_token algorithm does not match JWK alg".to_owned(),
         ));
     }
 

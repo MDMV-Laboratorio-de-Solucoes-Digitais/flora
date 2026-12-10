@@ -53,3 +53,25 @@ so the default suite stays green; run them with `--ignored`.
 - **WebSocket subscribe**: handshake/session authority is covered (row 3); a full
   subscribe-and-deliver cross-tenant test needs a WS client harness that the
   current test dependencies do not provide.
+
+## Annex — cycle 202 re-execution (2026-12-10)
+
+Re-executed on `github/dev@bb6aa8424` after the 166/167/195 cycles. Baseline was red
+(7 passed / 5 failed on the ignored PG18 set): two real gaps and three stale
+expectations, all resolved in cycle 202 —
+
+- **Real fixes:** `/auth/refresh` now rechecks membership (removed members get 401
+  `SessionExpired` instead of a rotated token; contract regression
+  `db_refresh_after_membership_removal_rejected`, `auth` floor 28→29), and ID-token
+  verification rejects a header `alg` that diverges from the JWK-declared `alg`.
+- **Test adaptations to the delivered 166 contract:** login/callback tests run
+  against the mock IdP discovery document; logout asserts the `id_token_hint`
+  column and the `end_session_url` response key targeting the advertised
+  `end_session_endpoint` path.
+- **Equivalence audit:** the preserved `impl/flora-holdout` branch content is
+  identical to what merged via #747 (except one adapted line in `support.rs` and
+  the evolved mock); the branch remains preserved untouched as a historical
+  duplicate — see the concurrency ledger for the updated reason.
+
+Final state: plain holdout 6/6 passed, ignored PG18 holdout 9/9 passed,
+`contract::auth` leg 29/29 passed.
