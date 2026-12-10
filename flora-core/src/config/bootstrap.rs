@@ -8,10 +8,12 @@
 //! Setting `FLORA_BOOTSTRAP__ADMIN_EMAIL` to exactly `*` is an explicit,
 //! temporary recovery opt-in: it targets the first active user
 //! (`ORDER BY created_at ASC, id ASC LIMIT 1`) when the address is unknown.
+//! The wildcard selector expires on 2026-11-29 (ADR-0007); after that date it
+//! is rejected in configuration validation and never activates a lookup.
 
 use std::fmt;
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
@@ -19,6 +21,13 @@ use crate::error::{Error, Result};
 use crate::repositories::PgUserRepository;
 use crate::services::PasswordService;
 use crate::traits::UserRepository;
+
+/// Last UTC date on which the `*` wildcard recovery selector is valid
+/// (ADR-0007: expires 2026-11-29T23:59:59Z).
+const WILDCARD_LAST_VALID_DATE: NaiveDate = match NaiveDate::from_ymd_opt(2026, 11, 29) {
+    Some(date) => date,
+    None => NaiveDate::MAX,
+};
 
 /// Optional startup credentials for an already-bootstrapped administrator.
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -54,7 +63,8 @@ impl BootstrapConfig {
     /// Whether the selector is exactly `*` after trimming.
     ///
     /// Public so the API can gate the temporary `*` login selector on the
-    /// same opt-in used by startup password recovery.
+    /// same opt-in used by startup password recovery. This is purely
+    /// syntactic: use [`Self::wildcard_active`] for the expiry-aware check.
     #[must_use]
     pub fn is_wildcard_selector(&self) -> bool {
         self.admin_email
@@ -62,14 +72,29 @@ impl BootstrapConfig {
             .is_some_and(|email| email.trim() == "*")
     }
 
+    /// Whether the wildcard selector is present and still within its
+    /// ADR-0007 validity window (through 2026-11-29, UTC).
+    #[must_use]
+    pub fn wildcard_active(&self) -> bool {
+        self.wildcard_active_on(Utc::now().date_naive())
+    }
+
+    fn wildcard_active_on(&self, today: NaiveDate) -> bool {
+        self.is_wildcard_selector() && today <= WILDCARD_LAST_VALID_DATE
+    }
+
     /// Validates the startup credentials without revealing their values.
     ///
     /// # Errors
     ///
     /// Returns a configuration error for incomplete credentials, an invalid
-    /// e-mail/selector (only an exact address or `*` is accepted), or a
-    /// password outside 15..1024 characters.
+    /// e-mail/selector (only an exact address or `*` is accepted), an expired
+    /// wildcard selector, or a password outside 15..1024 characters.
     pub fn validate(&self) -> Result<()> {
+        self.validate_on(Utc::now().date_naive())
+    }
+
+    fn validate_on(&self, today: NaiveDate) -> Result<()> {
         match (self.admin_email.as_deref(), self.admin_password.as_deref()) {
             (None, None) => Ok(()),
             (Some(_), None) => Err(Error::Configuration(
@@ -89,6 +114,12 @@ impl BootstrapConfig {
                 if !valid {
                     return Err(Error::Configuration(
                         "FLORA_BOOTSTRAP__ADMIN_EMAIL must be a valid e-mail address or '*'"
+                            .to_owned(),
+                    ));
+                }
+                if self.is_wildcard_selector() && !self.wildcard_active_on(today) {
+                    return Err(Error::Configuration(
+                        "FLORA_BOOTSTRAP__ADMIN_EMAIL='*' expired on 2026-11-29 (ADR-0007); remove the bootstrap variables and use an exact administrator e-mail"
                             .to_owned(),
                     ));
                 }
@@ -169,7 +200,7 @@ pub async fn apply_startup_password(
 
 #[cfg(test)]
 mod tests {
-    use super::BootstrapConfig;
+    use super::{BootstrapConfig, NaiveDate};
 
     #[test]
     fn empty_configuration_is_valid() {
@@ -202,6 +233,10 @@ mod tests {
         assert!(!format!("{config:?}").contains("SenhaForte@12345"));
     }
 
+    fn valid_date(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap_or_default()
+    }
+
     #[test]
     fn wildcard_selector_is_accepted_and_redacts_password() {
         let config = BootstrapConfig {
@@ -209,8 +244,34 @@ mod tests {
             admin_password: Some("SenhaForte@12345".to_owned()),
         };
         assert!(config.is_configured());
-        assert!(config.validate().is_ok());
+        assert!(config.validate_on(valid_date(2026, 11, 29)).is_ok());
         assert!(!format!("{config:?}").contains("SenhaForte@12345"));
+    }
+
+    #[test]
+    fn wildcard_selector_is_rejected_after_adr_expiry() {
+        for selector in ["*", "  *  "] {
+            let config = BootstrapConfig {
+                admin_email: Some(selector.to_owned()),
+                admin_password: Some("SenhaForte@12345".to_owned()),
+            };
+            assert!(
+                config.validate_on(valid_date(2026, 11, 30)).is_err(),
+                "{selector:?} must be rejected after 2026-11-29"
+            );
+            assert!(!config.wildcard_active_on(valid_date(2026, 11, 30)));
+            assert!(config.wildcard_active_on(valid_date(2026, 11, 29)));
+        }
+    }
+
+    #[test]
+    fn exact_email_recovery_remains_valid_after_adr_expiry() {
+        let config = BootstrapConfig {
+            admin_email: Some("admin@example.test".to_owned()),
+            admin_password: Some("SenhaForte@12345".to_owned()),
+        };
+        assert!(config.validate_on(valid_date(2026, 11, 30)).is_ok());
+        assert!(!config.wildcard_active_on(valid_date(2026, 11, 30)));
     }
 
     #[test]
@@ -252,7 +313,7 @@ mod tests {
             admin_email: Some("*".to_owned()),
             admin_password: Some("curta".to_owned()),
         };
-        assert!(config.validate().is_err());
+        assert!(config.validate_on(valid_date(2026, 11, 29)).is_err());
     }
 
     #[expect(

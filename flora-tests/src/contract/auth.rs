@@ -1306,8 +1306,7 @@ mod db_password_login {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
-    async fn db_password_login_wildcard_with_opt_in_returns_session_for_first_active_user()
-    -> anyhow::Result<()> {
+    async fn db_password_login_wildcard_expired_returns_401() -> anyhow::Result<()> {
         let db = WildcardDb::create().await?;
         let (state, config) = db.state(Some("*")).await?;
         let unique = Uuid::now_v7().simple();
@@ -1335,28 +1334,16 @@ mod db_password_login {
         )
         .await?;
 
+        // ADR-0007 expired on 2026-11-29: even with the opt-in present, `*`
+        // no longer resolves to an administrator and returns the same 401 as
+        // an unknown user. Exact-email login is covered by
+        // db_password_login_exact_email_is_preserved_under_wildcard_opt_in.
+        let _ = (&first, &second, &config);
         let response = login(state.clone(), "  *  ", "SenhaPrimeira@12345").await?;
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         let json = body(response).await?;
-        assert_eq!(json["user_id"], first.id.to_string());
-        assert_ne!(json["user_id"], second.id.to_string());
-        assert!(
-            !serde_json::to_string(&json)?.contains("SenhaPrimeira@12345"),
-            "success body must not echo the submitted password"
-        );
-        let token = json["session_token"]
-            .as_str()
-            .ok_or_else(|| anyhow::anyhow!("missing session_token"))?;
-        let claims = flora_core::utils::jwt::decode_token(token, &config.app.jwt_secret)?;
-        assert_eq!(claims.sub, first.id.to_string());
-        let session = PgSessionRepository::new((*state.db_pool).clone())
-            .find_by_jti(&claims.jti)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("session not stored"))?;
-        assert!(session.is_active);
-
-        let replay = login(state.clone(), "*", "SenhaPrimeira@12345").await?;
-        assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(json["error"], "invalid_credentials");
+        assert!(json.get("session_token").is_none());
 
         db.cleanup().await?;
         Ok(())
