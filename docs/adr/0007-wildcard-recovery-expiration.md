@@ -24,3 +24,7 @@ Seed e produção sem a env permanecem com OIDC PKCE + senha local por e-mail ex
 ## Rollback
 
 Remover as variáveis e reiniciar; nenhuma migration é desfeita (tabela aditiva).
+
+## Implementation note — 2026-12-10 (cycle 197)
+
+Enforced in code: `BootstrapConfig::validate` rejects `*` after 2026-11-29 (UTC) with a generic configuration error (no values echoed), startup password application goes through the same validation, and the password-login wildcard branch requires `wildcard_active()`. Exact e-mail recovery is unchanged. Operational removal of the two bootstrap env vars remains an operator action.
