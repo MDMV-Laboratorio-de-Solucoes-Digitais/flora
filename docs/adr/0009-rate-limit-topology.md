@@ -49,8 +49,8 @@ Two latent defects mattered once the Valkey path is wired:
 - Seed keeps zero extra infrastructure and the same limits.
 - Multi-node deployments get consistent limits without new configuration knob
   beyond the existing messaging/Valkey profile.
-- In-memory memory growth is bounded; a stale counter can no longer lock a key
-  permanently.
+- In-memory growth is pruned at a threshold instead of growing with every IP
+  ever seen; a stale counter can no longer lock a key permanently.
 - The Valkey path is covered by the `ratelimit` CI leg (compose profile
   `realtime` locally, `valkey` service in `db-tests`).
 
@@ -59,4 +59,5 @@ Two latent defects mattered once the Valkey path is wired:
 - **Always Valkey:** rejected; Seed must not require Valkey (ADR-0001).
 - **Keep separate `INCR`/`EXPIRE`:** rejected; permanent-lockout risk.
 - **Per-key background cleanup task:** rejected; extra lifecycle wiring for a
-  bounded fallback; a capacity-triggered prune is deterministic and testable.
+  fallback that only needs a threshold prune; capacity-triggered pruning is
+  deterministic and testable.
