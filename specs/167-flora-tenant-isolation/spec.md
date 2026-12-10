@@ -14,7 +14,7 @@ O Flora é um RP OIDC que já deriva a organização da sessão de banco verific
   (`idp_org_id`), então não existe mapa IdP ↔ tenant auditável;
 - o `organization_id` do token ainda é usado como seletor em pontos onde a
   prova (membership) só é verificada *depois* de abrir a transação;
-- as 13 tabelas de tenant têm `ENABLE ROW LEVEL SECURITY` sem policy ativa e a
+- as 14 tabelas de tenant têm `ENABLE ROW LEVEL SECURITY` sem policy ativa e a
   aplicação conecta como dono/superuser, então a RLS é inerte (ADR-0005);
 - faltam provas automatizadas de que um tenant A não lê o tenant B em nenhum
   caminho (HTTP, lista, busca, WebSocket, fila, cache).

@@ -4,6 +4,22 @@
 -- keyed on the transaction-local GUC, plus a permissive base so the restrictive
 -- policy is not a default-deny for the app role.
 
+-- Fail closed if the migration role is subject to FORCE RLS. Superusers and
+-- BYPASSRLS roles bypass it; a table owner without those attributes would see
+-- zero rows after FORCE and break authentication. The ADR-0006 role switch must
+-- land before this migration is ever run by a NOBYPASSRLS role.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname = current_user AND (rolsuper OR rolbypassrls)
+    ) THEN
+        RAISE EXCEPTION
+            'tenant isolation requires a superuser or BYPASSRLS migration role; current role % would be subject to FORCE RLS',
+            current_user;
+    END IF;
+END $$;
+
 ALTER TABLE notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notes FORCE ROW LEVEL SECURITY;
 

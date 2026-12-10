@@ -857,6 +857,13 @@ async fn revalidate_before_action(
             close_invalid_session(socket).await;
             false
         }
+        Err(StatusCode::FORBIDDEN) => {
+            // Membership was revoked (or the org changed) after the handshake:
+            // the socket must stop receiving that tenant's envelopes.
+            tracing::warn!(%user_id, %org_id, "WebSocket membership revoked after handshake");
+            close_invalid_session(socket).await;
+            false
+        }
         Err(status) => {
             tracing::warn!(%user_id, %org_id, %status, "WebSocket session revalidation unavailable");
             true
