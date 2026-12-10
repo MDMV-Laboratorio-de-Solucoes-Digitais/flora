@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-10E (ciclo 199 — endurance dos canários CI)
+
+**Atualizado:** 2026-12-10T16:40-04:00 · **session_title:** `Flora - 199 endurance canarios CI` · **session_id:** `orch-20261210T2035Z-199-ci-canary-hardening` · **Alvo:** worktree `199-ci-canary`
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CI-199a` (CORREÇÃO) — fechar os falsos-negativos F1 mutation-provados pelo ACR de #768 no `check_ci_canaries.py` (needs multilinha, coe por expressão/caixa/comentário, save-if alargado, `paths:` de workflow, schedule só em comentário, `if:` de step, advisory sem `needs`), com `--self-test` de mutações.
+- **Pontuação:** impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 4 = **720/3125**.
+- **Consumidor nomeado:** mantenedores de CI/autores de PR — um canário que passa com encoding fora do idioma vira gate vazio silencioso.
+- **Comando de prova:** `python3 scripts/ci/check_ci_canaries.py` e `--self-test`; path-policy/gate-integrity/deploy PASS; pisos inalterados 15/156.
+- **DoD:** cada mutação F1 detectada pelo self-test; árvore real PASS; nenhuma mudança de contexto/proteção/workflow semântico; PR com tríade.
+
+---
+
 # STATE — sessão 2026-12-10D (ciclo 198 — CI repaginação Fase A)
 
 **Atualizado:** 2026-12-10T16:05-04:00 · **session_title:** `Flora - 198 CI repaginacao fase A` · **session_id:** `orch-20261210T1605-04-198-ci-fase-a` · **Alvo:** worktree `198-ci-fase-a`
