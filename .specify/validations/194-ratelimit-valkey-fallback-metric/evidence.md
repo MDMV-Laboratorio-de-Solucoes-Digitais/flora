@@ -3,7 +3,7 @@
 - Worktree: `.specify/queue/worktrees/194-ratelimit-metric`
 - Branch: `feature/194-ratelimit-valkey-fallback-metric`
 - Base: `github/dev` `34f5cec58`
-- Head at execution: code commit `194-code` (see PR head; evidence updated after the gate run)
+- Head at execution: code commit `e2e79005f` (evidence recorded after the gate run on that tree)
 - Date: 2026-12-10
 
 | # | Command / action | Observed output | Result |
