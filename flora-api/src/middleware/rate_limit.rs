@@ -843,10 +843,42 @@ mod tests {
         assert!(state.valkey_degraded(), "failure must arm the cooldown");
         assert_eq!(metrics.ratelimit_valkey_fallbacks(), 1);
 
-        // One increment per failure event, not per request that subsequently
-        // skips Valkey while the cooldown is active.
+        // Two recorded failure events increment twice. The cooldown-skip
+        // behavior is covered by the real-path test below.
         state.record_valkey_failure(epoch_millis());
         assert_eq!(metrics.ratelimit_valkey_fallbacks(), 2);
+    }
+
+    #[tokio::test]
+    #[expect(
+        clippy::expect_used,
+        reason = "test-only lazy pool/client: a failure here is a test bug, not a production path"
+    )]
+    async fn check_rate_limit_counts_real_valkey_failure_and_skips_during_cooldown() {
+        let pool = flora_core::PgPool::connect_lazy("postgresql://localhost/flora_test")
+            .expect("test pool");
+        let metrics = Arc::new(MetricsState::new(Arc::new(pool), false, true));
+        // Lazy manager pointed at a closed port: the first EVAL fails at
+        // command time (no server needed), exercising the production branch.
+        let client = redis::Client::open("redis://127.0.0.1:1").expect("redis client");
+        let manager = client
+            .get_connection_manager_lazy(redis::aio::ConnectionManagerConfig::new())
+            .expect("lazy connection manager");
+        let state = RateLimiterState::with_optional_valkey(Some(manager), 100, 60)
+            .with_metrics(Arc::clone(&metrics));
+
+        // First call fails on Valkey, records one event, falls back to memory.
+        assert!(state.check_rate_limit("real-failure", 100, 60).await);
+        assert_eq!(metrics.ratelimit_valkey_fallbacks(), 1);
+        assert!(state.valkey_degraded());
+
+        // The cooldown skips Valkey, so this request is not a new event.
+        assert!(state.check_rate_limit("real-failure", 100, 60).await);
+        assert_eq!(
+            metrics.ratelimit_valkey_fallbacks(),
+            1,
+            "requests skipped during cooldown must not increment the counter"
+        );
     }
 
     #[test]

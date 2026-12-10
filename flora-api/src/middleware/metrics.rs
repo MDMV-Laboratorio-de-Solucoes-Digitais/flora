@@ -170,7 +170,8 @@ pub async fn metrics_middleware(
 /// Renders the Prometheus text exposition for the current state.
 ///
 /// All bounded series are emitted zero-initialised; the two legacy lines
-/// (`flora_api_up`, `flora_api_info`) are preserved verbatim at the end.
+/// (`flora_api_up`, `flora_api_info`) keep their verbatim form, and the
+/// rate-limit fallback counter is emitted after them.
 #[must_use]
 pub fn render(state: &MetricsState) -> String {
     use std::fmt::Write as _;
@@ -376,10 +377,12 @@ mod tests {
         state.observe_ratelimit_valkey_fallback();
         let body = render(&state);
         assert_eq!(state.ratelimit_valkey_fallbacks(), 1);
-        assert!(
+        assert_eq!(
             body.lines()
-                .any(|line| line == "flora_ratelimit_valkey_fallbacks_total 1"),
-            "counter sample must be the exact rendered value"
+                .filter(|line| *line == "flora_ratelimit_valkey_fallbacks_total 1")
+                .count(),
+            1,
+            "counter sample must be rendered exactly once with the current value"
         );
     }
 
