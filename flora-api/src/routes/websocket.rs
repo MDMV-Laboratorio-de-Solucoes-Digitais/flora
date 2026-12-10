@@ -837,6 +837,20 @@ async fn close_invalid_session(socket: &mut WebSocket) {
 ///
 /// Returns `false` only when the session is no longer authorized; service
 /// failures are logged and leave the socket open.
+/// Whether a revalidation status must close the live socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RevalidationAction {
+    Keep,
+    Close,
+}
+
+const fn revalidation_action(status: StatusCode) -> RevalidationAction {
+    match status {
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => RevalidationAction::Close,
+        _ => RevalidationAction::Keep,
+    }
+}
+
 async fn revalidate_before_action(
     socket: &mut WebSocket,
     token: &str,
@@ -852,8 +866,10 @@ async fn revalidate_before_action(
 
     match verify_ws_session(token, state, user_id, org_id).await {
         Ok(()) => true,
-        Err(StatusCode::UNAUTHORIZED) => {
-            tracing::warn!(%user_id, %org_id, "WebSocket session invalid after handshake");
+        Err(status) if revalidation_action(status) == RevalidationAction::Close => {
+            // 401 (session revoked/expired) and 403 (membership revoked) must
+            // stop the socket; other statuses are transient and keep it open.
+            tracing::warn!(%user_id, %org_id, %status, "WebSocket session or membership invalid after handshake");
             close_invalid_session(socket).await;
             false
         }
@@ -987,6 +1003,22 @@ mod tests {
         );
         assert!(envelope_belongs_to_org(&envelope, org_b));
         assert!(!envelope_belongs_to_org(&envelope, org_a));
+    }
+
+    #[test]
+    fn forbidden_and_unauthorized_revalidation_close_the_socket() {
+        assert_eq!(
+            revalidation_action(StatusCode::UNAUTHORIZED),
+            RevalidationAction::Close
+        );
+        assert_eq!(
+            revalidation_action(StatusCode::FORBIDDEN),
+            RevalidationAction::Close
+        );
+        assert_eq!(
+            revalidation_action(StatusCode::INTERNAL_SERVER_ERROR),
+            RevalidationAction::Keep
+        );
     }
 
     #[test]

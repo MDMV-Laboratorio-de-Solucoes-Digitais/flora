@@ -345,6 +345,45 @@ mod db_websocket {
     }
 
     #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
+    async fn db_ws_membership_revoked_after_handshake_rejected() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let user = seed_user(&state, "membership-revoked").await?;
+        let org = seed_org(&state, "membership-revoked").await?;
+        seed_membership(&state, user.id, org.id, "membership-revoked").await?;
+        let jti = format!("jti-ws-membership-revoked-{}", Uuid::now_v7());
+        seed_session(
+            &state,
+            user.id,
+            org.id,
+            &jti,
+            true,
+            Utc::now() + Duration::seconds(3600),
+        )
+        .await?;
+        let token = token_for(&config, user.id, &jti, org.id, &user.email);
+
+        verify_ws_session(&token, &state, user.id, org.id)
+            .await
+            .map_err(|status| anyhow::anyhow!("live session rejected with {status}"))?;
+
+        let _ = sqlx::query("DELETE FROM memberships WHERE user_id = $1 AND organization_id = $2")
+            .bind(user.id)
+            .bind(org.id)
+            .execute(&*state.db_pool)
+            .await?;
+
+        let status = verify_ws_session(&token, &state, user.id, org.id).await;
+        anyhow::ensure!(
+            status == Err(StatusCode::FORBIDDEN),
+            "expected 403 after membership revocation, got {status:?}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 014)"]
     async fn db_ws_revoked_session_rejected() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {

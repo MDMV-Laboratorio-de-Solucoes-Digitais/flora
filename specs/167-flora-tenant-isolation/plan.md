@@ -27,7 +27,7 @@
 ### 3. RLS
 
 - Policies RESTRICTIVE `flora_tenant_isolation` + permissiva base `flora_authenticated_access` (`USING (true)`), porque só restritivas resultam em default-deny.
-- `FORCE ROW LEVEL SECURITY` nas 13 tabelas; `organizations` usa `id = GUC`; `users` usa `EXISTS (SELECT 1 FROM memberships ...)`; as demais usam `organization_id = GUC`.
+- `FORCE ROW LEVEL SECURITY` nas 14 tabelas (as 13 originais + `notes`, cuja policy vive na migration `20261210000001` por ordem de criação); `organizations` usa `id = GUC`; `users` usa `EXISTS (SELECT 1 FROM memberships ...)`; as demais usam `organization_id = GUC`.
 - `NULLIF(current_setting('app.current_organization_id', true), '')::uuid` em `USING` e `WITH CHECK`.
 - `scripts/db/bootstrap_tenant_roles.sql`: role `flora_app` `NOSUPERUSER NOBYPASSRLS`, grants e `ALTER DEFAULT PRIVILEGES`; senha nunca versionada.
 - Sem mudança de connection string neste ciclo (Tier 4/ADR-0006): o runtime atual (superuser/dono) continua bypassando; a RLS passa a valer quando a role de app for ligada, após o wrapper de sessão (SECURITY DEFINER) resolver o chicken-and-egg do login.

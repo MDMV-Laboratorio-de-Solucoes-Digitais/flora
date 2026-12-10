@@ -9,11 +9,19 @@
 --   psql -v app_password="$FLORA_APP_PASSWORD" \
 --        -f scripts/db/bootstrap_tenant_roles.sql
 --
--- After running this, point the API pool at flora_app. That connection-string
--- change is a deployment/credential step (Tier 4, ADR-0006), not part of this
--- script.
+-- Migrations may run as the migration role (superuser today, or flora_owner
+-- via SET ROLE). The runtime pool must remain superuser/BYPASSRLS until
+-- ADR-0006 step 2 separates startup migrations from the app pool and adds the
+-- SECURITY DEFINER session lookup; the API checks the runtime role at startup
+-- and fails closed otherwise. Do not point the pool at flora_app before that.
 
 \set ON_ERROR_STOP on
+
+\if :{?app_password}
+\else
+  \echo 'app_password is required: psql -v app_password="$FLORA_APP_PASSWORD" -f scripts/db/bootstrap_tenant_roles.sql'
+  DO $$ BEGIN RAISE EXCEPTION 'app_password is required'; END $$;
+\endif
 
 DO $$
 BEGIN
@@ -31,10 +39,45 @@ ALTER ROLE flora_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 
 ALTER ROLE flora_app PASSWORD :'app_password';
 
+-- ADR-0004: flora_owner owns the schema objects and runs DDL/migrations; it is
+-- NOLOGIN and is never used by a connection pool. The superuser performs the
+-- ownership transfer (SET ROLE as the pool role fails on _sqlx_migrations).
+DO $$
+DECLARE
+    target RECORD;
+BEGIN
+    FOR target IN
+        SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+    LOOP
+        EXECUTE format('ALTER TABLE public.%I OWNER TO flora_owner', target.tablename);
+    END LOOP;
+END $$;
+
 GRANT USAGE ON SCHEMA public TO flora_app;
+-- flora_owner runs DDL/migrations, so it needs CREATE on the schema.
+GRANT CREATE ON SCHEMA public TO flora_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO flora_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO flora_app;
+
+-- The app role must not write migration bookkeeping, even though it receives
+-- DML on all tables above.
+DO $$
+BEGIN
+    IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.schema_migrations FROM flora_app';
+    END IF;
+    IF to_regclass('public._sqlx_migrations') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public._sqlx_migrations FROM flora_app';
+    END IF;
+END $$;
+
+-- Future tables inherit the same app grants whether they are created by the
+-- current migration role (superuser today) or by flora_owner.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO flora_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO flora_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE flora_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO flora_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE flora_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO flora_app;
