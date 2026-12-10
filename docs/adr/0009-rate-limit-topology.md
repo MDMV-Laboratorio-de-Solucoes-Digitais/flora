@@ -24,8 +24,9 @@ Two latent defects mattered once the Valkey path is wired:
 ## Decision
 
 1. **Seed (no Valkey):** one in-process `RateLimiterState` per node, sliding
-   window, with a hard bucket cap (`IN_MEMORY_BUCKET_CAP`) that triggers a
-   full prune honouring each bucket's own window.
+   window, with a prune trigger (`IN_MEMORY_PRUNE_THRESHOLD`) that removes
+   empty buckets honouring each bucket's own window. Live buckets are never
+   evicted, so memory stays bounded by distinct recent keys, not by a hard cap.
 2. **Sprout/Grove (Valkey configured):** when `AppState` has a Valkey
    connection (`FLORA_MESSAGING__ENABLED=true` and reachable `valkey_url`), the
    router passes it to `RateLimiterState::with_optional_valkey`; counters live
@@ -34,6 +35,11 @@ Two latent defects mattered once the Valkey path is wired:
    sets the TTL on first hit, and repairs a key that lost its TTL. A Valkey
    error falls back to the in-memory window with a warning (§Side effects rule:
    optional capability must never fail the request path).
+   Each Valkey call is bounded by `VALKEY_CHECK_TIMEOUT` (100 ms); after a
+   failure the path is skipped for `VALKEY_COOLDOWN` (5 s) so an outage costs
+   one timeout instead of one per request. Both windows are fixed per key,
+   anchored at the first hit, while the fallback is a true sliding window — up
+   to one extra budget can pass across a boundary, the usual Redis trade-off.
 4. **Unknown topology is not assumed:** with `FLORA_APP__TRUSTED_PROXY_HOPS=0`
    forwarding headers are ignored (peer-only), so a reverse proxy in front must
    be declared explicitly; otherwise every client shares the proxy bucket.
