@@ -471,3 +471,9 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 - **`[EV]`** ADR-0007 executado em código: `*` é rejeitado após 2026-11-29 na validação de config e no branch de login wildcard (`wildcard_active`); recuperação por e-mail exato preservada. Contratos de auth/bootstrap atualizados para o comportamento expirado, sem mudar pisos (15 legs / 156).
 - **`[EV]`** Prova local no worktree `197-bf06`: unit `config::bootstrap` 11 passed; DB `contract::auth::db_password_login::` 10 passed e `contract::bootstrap::` 13 passed em PG18 fresco (`flora_197`); gate/clippy/workspace a registrar na evidência do PR.
 - **`[NV]`** Remoção das envs em produção/staging (ação operacional do SWE), CI remoto do PR, ACR, merge, promoção e deploy.
+
+## Estado verificado — 2026-12-10D (ciclo 198: CI repaginação Fase A; append-only)
+
+- **`[EV]`** Fase A da instrução do INBOX de CI/CD entregue sem tocar proteção: `scripts/ci/check_ci_canaries.py` (required nunca gated por `changes`; advisory condicionais; nightly; cache só salva em `main`), namespaces de cache Rust por job (`flora-rust-build`/`flora-db-tests`/`flora-e2e-browser`) e baseline versionada em `.specify/validations/198-ci-fase-a/baseline.md` (`measure_ci_baseline.py`: 50 runs concluídos, 27 SHAs, p50 de parede somada 11,20 min).
+- **DEFER (198-ci-fase-a):** o agregador único `if: always()` como único contexto required fica **DEFER** — exige canários verdes no CI remoto + janela do SWE para trocar a proteção (GitHub conta `skipped` como sucesso; ADR-0003). Gatilho: canários verdes + janela agendada pelo SWE. Até lá, os quatro required seguem sempre ativos.
+- **`[NV]`** CI remoto do PR, ACR, merge, promoção, deploy e eventual troca de proteção.
