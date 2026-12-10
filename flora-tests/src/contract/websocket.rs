@@ -160,6 +160,7 @@ mod db_websocket {
                 organization_id,
                 jti: jti.to_string(),
                 refresh_token_id: None,
+                id_token_hint: None,
                 client_ip: None,
                 user_agent: None,
                 expires_at,

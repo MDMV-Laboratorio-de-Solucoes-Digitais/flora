@@ -16,6 +16,8 @@ pub struct UpdateSessionInput {
     pub expires_at: Option<DateTime<Utc>>,
     /// Updated refresh token ID.
     pub refresh_token_id: Option<String>,
+    /// Updated provider ID token hint used for RP-initiated logout.
+    pub id_token_hint: Option<String>,
     /// Updated client IP.
     pub client_ip: Option<String>,
     /// Updated user agent.
@@ -41,6 +43,8 @@ pub struct Session {
     pub jti: String,
     /// Optional refresh token identifier.
     pub refresh_token_id: Option<String>,
+    /// Provider ID token kept server-side for RP-initiated logout (`id_token_hint`).
+    pub id_token_hint: Option<String>,
     /// IP address of the client that created the session.
     pub client_ip: Option<String>,
     /// User agent of the client that created the session.
@@ -75,6 +79,7 @@ impl Session {
             organization_id,
             jti,
             refresh_token_id: None,
+            id_token_hint: None,
             client_ip,
             user_agent,
             expires_at,

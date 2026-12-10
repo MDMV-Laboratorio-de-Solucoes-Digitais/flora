@@ -29,16 +29,19 @@ impl PgSessionRepository {
     pub async fn create_in_tx(&self, conn: &mut PgConnection, session: Session) -> Result<Session> {
         let created = sqlx::query_as::<_, Session>(
             "INSERT INTO sessions (id, user_id, organization_id, jti, refresh_token_id,
-                                   client_ip, user_agent, expires_at, last_activity_at, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             RETURNING id, user_id, organization_id, jti, refresh_token_id, client_ip,
-                       user_agent, expires_at, last_activity_at, is_active, created_at, updated_at",
+                                   id_token_hint, client_ip, user_agent, expires_at,
+                                   last_activity_at, is_active)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             RETURNING id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
+                       client_ip, user_agent, expires_at, last_activity_at, is_active,
+                       created_at, updated_at",
         )
         .bind(session.id)
         .bind(session.user_id)
         .bind(session.organization_id)
         .bind(&session.jti)
         .bind(session.refresh_token_id)
+        .bind(&session.id_token_hint)
         .bind(&session.client_ip)
         .bind(&session.user_agent)
         .bind(session.expires_at)
@@ -78,8 +81,9 @@ impl PgSessionRepository {
 impl SessionRepository for PgSessionRepository {
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Session>> {
         let session = sqlx::query_as::<_, Session>(
-            "SELECT id, user_id, organization_id, jti, refresh_token_id, client_ip,
-                    user_agent, expires_at, last_activity_at, is_active, created_at, updated_at
+            "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
+                    client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
+                    updated_at
              FROM sessions
              WHERE id = $1",
         )
@@ -92,8 +96,9 @@ impl SessionRepository for PgSessionRepository {
 
     async fn find_by_jti(&self, jti: &str) -> Result<Option<Session>> {
         let session = sqlx::query_as::<_, Session>(
-            "SELECT id, user_id, organization_id, jti, refresh_token_id, client_ip,
-                    user_agent, expires_at, last_activity_at, is_active, created_at, updated_at
+            "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
+                    client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
+                    updated_at
              FROM sessions
              WHERE jti = $1",
         )
@@ -106,8 +111,9 @@ impl SessionRepository for PgSessionRepository {
 
     async fn find_active_by_user_id(&self, user_id: Uuid) -> Result<Vec<Session>> {
         let sessions = sqlx::query_as::<_, Session>(
-            "SELECT id, user_id, organization_id, jti, refresh_token_id, client_ip,
-                    user_agent, expires_at, last_activity_at, is_active, created_at, updated_at
+            "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
+                    client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
+                    updated_at
              FROM sessions
              WHERE user_id = $1 AND is_active = true AND expires_at > NOW()",
         )
@@ -121,16 +127,19 @@ impl SessionRepository for PgSessionRepository {
     async fn create(&self, session: Session) -> Result<Session> {
         let created = sqlx::query_as::<_, Session>(
             "INSERT INTO sessions (id, user_id, organization_id, jti, refresh_token_id,
-                                  client_ip, user_agent, expires_at, last_activity_at, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             RETURNING id, user_id, organization_id, jti, refresh_token_id, client_ip,
-                       user_agent, expires_at, last_activity_at, is_active, created_at, updated_at",
+                                  id_token_hint, client_ip, user_agent, expires_at,
+                                  last_activity_at, is_active)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             RETURNING id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
+                       client_ip, user_agent, expires_at, last_activity_at, is_active,
+                       created_at, updated_at",
         )
         .bind(session.id)
         .bind(session.user_id)
         .bind(session.organization_id)
         .bind(&session.jti)
         .bind(&session.refresh_token_id)
+        .bind(&session.id_token_hint)
         .bind(&session.client_ip)
         .bind(&session.user_agent)
         .bind(session.expires_at)

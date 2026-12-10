@@ -8,9 +8,9 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 /// Creates a CORS layer allowing only the configured browser origins.
 ///
 /// `Authorization: Bearer …` is a non-safelisted request header, so it is listed
-/// in `allow_headers`; it is **not** a credentialed request. `allow_credentials`
-/// is intentionally left off (cookies are never used), which also avoids
-/// tower-http's credentials + wildcard panic path.
+/// in `allow_headers`. Credentials are enabled (`allow_credentials(true)`) so the
+/// browser can store/send the `HttpOnly` OIDC `state` cookie on the auth endpoints;
+/// the origin allowlist is exact (never `*`), so this does not open a wildcard.
 ///
 /// # Panics
 ///
@@ -35,6 +35,7 @@ pub fn cors_layer(origins: &[String]) -> CorsLayer {
 
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
+        .allow_credentials(true)
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -91,7 +92,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn allowed_origin_preflight_returns_acao_authorization_and_no_credentials()
+    async fn allowed_origin_preflight_returns_acao_authorization_and_credentials()
     -> Result<(), Box<dyn std::error::Error>> {
         let response = router().oneshot(preflight(ALLOWED)?).await?;
 
@@ -115,11 +116,12 @@ mod tests {
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default();
         assert!(headers.contains("authorization"), "ACAH was: {headers}");
-        assert!(
+        assert_eq!(
             response
                 .headers()
                 .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
-                .is_none()
+                .and_then(|value| value.to_str().ok()),
+            Some("true")
         );
         let vary = response
             .headers()

@@ -35,6 +35,18 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 #[cfg(test)]
+use crate::oidc_mock::MockOidcIdpServer;
+
+/// Starts a mock OP and returns a config whose issuer points at it (login needs discovery).
+#[cfg(test)]
+async fn mock_idp_config() -> anyhow::Result<(MockOidcIdpServer, Config)> {
+    let idp = MockOidcIdpServer::start("flora@localhost", "contract-secret").await?;
+    let mut config = Config::default();
+    idp.issuer_url().clone_into(&mut config.oidc.issuer_url);
+    Ok((idp, config))
+}
+
+#[cfg(test)]
 pub(crate) fn make_test_state(pool: PgPool, config: &Config) -> AppState {
     let user_repo: Arc<dyn flora_core::traits::UserRepository + Send + Sync> =
         Arc::new(PgUserRepository::new(pool.clone()));
@@ -100,7 +112,7 @@ pub(crate) fn make_test_state(pool: PgPool, config: &Config) -> AppState {
 /// - `next_step`: the string `"redirect_user_to_authorization_url"`.
 #[tokio::test]
 async fn test_auth_login_returns_oidc_url() -> anyhow::Result<()> {
-    let config = Config::default();
+    let (_idp, config) = mock_idp_config().await?;
     let pool = PgPool::connect_lazy("postgresql://localhost/flora_test")?;
     let state = make_test_state(pool, &config);
     let router = axum::Router::new()
@@ -113,6 +125,18 @@ async fn test_auth_login_returns_oidc_url() -> anyhow::Result<()> {
 
     let response = ServiceExt::oneshot(router, request).await?;
     assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response
+        .headers()
+        .get(http::header::SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        set_cookie.contains("flora_oidc_state="),
+        "login must set the state cookie, got: {set_cookie:?}"
+    );
+    assert!(set_cookie.contains("HttpOnly"), "{set_cookie}");
+    assert!(set_cookie.contains("SameSite=Lax"), "{set_cookie}");
 
     let body_bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
     let body: serde_json::Value = serde_json::from_slice(&body_bytes)?;
@@ -168,7 +192,7 @@ async fn test_auth_login_returns_oidc_url() -> anyhow::Result<()> {
 /// returned authorization URL and PKCE parameters are present.
 #[tokio::test]
 async fn test_auth_login_with_redirect_uri() -> anyhow::Result<()> {
-    let mut config = Config::default();
+    let (_idp, mut config) = mock_idp_config().await?;
     config
         .oidc
         .allowed_redirect_uris
@@ -217,7 +241,7 @@ async fn test_auth_login_with_redirect_uri() -> anyhow::Result<()> {
 /// and includes it in the authorization URL.
 #[tokio::test]
 async fn test_auth_login_with_unencoded_redirect_uri() -> anyhow::Result<()> {
-    let mut config = Config::default();
+    let (_idp, mut config) = mock_idp_config().await?;
     config
         .oidc
         .allowed_redirect_uris
@@ -455,6 +479,7 @@ mod db_select_organization {
                 organization_id: Uuid::nil(),
                 jti: jti.to_string(),
                 refresh_token_id: None,
+                id_token_hint: None,
                 client_ip: None,
                 user_agent: None,
                 expires_at: now + Duration::seconds(3600),
@@ -785,6 +810,7 @@ mod db_session_authority {
                 organization_id,
                 jti: jti.to_string(),
                 refresh_token_id: None,
+                id_token_hint: None,
                 client_ip: None,
                 user_agent: None,
                 expires_at,
@@ -1561,6 +1587,14 @@ mod db_oidc_callback {
         )
         .await?;
         assert_eq!(login_resp.status(), StatusCode::OK);
+        // G6: replay the browser-bound state cookie on the callback.
+        let state_cookie = login_resp
+            .headers()
+            .get(http::header::SET_COOKIE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .ok_or_else(|| anyhow::anyhow!("login must set the OIDC state cookie"))?
+            .to_owned();
         let login_bytes = axum::body::to_bytes(login_resp.into_body(), usize::MAX).await?;
         let login_json: serde_json::Value = serde_json::from_slice(&login_bytes)?;
 
@@ -1604,6 +1638,7 @@ mod db_oidc_callback {
             router.clone(),
             http::Request::builder()
                 .uri(format!("/auth/callback?code={code}&state={oauth_state}"))
+                .header("cookie", state_cookie)
                 .body(axum::body::Body::empty())?,
         )
         .await?;
@@ -1777,6 +1812,259 @@ mod db_oidc_callback {
         .await?;
         assert_eq!(hijack_resp.status(), StatusCode::UNAUTHORIZED);
 
+        Ok(())
+    }
+}
+
+/// DB-backed tests for the OIDC session lifecycle (166): refresh rotation,
+/// RP-initiated logout and UNIQUE `oidc_subject`.
+#[cfg(test)]
+mod db_oidc_lifecycle {
+    use super::*;
+    use ::chrono::{Duration, Utc};
+    use flora_core::models::{Organization, Role, Session, User};
+    use flora_core::repositories::{
+        PgOrganizationRepository, PgRoleRepository, PgSessionRepository, PgUserRepository,
+    };
+    use flora_core::traits::{SessionRepository, UserRepository};
+    use uuid::Uuid;
+
+    async fn db_state(config: Config) -> anyhow::Result<Option<(AppState, Config)>> {
+        let Some(url) = std::env::var("FLORA_DATABASE__POSTGRES_URL")
+            .ok()
+            .or_else(|| std::env::var("DATABASE_URL").ok())
+        else {
+            anyhow::bail!(
+                "FLORA_DATABASE__POSTGRES_URL/DATABASE_URL required for DB contract tests"
+            );
+        };
+        let pool = PgPool::connect(&url).await?;
+        flora_core::migrations::run_migrations(&pool).await?;
+        let state = make_test_state(pool, &config);
+        Ok(Some((state, config)))
+    }
+
+    async fn seed_user_org(state: &AppState) -> anyhow::Result<(User, Uuid)> {
+        let uniq = Uuid::now_v7().simple().to_string();
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
+        let role_repo = PgRoleRepository::new((*state.db_pool).clone());
+        let user = user_repo
+            .create(User::new(
+                &format!("lifecycle-{uniq}@example.test"),
+                "Lifecycle User",
+            ))
+            .await?;
+        let org = org_repo
+            .create(Organization::new(
+                &format!("Lifecycle {uniq}"),
+                &format!("lifecycle-{uniq}"),
+            ))
+            .await?;
+        let _role = role_repo.create(Role::new(org.id, "Member")).await?;
+        Ok((user, org.id))
+    }
+
+    async fn seed_session(
+        state: &AppState,
+        user_id: Uuid,
+        organization_id: Uuid,
+        jti: &str,
+        id_token_hint: Option<&str>,
+    ) -> anyhow::Result<()> {
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let now = Utc::now();
+        let _ = session_repo
+            .create(Session {
+                id: Uuid::now_v7(),
+                user_id,
+                organization_id,
+                jti: jti.to_owned(),
+                refresh_token_id: None,
+                id_token_hint: id_token_hint.map(str::to_owned),
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        Ok(())
+    }
+
+    fn token_for(config: &Config, user: &User, jti: &str, organization_id: Uuid) -> String {
+        flora_core::utils::jwt::encode_token(
+            &flora_core::utils::jwt::FloraClaims::new(
+                user.id,
+                jti.to_owned(),
+                organization_id,
+                &user.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        )
+    }
+
+    async fn post_json(
+        router: axum::Router,
+        uri: &str,
+        body: String,
+        bearer: Option<&str>,
+    ) -> anyhow::Result<axum::response::Response> {
+        let mut builder = http::Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("content-type", "application/json");
+        if let Some(token) = bearer {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        Ok(ServiceExt::oneshot(router, builder.body(axum::body::Body::from(body))?).await?)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_refresh_rotates_jti_and_revokes_previous() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        let (user, org_id) = seed_user_org(&state).await?;
+        let old_jti = format!("jti-refresh-{}", Uuid::now_v7());
+        seed_session(&state, user.id, org_id, &old_jti, None).await?;
+        let token = token_for(&config, &user, &old_jti, org_id);
+
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state.clone());
+        let body = serde_json::json!({ "session_token": token }).to_string();
+        let response = post_json(router.clone(), "/auth/refresh", body.clone(), None).await?;
+        anyhow::ensure!(
+            response.status() == StatusCode::OK,
+            "refresh should succeed: {}",
+            response.status()
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let new_token = json["session_token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing session_token"))?;
+        let claims = flora_core::utils::jwt::decode_token(new_token, &config.app.jwt_secret)?;
+        anyhow::ensure!(claims.jti != old_jti, "refresh must rotate the jti");
+
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let old = session_repo.find_by_jti(&old_jti).await?;
+        anyhow::ensure!(
+            old.is_some_and(|session| !session.is_active),
+            "the previous session must be revoked"
+        );
+        let new = session_repo.find_by_jti(&claims.jti).await?;
+        anyhow::ensure!(
+            new.is_some_and(|session| session.is_active
+                && session.refresh_token_id.as_deref() == Some(old_jti.as_str())),
+            "the rotated session must chain the previous jti"
+        );
+
+        // Replaying the previous token fails because its session is inactive.
+        let replay = post_json(router, "/auth/refresh", body, None).await?;
+        anyhow::ensure!(
+            replay.status() == StatusCode::UNAUTHORIZED,
+            "replay must be 401: {}",
+            replay.status()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_logout_returns_end_session_url_with_id_token_hint() -> anyhow::Result<()> {
+        let (idp, config) = mock_idp_config().await?;
+        let Some((state, config)) = db_state(config).await? else {
+            return Ok(());
+        };
+        let (user, org_id) = seed_user_org(&state).await?;
+        let jti = format!("jti-logout-{}", Uuid::now_v7());
+        seed_session(&state, user.id, org_id, &jti, Some("hint-token-164")).await?;
+        let token = token_for(&config, &user, &jti, org_id);
+
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state.clone());
+        let response =
+            post_json(router.clone(), "/auth/logout", String::new(), Some(&token)).await?;
+        anyhow::ensure!(
+            response.status() == StatusCode::OK,
+            "logout with hint should return 200: {}",
+            response.status()
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let url = json["end_session_url"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing end_session_url"))?;
+        anyhow::ensure!(
+            url.contains("/oidc/v1/end_session") && url.contains("id_token_hint=hint-token-164"),
+            "end-session URL must carry the hint: {url}"
+        );
+
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        anyhow::ensure!(
+            session_repo
+                .find_by_jti(&jti)
+                .await?
+                .is_some_and(|session| !session.is_active),
+            "logout must revoke the session"
+        );
+
+        // Without an advertised end session endpoint the local logout still succeeds (204).
+        idp.set_advertise_end_session(false).await;
+        let jti_without_endpoint = format!("jti-logout-{}", Uuid::now_v7());
+        seed_session(
+            &state,
+            user.id,
+            org_id,
+            &jti_without_endpoint,
+            Some("hint-2"),
+        )
+        .await?;
+        let token = token_for(&config, &user, &jti_without_endpoint, org_id);
+        let response = post_json(router, "/auth/logout", String::new(), Some(&token)).await?;
+        anyhow::ensure!(
+            response.status() == StatusCode::NO_CONTENT,
+            "logout without end_session_endpoint must be 204: {}",
+            response.status()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_oidc_subject_is_unique() -> anyhow::Result<()> {
+        let Some((state, _config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let uniq = Uuid::now_v7().simple().to_string();
+        let first = user_repo
+            .create(User::new(&format!("dup-a-{uniq}@example.test"), "A"))
+            .await?;
+        let second = user_repo
+            .create(User::new(&format!("dup-b-{uniq}@example.test"), "B"))
+            .await?;
+        let subject = format!("dup-subject-{uniq}");
+        anyhow::ensure!(
+            user_repo
+                .set_oidc_subject_if_absent(first.id, &subject, Utc::now())
+                .await?,
+            "first subject bind must succeed"
+        );
+        match user_repo
+            .set_oidc_subject_if_absent(second.id, &subject, Utc::now())
+            .await
+        {
+            Err(flora_core::Error::DuplicateEntry(_)) => {}
+            other => anyhow::bail!("second bind must violate UNIQUE, got {other:?}"),
+        }
         Ok(())
     }
 }

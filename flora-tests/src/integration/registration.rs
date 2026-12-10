@@ -28,7 +28,7 @@ use crate::oidc_mock::{MockAuthorizationGrant, MockOidcIdpServer};
 #[cfg(test)]
 async fn initiate_pkce_login(
     router: axum::Router,
-) -> anyhow::Result<(String, HashMap<String, String>)> {
+) -> anyhow::Result<(String, HashMap<String, String>, String)> {
     let request = http::Request::builder()
         .uri("/auth/login")
         .body(axum::body::Body::empty())?;
@@ -45,8 +45,9 @@ async fn initiate_pkce_login(
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("missing authorization_url"))?;
     let parsed = url::Url::parse(auth_url)?;
+    let path = parsed.path().to_owned();
     let pairs: HashMap<String, String> = parsed.query_pairs().into_owned().collect();
-    Ok((state_param, pairs))
+    Ok((state_param, pairs, path))
 }
 
 #[cfg(test)]
@@ -77,7 +78,7 @@ async fn run_callback_with_grant<F>(
 where
     F: FnOnce(&mut MockAuthorizationGrant, &HashMap<String, String>) -> anyhow::Result<()>,
 {
-    let (oauth_state, pairs) = initiate_pkce_login(router.clone()).await?;
+    let (oauth_state, pairs, _) = initiate_pkce_login(router.clone()).await?;
     let code = format!("code-{sub}-{}", Uuid::now_v7());
     let mut grant = MockAuthorizationGrant::new(
         sub,
@@ -94,6 +95,7 @@ where
         router.clone(),
         http::Request::builder()
             .uri(format!("/auth/callback?code={code}&state={oauth_state}"))
+            .header("cookie", format!("flora_oidc_state={oauth_state}"))
             .body(axum::body::Body::empty())?,
     )
     .await?;
@@ -114,7 +116,14 @@ async fn test_registration_flow_with_mock_oidc() -> anyhow::Result<()> {
         .nest("/auth", create_auth_router())
         .with_state(app_state.clone());
 
-    let (oauth_state, pairs) = initiate_pkce_login(router).await?;
+    // G4: login and token exchange must follow discovery, not hardcoded paths.
+    idp.set_authorization_endpoint_override(Some(format!("{}/custom/authorize", idp.issuer_url())))
+        .await;
+    idp.set_token_endpoint_override(Some(format!("{}/custom/token", idp.issuer_url())))
+        .await;
+
+    let (oauth_state, pairs, path) = initiate_pkce_login(router).await?;
+    assert_eq!(path, "/custom/authorize");
     let redirect_uri = require_param(&pairs, "redirect_uri")?;
     let code_challenge = require_param(&pairs, "code_challenge")?;
     let nonce = require_param(&pairs, "nonce")?;
@@ -140,7 +149,9 @@ async fn test_registration_flow_with_mock_oidc() -> anyhow::Result<()> {
         .await?
         .ok_or_else(|| anyhow::anyhow!("missing stored OIDC transaction"))?;
 
-    let identity = exchange_code_and_verify_id_token(&config.oidc, &code, &transaction).await?;
+    let login = exchange_code_and_verify_id_token(&config.oidc, &code, &transaction).await?;
+    assert!(!login.id_token.is_empty(), "exchange must return id_token");
+    let identity = login.identity;
     assert_eq!(identity.sub, "oidc-sub-alice");
     assert_eq!(identity.email, "alice.mock@example.test");
     assert_eq!(identity.name, "Alice Mock");
@@ -214,18 +225,18 @@ async fn assert_claim_and_discovery_failures(
     .await?;
     assert_eq!(status_expired, StatusCode::SERVICE_UNAVAILABLE);
 
-    // 9. Hostile discovery jwks_uri prefix bypass (`http://localhost.evil.com/keys`) -> 503.
+    // 9. Hostile discovery jwks_uri prefix bypass (`http://localhost.evil.com/keys`):
+    // discovery is validated at login, so the evil URI is rejected before any callback.
     idp.set_jwks_uri_override(Some("http://localhost.evil.com/keys".to_owned()))
         .await;
-    let (status_ssrf, _, _) = run_callback_with_grant(
-        router,
-        idp,
-        "ssrf-jwks",
-        Some("ssrf@example.test"),
-        |_, _| Ok(()),
+    let login_response = ServiceExt::oneshot(
+        router.clone(),
+        http::Request::builder()
+            .uri("/auth/login")
+            .body(axum::body::Body::empty())?,
     )
     .await?;
-    assert_eq!(status_ssrf, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(login_response.status(), StatusCode::SERVICE_UNAVAILABLE);
     idp.set_jwks_uri_override(None).await;
 
     Ok(())
@@ -312,6 +323,77 @@ async fn test_registration_flow() -> anyhow::Result<()> {
     idp.set_use_symmetric_jwks(false).await;
 
     assert_claim_and_discovery_failures(&router, &idp).await?;
+
+    Ok(())
+}
+
+/// G6: `/auth/callback` only completes with the `state` cookie set by `/auth/login`.
+#[tokio::test]
+async fn test_callback_requires_state_cookie() -> anyhow::Result<()> {
+    let client_secret = "mock-oidc-cookie-secret";
+    let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+    let config = mock_oidc_config(&idp, client_secret);
+    let pool = PgPool::connect_lazy("postgresql://localhost/flora_test")?;
+    let router = axum::Router::new()
+        .nest("/auth", create_auth_router())
+        .with_state(make_test_state(pool, &config));
+
+    // Missing cookie: transaction is consumed and the request is rejected.
+    let (state_missing, pairs, _) = initiate_pkce_login(router.clone()).await?;
+    let code_missing = format!("code-cookie-missing-{}", Uuid::now_v7());
+    idp.register_code(
+        code_missing.clone(),
+        MockAuthorizationGrant::new(
+            "cookie-missing",
+            Some("cookie-missing@example.test".to_owned()),
+            None,
+            require_param(&pairs, "redirect_uri")?,
+            require_param(&pairs, "code_challenge")?,
+            require_param(&pairs, "nonce")?,
+        ),
+    )
+    .await;
+    let response = ServiceExt::oneshot(
+        router.clone(),
+        http::Request::builder()
+            .uri(format!(
+                "/auth/callback?code={code_missing}&state={state_missing}"
+            ))
+            .body(axum::body::Body::empty())?,
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+    // Wrong cookie on a fresh state: rejected without reaching the token endpoint.
+    let (state_wrong, pairs, _) = initiate_pkce_login(router.clone()).await?;
+    let code_wrong = format!("code-cookie-wrong-{}", Uuid::now_v7());
+    idp.register_code(
+        code_wrong.clone(),
+        MockAuthorizationGrant::new(
+            "cookie-wrong",
+            Some("cookie-wrong@example.test".to_owned()),
+            None,
+            require_param(&pairs, "redirect_uri")?,
+            require_param(&pairs, "code_challenge")?,
+            require_param(&pairs, "nonce")?,
+        ),
+    )
+    .await;
+    let response = ServiceExt::oneshot(
+        router,
+        http::Request::builder()
+            .uri(format!(
+                "/auth/callback?code={code_wrong}&state={state_wrong}"
+            ))
+            .header("cookie", "flora_oidc_state=not-the-state")
+            .body(axum::body::Body::empty())?,
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        idp.take_token_requests().await.is_empty(),
+        "cookie mismatch must not reach the token endpoint"
+    );
 
     Ok(())
 }

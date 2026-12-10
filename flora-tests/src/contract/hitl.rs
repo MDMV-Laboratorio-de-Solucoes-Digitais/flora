@@ -91,6 +91,7 @@ mod db {
                 organization_id: org.id,
                 jti: jti.clone(),
                 refresh_token_id: None,
+                id_token_hint: None,
                 client_ip: None,
                 user_agent: None,
                 expires_at: now + Duration::seconds(3600),
