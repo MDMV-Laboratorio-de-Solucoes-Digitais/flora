@@ -56,9 +56,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check bans licenses sources
 cargo build --workspace && cargo test --workspace
 python3 scripts/ci/check_gate_integrity.py            # authoritative merge-gate oracle
-python3 scripts/ci/check_gate_integrity.py --remote   # + live branch protection (needs gh + network)
+python3 scripts/ci/check_gate_integrity.py --remote   # local-only extra: live branch protection (needs gh + network); CI runs without the flag
 python3 scripts/ci/check_deploy_workflows.py && python3 scripts/ci/check_deploy_workflows.py --self-test
-cargo run -p flora-api
+cargo run -p flora-api                                # local dev only, not a CI step
 ```
 
 DB contracts need PostgreSQL 18 (`uuidv7()` in the init migration) and **both** env vars; a zero-match filtered `cargo test` still exits 0, hence the floors below:
@@ -91,7 +91,7 @@ bun run test:e2e
 
 ## Testing traps
 
-- **Gate floors are dynamic**: the oracle runs `cargo test -p flora-tests -- --ignored --list` and matches each `run_leg <label> <filter> <floor>` in `rust.yml` against `FLOORS` in `scripts/ci/check_gate_integrity.py` (currently 15 legs / 156 contracts — re-derive, don't trust a copied number; `README.md`'s count is stale). Adding/removing an ignored test requires updating `rust.yml`, `FLOORS`, and the expected count, or the oracle fails.
+- **Gate floors are dynamic**: the oracle runs `cargo test -p flora-tests -- --ignored --list` and matches each `run_leg <label> <filter> <floor>` in `rust.yml` against `FLOORS` in `scripts/ci/check_gate_integrity.py` (currently 15 legs / 156 contracts — re-derive, don't trust a copied number). Adding/removing an ignored test requires updating `rust.yml`, `FLOORS`, and the expected count, or the oracle fails.
 - **DB contracts** (`flora-tests/src/contract/*.rs`, 15 modules): `#[ignore = "requires Postgres; ..."]`, run `--ignored --test-threads=1` with both env vars set. Most share the env DB with unique fixtures (`Uuid::now_v7()`, random emails/slugs/jtis); bootstrap contracts create/drop a fresh temporary database per test.
 - **Non-DB integration** (9 modules: `cross_story, files, messaging, notifications, rbac, registration, search, tasks, workspace`) run under plain `cargo test`.
 - **Required CI checks**: `frontend-build` (`ci.yml`), `rust-build`, `db-tests`, `dependency-review` (PR-only) in `rust.yml`. Advisory: `e2e-browser`, `supply-chain-vet` (cargo-vet), OSV scan, branch-protection audit. The four Coolify deploy workflows are branch-guarded and fail closed on missing webhooks (`workflow_dispatch` is the manual backup); `mirror-to-forgejo.yml` is not required.
