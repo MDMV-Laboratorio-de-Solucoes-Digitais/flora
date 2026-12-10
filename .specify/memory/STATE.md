@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-10F (ciclo 200 — fechamento operacional Seed: drift README/AGENTS)
+
+**Atualizado:** 2026-12-10T21:45-04:00 · **session_title:** `flora - fechamento operacional Seed v0.1 (ciclo 200)` · **session_id:** `orch-20261210T2145-seed200-readme-drift` · **Alvo:** worktree `200-readme-drift` (base `github/dev@492bed37e`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**. Exceção de governança justificada: corrige falso-verde documental demonstrável (contagens hardcoded erradas pela 2ª vez).
+- **Candidato:** `DOC-200a` (GOVERNANÇA) — README sem números hardcoded de legs/contratos (fonte = oráculo `check_gate_integrity.py`) + adoção da `AGENTS.md` verificada herdada da sessão anterior. Pontuação: impacto 2 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **750/3125**.
+- **Consumidor nomeado:** leitores do README/AGENTS (SWE, operadores, agentes futuros) — contagem errada vira decisão errada de gate/release.
+- **Comando de prova:** `check_gate_integrity.py` PASS (15/156) na worktree; paths do AGENTS 36/36; `check_endpoints.py` ok=true (7×200) em 2026-12-10.
+- **DoD:** diff só docs/artefatos; tríade no PR (CI head exato + roteiro + ACR); merge em `dev` só com tríade; Tier 4 (tag `v0.39.0`, ADR-0006 passo 2, envs bootstrap, IdP real, carga 2vCPU/4GB) escalado no pacote do PR #772 — nunca executado pelo agente.
+- **Drenagem na abertura:** #772 `dev→main` GREEN (required) ⇒ fila do SWE, intocado; `impl/flora-{rp-hardening,tenant-rls,holdout}` preservadas (conteúdo já mergeado via 191/195/190); `origin/dev` Forgejo defasado (`57d8c6644`), base = `github/dev`.
+
+---
+
 # STATE — sessão 2026-12-10E (ciclo 199 — endurance dos canários CI)
 
 **Atualizado:** 2026-12-10T16:40-04:00 · **session_title:** `Flora - 199 endurance canarios CI` · **session_id:** `orch-20261210T2035Z-199-ci-canary-hardening` · **Alvo:** worktree `199-ci-canary`
