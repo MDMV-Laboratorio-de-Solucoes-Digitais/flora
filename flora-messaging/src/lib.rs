@@ -54,7 +54,7 @@ impl MessagingService {
         let start = tokio::time::Instant::now();
 
         let payload = serde_json::to_string(&msg).map_err(|e| Error::Internal(e.to_string()))?;
-        let channel = format!("org:{}:channel:{}", msg.organization_id, msg.channel_id);
+        let channel = channel_topic(&msg);
 
         let mut conn = self.redis.clone();
         let _count: i32 = redis::cmd("PUBLISH")
@@ -112,4 +112,32 @@ pub struct Message {
     pub content: String,
     /// Optional thread ID for threaded replies.
     pub thread_id: Option<Uuid>,
+}
+
+/// Pub/Sub topic for a message, always prefixed by its tenant.
+///
+/// A topic without the organization would let one tenant's subscriber receive
+/// another tenant's events, so the prefix is part of the isolation contract.
+#[must_use]
+pub fn channel_topic(msg: &Message) -> String {
+    format!("org:{}:channel:{}", msg.organization_id, msg.channel_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_topic_is_tenant_prefixed() {
+        let org = Uuid::now_v7();
+        let channel = Uuid::now_v7();
+        let msg = Message {
+            channel_id: channel,
+            organization_id: org,
+            sender_id: Uuid::now_v7(),
+            content: "hello".to_string(),
+            thread_id: None,
+        };
+        assert_eq!(channel_topic(&msg), format!("org:{org}:channel:{channel}"));
+    }
 }

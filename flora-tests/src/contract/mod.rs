@@ -15,5 +15,6 @@ pub mod ratelimit;
 pub mod rbac;
 pub mod search;
 pub mod tasks;
+pub mod tenant_isolation;
 pub mod websocket;
 pub mod workspace;

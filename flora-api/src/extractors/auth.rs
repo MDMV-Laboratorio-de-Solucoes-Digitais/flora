@@ -224,6 +224,34 @@ impl AuthExtractor {
         }
         Ok(self.organization_id)
     }
+
+    /// Proves the session organization: the user must be a member of it.
+    ///
+    /// The JWT `organization_id` is only a selector matched against the DB
+    /// session; membership in PostgreSQL is the proof. Every handler that
+    /// opens a tenant transaction should use this (or an equivalent in-tx
+    /// membership check) instead of trusting the claim alone.
+    ///
+    /// # Errors
+    ///
+    /// Returns `400` when the session has no concrete organization, `403`
+    /// when the user is not a member, and `500` when the lookup fails.
+    pub async fn require_member_org(&self, state: &AppState) -> Result<Uuid, (StatusCode, String)> {
+        let org_id = self.require_org()?;
+        match crate::tenant::ensure_session_member(state, org_id, self.user_id).await {
+            Ok(()) => Ok(org_id),
+            Err(flora_core::error::Error::Forbidden(message)) => {
+                Err((StatusCode::FORBIDDEN, message))
+            }
+            Err(error) => {
+                tracing::error!(error = %error, "membership lookup failed during authentication");
+                Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Authentication service unavailable".to_string(),
+                ))
+            }
+        }
+    }
 }
 
 impl<S> FromRequestParts<S> for AuthExtractor
@@ -350,6 +378,28 @@ mod tests {
             realtime_hub: crate::realtime::create_hub(),
             presence: Arc::new(crate::realtime::PresenceTracker::default()),
         }
+    }
+
+    #[test]
+    fn test_require_org_rejects_nil_organization() {
+        let user_id = Uuid::now_v7();
+        let claims = FloraClaims::new(
+            user_id,
+            "jti-nil-org".to_string(),
+            Uuid::nil(),
+            "user@flora.test",
+            3600,
+        );
+        let auth = AuthExtractor {
+            user_id,
+            organization_id: Uuid::nil(),
+            email: "user@flora.test".to_string(),
+            workspace_id: None,
+            claims,
+        };
+        let (status, message) = auth.require_org().unwrap_err();
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(message.contains("Organization context required"));
     }
 
     #[tokio::test]
