@@ -772,3 +772,11 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Sondas de produção em 2026-12-10: `check_endpoints.py` `ok=true` (7 probes 200; 1ª sondagem com web=0 transitório, reexecução + curl = 200). `cargo test --workspace` na sessão anterior: 208 passed/0 failed/169 ignored; Vitest server 153/153; contracts DB `tasks` 13/13, `dms` 24/24, `notes` 3/3 em PG18 fresco.
 - **`[EV]`** Drift documental fechado no ciclo: README sem contagens hardcoded (o defeito recorreu: ciclo 192 gravou "14/145", ciclo 197 elevou pisos a 15/156) + `AGENTS.md` verificada contra fontes executáveis; `check_gate_integrity.py` PASS (15/156) na worktree do ciclo.
 - **`[NV]`** CI remoto/ACR do PR do ciclo 200, merge em `dev` (tríade), atualização de #772 e ações Tier 4: merge de #772 pelo SWE, tag `v0.39.0` + SBOM, passo 2 do ADR-0006 (`flora_app` + `SECURITY DEFINER`), remoção das envs `FLORA_BOOTSTRAP__*` em produção, validação com IdP real e carga 2 vCPU/4 GB. Nenhuma ação `main`/deploy/tag executada por agente.
+
+## Estado verificado — 2026-12-10G (ciclo 201: round-trip HITL D15; append-only)
+
+- **`[EV]`** Abertura: PR #772 `dev→main` MERGED pelo SWE entre os ciclos (`github/main@8386f02b4`); zero PRs abertos; `scripts/deploy/check_endpoints.py` `ok=true` pós-merge (7 probes 200).
+- **`[EV]`** Bug D15 fechado por execução: `scripts/contract/check_hitl_receipt_roundtrip.py` contra os validadores atuais da Autonoma (import somente-leitura) → **11/11 PASS** (verify+ingest do envelope Flora; rejects Tier 4 exatos; canonical/HMAC cruzados com o vetor Rust); `--self-test` PASS; `cargo test -p flora-api hitl_receipt` 3 passed. Nenhum drift Flora→Autonoma; nenhum código de runtime alterado.
+- **`[EV]`** Divergência RT-004b: ingest atual da Autonoma normaliza `next_stage` com `.lower()` e aceita caixa alta (plano de 2026-11-21 esperava rejeição); emissor Flora já rejeita caixa alta — caminho bilateral íntegro. Registrada no bug + INBOX da Autonoma (`INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md`).
+- **`[EV]`** `check_gate_integrity.py` PASS na worktree (15 legs/156 intactos).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 201; wiring do harness no CI (runner sem árvore irmã da Autonoma — oportunidade registrada); reconciliação `main→dev` + próxima promoção são do fluxo §7 pós-merge.
