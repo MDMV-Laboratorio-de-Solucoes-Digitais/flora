@@ -69,7 +69,7 @@ See [ADR-0001](docs/adr/0001-seed-v01-mechanism-substitutions.md).
 
 Current repo state (prefer executable config over this list): Rust CI (`.github/workflows/rust.yml`) runs
 `cargo fmt --all -- --check`, strict `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo deny check bans licenses sources`, `cargo build`/`cargo test`, the gate guards
+`cargo deny check bans licenses sources`, `cargo build`/`cargo test`, the CI path-policy/canary guards, the gate guards
 (`scripts/ci/check_gate_integrity.py`, `scripts/ci/check_deploy_workflows.py`), and the DB-gated
 contract legs in `db-tests` (floors lockstep in `rust.yml` + `check_gate_integrity.py` — read the
 live leg/contract count from the oracle, never hardcode it in docs; the `ratelimit` leg also runs a Valkey service),
