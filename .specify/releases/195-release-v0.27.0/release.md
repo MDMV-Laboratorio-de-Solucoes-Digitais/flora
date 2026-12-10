@@ -1,3 +1,5 @@
+> **Superseded (2026-12-10):** this planning version was never tagged. `0.27.0` had already been used by cycle 150 and sits below the documented `0.38.0` line; see `196-release-v0.39.0`.
+
 # Release — 195 first real release (v0.27.0)
 
 - Slug: `195-release-v0.27.0`
