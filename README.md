@@ -47,7 +47,7 @@ See [ADR-0001](docs/adr/0001-seed-v01-mechanism-substitutions.md).
 - **FASE 9**: Integrations
 - **FASE 10**: AI feature flags
 - **FASE 11**: Tauri
-- **FASE 12**: Svelte 5 (frontend canônico em `apps/frontend`)
+- **FASE 12**: Svelte 5
 
 ## 🛠️ Development Methodology
 
@@ -69,7 +69,7 @@ See [ADR-0001](docs/adr/0001-seed-v01-mechanism-substitutions.md).
 
 Current repo state (prefer executable config over this list): Rust CI (`.github/workflows/rust.yml`) runs
 `cargo fmt --all -- --check`, strict `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo deny check bans licenses sources`, `cargo build`/`cargo test`, 14 DB-gated legs (145 contracts, floors lockstep in CI; the `ratelimit` leg also runs a Valkey service),
+`cargo deny check bans licenses sources`, `cargo build`/`cargo test`, 12 PostgreSQL 18 DB-gated legs (120 contracts, HITL included),
 and one informational Chromium browser smoke;
 frontend CI targets `apps/frontend` (`.github/workflows/ci.yml`). `cargo-deny` config is `deny.toml`;
 `cargo-vet` store is versioned (informational gate), and `lefthook`/`cargo-nextest` are absent.

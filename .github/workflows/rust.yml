@@ -205,19 +205,9 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-      valkey:
-        image: valkey/valkey:8-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "valkey-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     env:
       FLORA_DATABASE__POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/flora
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/flora
-      VALKEY_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
       - name: Set up Rust
@@ -249,9 +239,6 @@ jobs:
             local label="$1" filter="$2" floor="$3" log passed
             : "${FLORA_DATABASE__POSTGRES_URL:?FLORA_DATABASE__POSTGRES_URL must be set for db-tests}"
             : "${DATABASE_URL:?DATABASE_URL must be set for db-tests}"
-            if [ "$label" = "ratelimit" ]; then
-              : "${VALKEY_URL:?VALKEY_URL must be set for the ratelimit leg}"
-            fi
             log="$(mktemp)"
             echo "== $label: $filter (floor $floor) =="
             cargo test -p flora-tests "$filter" -- --ignored --test-threads=1 2>&1 | tee "$log"
@@ -278,7 +265,6 @@ jobs:
           run_leg bootstrap     contract::bootstrap::tests::db_ 13
           run_leg notes         contract::notes::db::db_     3
           run_leg hitl          contract::hitl::db::db_      3
-          run_leg ratelimit     contract::ratelimit::db_     3
       # Last step: a failing leg above means no proof is published. Fork PRs get
       # a read-only token; deploy proof is only consumed on dev/main pushes.
       - name: Publish gate proof (gate-proof/<tree>/db-tests)

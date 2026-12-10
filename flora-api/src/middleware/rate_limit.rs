@@ -17,67 +17,17 @@ use redis::aio::ConnectionManager;
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    sync::Arc,
+    time::{Duration, Instant},
 };
 use tokio::sync::RwLock;
 use tracing::warn;
-
-/// Default general-purpose budget (requests per window).
-pub const DEFAULT_GENERAL_LIMIT: usize = 100;
-/// Default general-purpose window, in seconds.
-pub const DEFAULT_GENERAL_WINDOW_SECS: u64 = 60;
-
-/// Prune trigger for the in-memory fallback.
-///
-/// Every unique client IP creates one bucket per endpoint class and expired
-/// buckets are pruned only on the next hit, so without a threshold a
-/// long-running process would accumulate every IP it ever saw. Crossing the
-/// threshold prunes all empty buckets; live buckets are never evicted.
-const IN_MEMORY_PRUNE_THRESHOLD: usize = 4_096;
-
-/// Maximum time a request may wait on Valkey before using the in-memory
-/// fallback. Bounds the latency cost when Valkey is slow or unreachable.
-const VALKEY_CHECK_TIMEOUT: Duration = Duration::from_millis(100);
-
-/// After a Valkey failure, skip Valkey for this long instead of paying the
-/// timeout on every request while it is down.
-const VALKEY_COOLDOWN: Duration = Duration::from_secs(5);
-
-/// Atomic increment-and-expire. `INCR` followed by a separate `EXPIRE`
-/// leaves a counter without TTL when the second command fails, which would
-/// block that key until an operator deletes it. `EVAL` makes both atomic and
-/// repairs a legacy key that lost its TTL.
-const VALKEY_INCR_EXPIRE_SCRIPT: &str = r"
-local current = redis.call('INCR', KEYS[1])
-if current == 1 then
-  redis.call('EXPIRE', KEYS[1], ARGV[1])
-else
-  local ttl = redis.call('TTL', KEYS[1])
-  if ttl < 0 then
-    redis.call('EXPIRE', KEYS[1], ARGV[1])
-  end
-end
-return current
-";
-
-/// One key's sliding window in the in-memory fallback.
-#[derive(Debug)]
-struct InMemoryBucket {
-    window: Duration,
-    hits: Vec<Instant>,
-}
 
 /// State for the rate limiter supporting Valkey (Redis) backend with in-memory fallback.
 #[derive(Clone)]
 pub struct RateLimiterState {
     redis: Option<ConnectionManager>,
-    in_memory: Arc<RwLock<HashMap<String, InMemoryBucket>>>,
-    /// Epoch millis until which the Valkey path is skipped; `0` means healthy.
-    valkey_cooldown_until: Arc<AtomicU64>,
+    in_memory: Arc<RwLock<HashMap<String, Vec<Instant>>>>,
     default_limit: usize,
     default_window: Duration,
     trusted_proxy_hops: u8,
@@ -90,7 +40,6 @@ impl std::fmt::Debug for RateLimiterState {
             .field("default_window", &self.default_window)
             .field("trusted_proxy_hops", &self.trusted_proxy_hops)
             .field("has_valkey", &self.redis.is_some())
-            .field("valkey_degraded", &self.valkey_degraded())
             .finish_non_exhaustive()
     }
 }
@@ -102,7 +51,6 @@ impl RateLimiterState {
         Self {
             redis: None,
             in_memory: Arc::new(RwLock::new(HashMap::new())),
-            valkey_cooldown_until: Arc::new(AtomicU64::new(0)),
             default_limit: limit,
             default_window: Duration::from_secs(window_secs),
             trusted_proxy_hops: 0,
@@ -119,15 +67,10 @@ impl RateLimiterState {
         Self {
             redis: valkey,
             in_memory: Arc::new(RwLock::new(HashMap::new())),
-            valkey_cooldown_until: Arc::new(AtomicU64::new(0)),
             default_limit: limit,
             default_window: Duration::from_secs(window_secs),
             trusted_proxy_hops: 0,
         }
-    }
-
-    fn valkey_degraded(&self) -> bool {
-        epoch_millis() < self.valkey_cooldown_until.load(Ordering::Relaxed)
     }
 
     /// Sets how many of the closest proxy hops are trusted for client-IP
@@ -141,106 +84,61 @@ impl RateLimiterState {
     /// Checks if a request for the given key is allowed under the rate limit.
     /// Returns `true` if allowed, `false` if exceeded.
     pub async fn check_rate_limit(&self, key: &str, limit: usize, window_secs: u64) -> bool {
-        // Try Valkey first if configured. EVAL keeps INCR and EXPIRE atomic so
-        // a partial failure can never mint a counter without TTL. The timeout
-        // and cooldown keep an outage from adding latency to every request.
+        // Try Valkey first if configured
         if let Some(ref conn) = self.redis {
-            let now_millis = epoch_millis();
-            if now_millis >= self.valkey_cooldown_until.load(Ordering::Relaxed) {
-                let mut conn = conn.clone();
-                let redis_key = format!("ratelimit:{key}");
-                let mut command = redis::cmd("EVAL");
-                let _ = command
-                    .arg(VALKEY_INCR_EXPIRE_SCRIPT)
-                    .arg(1)
-                    .arg(&redis_key)
-                    .arg(window_secs);
-                let query = command.query_async::<i64>(&mut conn);
+            let mut conn = conn.clone();
+            let redis_key = format!("ratelimit:{key}");
+            let count_res: redis::RedisResult<i64> = redis::cmd("INCR")
+                .arg(&redis_key)
+                .query_async(&mut conn)
+                .await;
 
-                match tokio::time::timeout(VALKEY_CHECK_TIMEOUT, query).await {
-                    Ok(Ok(count)) => {
-                        self.valkey_cooldown_until.store(0, Ordering::Relaxed);
-                        return count <= i64::try_from(limit).unwrap_or(i64::MAX);
-                    }
-                    Ok(Err(error)) => warn!(
-                        %error,
-                        "Valkey rate limit check failed, falling back to in-memory store"
-                    ),
-                    Err(_) => {
-                        warn!("Valkey rate limit check timed out, falling back to in-memory store");
-                    }
+            if let Ok(count) = count_res {
+                if count == 1 {
+                    let _: redis::RedisResult<()> = redis::cmd("EXPIRE")
+                        .arg(&redis_key)
+                        .arg(window_secs)
+                        .query_async(&mut conn)
+                        .await;
                 }
-
-                let cooldown_millis =
-                    u64::try_from(VALKEY_COOLDOWN.as_millis()).unwrap_or(u64::MAX);
-                self.valkey_cooldown_until.store(
-                    now_millis.saturating_add(cooldown_millis),
-                    Ordering::Relaxed,
-                );
+                return count <= i64::try_from(limit).unwrap_or(i64::MAX);
             }
+            warn!("Valkey rate limit check failed, falling back to in-memory store");
         }
 
         // In-memory sliding window check
         let now = Instant::now();
         let window = Duration::from_secs(window_secs);
         let mut map = self.in_memory.write().await;
+        let timestamps = map.entry(key.to_string()).or_default();
 
-        if map.len() > IN_MEMORY_PRUNE_THRESHOLD {
-            map.retain(|_, bucket| {
-                let bucket_window = bucket.window;
-                bucket
-                    .hits
-                    .retain(|&ts| now.duration_since(ts) <= bucket_window);
-                !bucket.hits.is_empty()
-            });
-        }
+        timestamps.retain(|&ts| now.duration_since(ts) <= window);
 
-        let bucket = map.entry(key.to_owned()).or_insert_with(|| InMemoryBucket {
-            window,
-            hits: Vec::new(),
-        });
-        let bucket_window = bucket.window;
-
-        bucket
-            .hits
-            .retain(|&ts| now.duration_since(ts) <= bucket_window);
-
-        let exceeded = bucket.hits.len() >= limit;
+        let exceeded = timestamps.len() >= limit;
         if !exceeded {
-            bucket.hits.push(now);
+            timestamps.push(now);
         }
         drop(map);
         !exceeded
     }
 
-    /// Cleans up expired in-memory entries, honouring each bucket's window.
+    /// Cleans up expired in-memory entries.
     pub async fn cleanup(&self) {
         let now = Instant::now();
+        let window = self.default_window;
         let mut map = self.in_memory.write().await;
 
-        map.retain(|_, bucket| {
-            let bucket_window = bucket.window;
-            bucket
-                .hits
-                .retain(|&ts| now.duration_since(ts) <= bucket_window);
-            !bucket.hits.is_empty()
+        map.retain(|_, timestamps| {
+            timestamps.retain(|&ts| now.duration_since(ts) <= window);
+            !timestamps.is_empty()
         });
     }
 }
 
 impl Default for RateLimiterState {
     fn default() -> Self {
-        Self::new(DEFAULT_GENERAL_LIMIT, DEFAULT_GENERAL_WINDOW_SECS)
+        Self::new(100, 60)
     }
-}
-
-/// Milliseconds since the Unix epoch, saturating at the numeric bounds.
-fn epoch_millis() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
-        })
 }
 
 /// Endpoint class used by the rate-limit middleware.
@@ -718,86 +616,5 @@ mod tests {
         .await?;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         Ok(())
-    }
-
-    #[tokio::test]
-    async fn cleanup_honours_each_bucket_window() {
-        let state = RateLimiterState::default();
-        let now = Instant::now();
-        let expired_at = now.checked_sub(Duration::from_secs(5)).unwrap_or(now);
-        {
-            let mut map = state.in_memory.write().await;
-            let _ = map.insert(
-                "short-window".to_owned(),
-                InMemoryBucket {
-                    window: Duration::from_secs(1),
-                    hits: vec![expired_at],
-                },
-            );
-            let _ = map.insert(
-                "long-window".to_owned(),
-                InMemoryBucket {
-                    window: Duration::from_secs(3_600),
-                    hits: vec![expired_at],
-                },
-            );
-            drop(map);
-        }
-
-        state.cleanup().await;
-
-        let (short_alive, long_alive) = {
-            let map = state.in_memory.read().await;
-            (
-                map.contains_key("short-window"),
-                map.contains_key("long-window"),
-            )
-        };
-        assert!(!short_alive);
-        assert!(
-            long_alive,
-            "a bucket inside its hourly window must survive cleanup"
-        );
-    }
-
-    #[tokio::test]
-    async fn bucket_cap_prunes_stale_entries() {
-        let state = RateLimiterState::default();
-        let now = Instant::now();
-        let expired_at = now.checked_sub(Duration::from_secs(60)).unwrap_or(now);
-        {
-            let mut map = state.in_memory.write().await;
-            for i in 0..=IN_MEMORY_PRUNE_THRESHOLD {
-                let _ = map.insert(
-                    format!("stale-{i}"),
-                    InMemoryBucket {
-                        window: Duration::from_secs(1),
-                        hits: vec![expired_at],
-                    },
-                );
-            }
-            drop(map);
-        }
-
-        assert!(state.check_rate_limit("fresh", 100, 60).await);
-
-        let (len, has_fresh) = {
-            let map = state.in_memory.read().await;
-            (map.len(), map.contains_key("fresh"))
-        };
-        assert_eq!(len, 1, "stale buckets must be pruned at the cap");
-        assert!(has_fresh);
-    }
-
-    #[test]
-    fn cooldown_marks_valkey_degraded_until_deadline() {
-        let state = RateLimiterState::default();
-        assert!(!state.valkey_degraded());
-        state
-            .valkey_cooldown_until
-            .store(epoch_millis().saturating_add(60_000), Ordering::Relaxed);
-        assert!(state.valkey_degraded());
-        state.valkey_cooldown_until.store(0, Ordering::Relaxed);
-        assert!(!state.valkey_degraded());
     }
 }
