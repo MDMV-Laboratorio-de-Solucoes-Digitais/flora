@@ -473,7 +473,7 @@ mod db {
         // even on a pooled connection that previously carried a tenant GUC.
         {
             let mut tx = pool.begin().await?;
-            set_app_role(&mut *tx).await?;
+            set_app_role(&mut tx).await?;
             let none: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tasks WHERE id = $1")
                 .bind(task_a.id)
                 .fetch_optional(&mut *tx)
