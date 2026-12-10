@@ -120,16 +120,18 @@ export class AuthState {
 				// relying on the global authState.token at request time. A future await
 				// or a non-singleton instance would otherwise send an unauthenticated
 				// POST -> backend 204 -> session never revoked.
-				await ApiClient.request('/api/v1/auth/logout', {
-					method: 'POST',
-					headers: { Authorization: `Bearer ${token}` }
-				}).then((response) => {
-					// G2: RP-initiated logout when the API returns an end-session URL.
-					const endSessionUrl = (response as { end_session_url?: string }).end_session_url;
-					if (endSessionUrl && typeof location !== 'undefined') {
-						location.assign(endSessionUrl);
+				const response = await ApiClient.request<{ end_session_url?: string }>(
+					'/api/v1/auth/logout',
+					{
+						method: 'POST',
+						headers: { Authorization: `Bearer ${token}` }
 					}
-				});
+				);
+				// G2: RP-initiated logout when the API returns an end-session URL.
+				const endSessionUrl = response.end_session_url;
+				if (endSessionUrl && typeof location !== 'undefined') {
+					location.assign(endSessionUrl);
+				}
 			} catch {
 				// Ignore: local logout must still complete.
 			}
