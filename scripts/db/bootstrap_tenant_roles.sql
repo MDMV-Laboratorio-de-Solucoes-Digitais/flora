@@ -9,12 +9,11 @@
 --   psql -v app_password="$FLORA_APP_PASSWORD" \
 --        -f scripts/db/bootstrap_tenant_roles.sql
 --
--- Do NOT point the API pool at flora_app while startup still runs sqlx
--- migrations through that pool: flora_app owns nothing and cannot write
--- _sqlx_migrations (both revoked below). Migrations must run as the migration
--- role (superuser today, or flora_owner via SET ROLE) until ADR-0006 step 2
--- separates startup migrations from the app pool. The app-pool switch is a
--- deployment/credential step (Tier 4, ADR-0006), not part of this script.
+-- Migrations may run as the migration role (superuser today, or flora_owner
+-- via SET ROLE). The runtime pool must remain superuser/BYPASSRLS until
+-- ADR-0006 step 2 separates startup migrations from the app pool and adds the
+-- SECURITY DEFINER session lookup; the API checks the runtime role at startup
+-- and fails closed otherwise. Do not point the pool at flora_app before that.
 
 \set ON_ERROR_STOP on
 
