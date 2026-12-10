@@ -37,7 +37,7 @@ redis.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http = "1.0"
 url = "2.5"
-flora-search = { version = "0.1.0", path = "../flora-search" }
+flora-search = { path = "../flora-search" }
 uuid.workspace = true
 chrono.workspace = true
 
