@@ -109,6 +109,7 @@ pub(super) fn session_for(user_id: Uuid, org_id: Uuid, jti: &str, active: bool) 
         organization_id: org_id,
         jti: jti.to_owned(),
         refresh_token_id: None,
+        id_token_hint: None,
         client_ip: None,
         user_agent: None,
         expires_at: now + Duration::seconds(3600),
