@@ -36,7 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ADAPTER_RS = REPO_ROOT / "flora-api" / "src" / "adapters" / "hitl_receipt.rs"
 
 
-def load_flora_vector() -> tuple[str, str, dict]:
+def load_flora_vector() -> tuple[str, str, str, dict]:
     """Extrai SECRET/SIGNATURE/CANONICAL do fonte Rust do emissor Flora."""
     text = ADAPTER_RS.read_text(encoding="utf-8")
 
@@ -77,6 +77,8 @@ def load_autonoma():
     import os
 
     env_root = os.environ.get("AUTONOMA_ROOT")
+    if env_root and not (Path(env_root) / "src" / "contracts" / "flora_bridge.py").exists():
+        return None  # raiz explicita invalida: falha alto, sem fallback silencioso
     candidates = [Path(env_root)] if env_root else []
     # Sobe a partir do repo (checkout principal ou worktree aninhada) ate a
     # raiz MDMV, onde fica a arvore irma MDMV-Autonoma.
@@ -91,6 +93,7 @@ def load_autonoma():
     )
     if root is None:
         return None
+    sys.dont_write_bytecode = True  # import somente-leitura: sem tocar a arvore irma
     sys.path.insert(0, str(root))
     from src.contracts.delegation_contract import verify_verification_receipt
     from src.contracts.flora_bridge import ingest_flora_hitl_receipt
@@ -203,6 +206,68 @@ def evaluate(fixture: dict, secret: str, verify, ingest, canonical: str,
         "RT-009",
         lambda m: m.update(producer_system="mdmv-autonoma"),
         "invalid_producer_system",
+    )
+
+    # RT-010: envelope incompleto (checagem de envelope precede a assinatura).
+    incomplete = {k: v for k, v in fixture.items() if k not in ("ativo_id", "artifacts_hash")}
+    v = verify(incomplete, secret=secret)
+    missing = v.get("missing_fields") or []
+    check(
+        "RT-010",
+        v.get("valid") is False
+        and v.get("reason") == "missing_required_fields"
+        and "ativo_id" in missing
+        and "artifacts_hash" in missing,
+        f"reason={v.get('reason')} missing={missing}",
+    )
+
+    # RT-011: estacao invalida (envelope precede a assinatura).
+    bad_station = {**fixture, "station": "s3_verification"}
+    v = verify(bad_station, secret=secret)
+    check(
+        "RT-011",
+        v.get("valid") is False and v.get("reason") == "invalid_station",
+        f"reason={v.get('reason')}",
+    )
+
+    # RT-012: correlacao com o esperado (fixture valida, assinatura ok).
+    v1 = verify(fixture, secret=secret, expected_work_order_id="wo-outro")
+    v2 = verify(fixture, secret=secret, expected_station="S4_MONETIZATION")
+    check(
+        "RT-012",
+        v1.get("reason") == "work_order_mismatch"
+        and v2.get("reason") == "station_mismatch",
+        f"work_order={v1.get('reason')} station={v2.get('reason')}",
+    )
+
+    # RT-013: segredo ausente.
+    v = verify(fixture, secret="")
+    check(
+        "RT-013",
+        v.get("valid") is False and v.get("reason") == "missing_hmac_secret",
+        f"reason={v.get('reason')}",
+    )
+
+    # RT-014: auditoria no ingest feliz (store falso em memoria, sem I/O).
+    events: list[tuple[str, dict]] = []
+
+    class FakeStore:
+        def append_audit_event(self, kind, payload):
+            events.append((kind, payload))
+
+    i = ingest(fixture, secret=secret, audit_store=FakeStore())
+    payload = events[0][1] if events else {}
+    check(
+        "RT-014",
+        i.get("approved") is True
+        and len(events) == 1
+        and events[0][0] == "flora_hitl_receipt_ingested"
+        and payload.get("work_order_id") == fixture["work_order_id"]
+        and payload.get("ativo_id") == fixture["ativo_id"]
+        and payload.get("operator_id") == fixture["metrics_payload"]["operator_id"]
+        and payload.get("operator_approved") is True
+        and payload.get("next_stage") == "s4_monetization",
+        f"events={len(events)} payload_keys={sorted(payload)}",
     )
     return results
 
