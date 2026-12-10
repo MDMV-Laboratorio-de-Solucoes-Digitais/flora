@@ -44,7 +44,8 @@ BEGIN
             ('notifications'),
             ('sessions'),
             ('dm_conversations'),
-            ('dm_messages')
+            ('dm_messages'),
+            ('notes')
         ) AS tables(table_name)
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', target.table_name);

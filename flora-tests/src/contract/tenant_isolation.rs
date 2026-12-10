@@ -43,7 +43,7 @@ mod db {
     const APP_ROLE: &str = "flora_rls_contract_app";
 
     /// Every tenant table the RLS migration must cover.
-    const TENANT_TABLES: [&str; 13] = [
+    const TENANT_TABLES: [&str; 14] = [
         "organizations",
         "users",
         "memberships",
@@ -57,6 +57,7 @@ mod db {
         "sessions",
         "dm_conversations",
         "dm_messages",
+        "notes",
     ];
 
     struct Seed {
