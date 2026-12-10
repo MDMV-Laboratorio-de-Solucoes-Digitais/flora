@@ -780,3 +780,10 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Divergência RT-004b: ingest atual da Autonoma normaliza `next_stage` com `.lower()` e aceita caixa alta (plano de 2026-11-21 esperava rejeição); emissor Flora já rejeita caixa alta — caminho bilateral íntegro. Registrada no bug + INBOX da Autonoma (`INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md`).
 - **`[EV]`** `check_gate_integrity.py` PASS na worktree (15 legs/156 intactos).
 - **`[NV]`** CI remoto + ACR do PR do ciclo 201; wiring do harness no CI (runner sem árvore irmã da Autonoma — oportunidade registrada); reconciliação `main→dev` + próxima promoção são do fluxo §7 pós-merge.
+
+## Estado verificado — 2026-12-10H (ciclo 202: auditoria holdout WS8 + fixes; append-only)
+
+- **`[EV]`** Equivalência impl×dev por diff de arquivos: conteúdo de `impl/flora-holdout@219d1e737` já estava na `dev` via PR #747 (ciclo 190) — arquivos holdout idênticos, exceto `support.rs` (+1 linha adaptada) e `oidc_mock.rs` (evoluído no ciclo 166). Branch preservada intocada (duplicata histórica; razão atualizada no ledger).
+- **`[EV]`** Suíte holdout reexecutada no head `bb6aa8424`: baseline **7 passed/5 FAILED** (login 503 discovery, callback issuer morto, logout coluna `id_token`, refresh pós-remoção 200, RS512 aceito). Pós-fix: plain **6/6**, ignorada PG18 **9/9**, leg auth **29/29** (nova regressão `db_refresh_after_membership_removal_rejected`, piso auth 28→29 lockstep = 157 total), unitários oidc 14 passed, fmt/clippy/oráculo PASS.
+- **`[EV]`** Fixes: refresh recheca membership (401 `SessionExpired`); verifier exige header alg == alg declarado no JWK. Adaptações de teste ao contrato entregue no ciclo 166 (mock discovery, `id_token_hint`, `end_session_url`, path via discovery).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 202; reconciliação/promoção §7 pós-merge; suíte holdout DB segue manual por desenho (3 testes puros recém-designorados rodam no gate normal).
