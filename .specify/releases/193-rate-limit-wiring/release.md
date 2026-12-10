@@ -23,3 +23,7 @@
   endpoint. Rollback: reverter o merge commit em `dev`.
 - Version bump/tag permanecem decisão do SWE; o bump documental é MINOR por
   introduzir a topologia compartilhada opt-in.
+- Follow-ups advisory (registrados, fora deste PR; sem bloqueio ACR): métrica
+  de modo degradado; teste do wiring em `create_router`; `EVALSHA`; o limiar de
+  100 ms pode armar o cooldown de 5 s num Valkey saudável mas lento (gatilho:
+  latência p95 acima de 100 ms no perfil Valkey).
