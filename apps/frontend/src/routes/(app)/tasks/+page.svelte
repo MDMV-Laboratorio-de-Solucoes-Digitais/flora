@@ -40,6 +40,7 @@
 	let successMessage = $state('');
 	let isImporting = $state(false);
 	let importInput = $state<HTMLInputElement>();
+	let importJsonInput = $state<HTMLInputElement>();
 
 	function currentUserId(): string | null {
 		const id = authState.user?.id;
@@ -304,6 +305,53 @@
 		}
 	}
 
+	async function importTasksJson(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !selectedWorkspaceId) return;
+		isImporting = true;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(await file.text()) as unknown;
+			} catch {
+				errorMessage = t['error.importTasksJsonInvalid'];
+				return;
+			}
+			const items = Array.isArray(parsed) ? parsed : (parsed as { tasks?: unknown } | null)?.tasks;
+			if (!Array.isArray(items)) {
+				errorMessage = t['error.importTasksJsonInvalid'];
+				return;
+			}
+			const summary = await ApiClient.request<{
+				imported: number;
+				skipped: number;
+				errors: Array<{ line: number; message: string }>;
+			}>('/api/v1/tasks/import/json', {
+				method: 'POST',
+				body: JSON.stringify({ workspace_id: selectedWorkspaceId, tasks: items })
+			});
+			successMessage = format('tasks.imported', {
+				imported: summary.imported,
+				skipped: summary.skipped
+			});
+			if (summary.errors.length > 0) {
+				errorMessage = summary.errors
+					.slice(0, 3)
+					.map((entry) => `L${entry.line}: ${entry.message}`)
+					.join(' · ');
+			}
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.importTasks');
+		} finally {
+			isImporting = false;
+		}
+	}
+
 	async function onWorkspaceChange(event: Event) {
 		const value = (event.currentTarget as HTMLSelectElement).value;
 		selectedWorkspaceId = value;
@@ -370,6 +418,11 @@
 					onclick={() => importInput?.click()}
 					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
 				>
+				<Button
+					variant="outline"
+					onclick={() => importJsonInput?.click()}
+					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.importJson']}</Button
+				>
 			{/if}
 			<input
 				bind:this={importInput}
@@ -378,6 +431,14 @@
 				class="sr-only"
 				aria-label={t['tasks.import']}
 				onchange={importTasks}
+			/>
+			<input
+				bind:this={importJsonInput}
+				type="file"
+				accept=".json,application/json"
+				class="sr-only"
+				aria-label={t['tasks.importJson']}
+				onchange={importTasksJson}
 			/>
 			<Button variant="outline" onclick={refresh} disabled={isLoading}>{t['tasks.refresh']}</Button>
 		</div>
