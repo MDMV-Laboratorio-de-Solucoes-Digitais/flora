@@ -7,6 +7,7 @@ import { format, t } from '../../src/lib/i18n';
 
 const ACME_ID = '11111111-1111-1111-1111-111111111111';
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR?.trim() ?? '';
+const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
 
 function runSql(sql: string): void {
 	execFileSync(
@@ -22,9 +23,28 @@ async function capture(page: Page, filename: string): Promise<void> {
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename), fullPage: true });
 }
 
-// Nome do arquivo ordena antes do seed-flow de propósito: a visita a /tasks
-// auto-seleciona a única organização e rotaciona o jti mintado (uso único);
-// o seed-flow re-aplica o smoke-session no próprio prelude (ver ciclo 188).
+// Visitar /tasks auto-seleciona a única organização e rotaciona o jti mintado
+// (uso único): ao final, re-aplicamos o smoke-session para restaurar a sessão
+// dos arquivos seguintes (password-routes roda depois deste e não se re-semeia;
+// seed-flow e workspace-export já se protegem nos próprios preludes — ciclo 188).
+function reseedAliceSession(): void {
+	execFileSync(
+		'psql',
+		[
+			'-v',
+			'ON_ERROR_STOP=1',
+			'-h',
+			'127.0.0.1',
+			'-U',
+			'postgres',
+			'-d',
+			'flora',
+			'-f',
+			path.resolve(REPO_ROOT, 'scripts/dev-smoke-session.sql')
+		],
+		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
+	);
+}
 test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 	test.setTimeout(180_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
@@ -56,4 +76,5 @@ test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 	await expect(page.getByText('L2: title is required')).toBeVisible();
 	await expect(page.getByText(validTitle)).toBeVisible();
 	await capture(page, 'import-json-success.png');
+	reseedAliceSession();
 });
