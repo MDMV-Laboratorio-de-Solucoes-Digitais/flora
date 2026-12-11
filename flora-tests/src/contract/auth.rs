@@ -1994,6 +1994,124 @@ mod db_oidc_lifecycle {
         Ok(())
     }
 
+    async fn password_login_json(
+        router: axum::Router,
+        email: &str,
+        password: &str,
+    ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
+        let body = serde_json::json!({ "email": email, "password": password }).to_string();
+        let resp = post_json(router, "/auth/password/login", body, None).await?;
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await?;
+        let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        Ok((status, json))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_password_change_clears_must_change_flag() -> anyhow::Result<()> {
+        let Some((state, _config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        // Provisioned-style user: admin-known initial password + forced rotation.
+        let uniq = Uuid::now_v7().simple().to_string();
+        let email = format!("mustchange-{uniq}@example.test");
+        let initial_password = "SenhaInicial@123456";
+        let mut provisioned = User::new(&email, "Must Change");
+        provisioned.password_hash =
+            Some(flora_core::services::PasswordService::shared().hash(initial_password)?);
+        provisioned.password_updated_at = Some(Utc::now());
+        provisioned.must_change_password = true;
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(provisioned)
+            .await?;
+        anyhow::ensure!(user.must_change_password, "seed must carry the flag");
+
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state.clone());
+        let (login_status, login_json) =
+            password_login_json(router.clone(), &email, initial_password).await?;
+        anyhow::ensure!(
+            login_status == StatusCode::OK,
+            "password login must succeed: {login_status}"
+        );
+        anyhow::ensure!(
+            login_json["must_change_password"] == true,
+            "login must signal must_change_password: {login_json}"
+        );
+        let token = login_json["session_token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing session_token"))?
+            .to_owned();
+
+        let wrong = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({
+                "current_password": "SenhaErrada@123456",
+                "new_password": "SenhaNova@12345678"
+            })
+            .to_string(),
+            Some(&token),
+        )
+        .await?;
+        anyhow::ensure!(
+            wrong.status() == StatusCode::UNAUTHORIZED,
+            "wrong current password must be 401: {}",
+            wrong.status()
+        );
+
+        let weak = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({ "current_password": initial_password, "new_password": "curta" })
+                .to_string(),
+            Some(&token),
+        )
+        .await?;
+        anyhow::ensure!(
+            weak.status() == StatusCode::UNPROCESSABLE_ENTITY,
+            "weak new password must be 422: {}",
+            weak.status()
+        );
+
+        let changed = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({
+                "current_password": initial_password,
+                "new_password": "SenhaNova@12345678"
+            })
+            .to_string(),
+            Some(&token),
+        )
+        .await?;
+        anyhow::ensure!(
+            changed.status() == StatusCode::OK,
+            "change-password must succeed: {}",
+            changed.status()
+        );
+        let bytes = axum::body::to_bytes(changed.into_body(), usize::MAX).await?;
+        let changed_json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(
+            changed_json["must_change_password"] == false,
+            "response must clear the flag: {changed_json}"
+        );
+
+        let (relogin_status, relogin_json) =
+            password_login_json(router, &email, "SenhaNova@12345678").await?;
+        anyhow::ensure!(
+            relogin_status == StatusCode::OK,
+            "relogin with rotated password must succeed: {relogin_status}"
+        );
+        anyhow::ensure!(
+            relogin_json["must_change_password"] == false,
+            "flag must stay cleared after rotation: {relogin_json}"
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
     async fn db_logout_returns_end_session_url_with_id_token_hint() -> anyhow::Result<()> {

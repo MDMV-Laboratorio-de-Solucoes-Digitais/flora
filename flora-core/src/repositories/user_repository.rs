@@ -35,7 +35,7 @@ impl PgUserRepository {
         email: &str,
     ) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE email = $1",
@@ -58,7 +58,7 @@ impl PgUserRepository {
         id: Uuid,
     ) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE id = $1",
@@ -84,7 +84,7 @@ impl PgUserRepository {
             return Ok(Vec::new());
         }
         let users = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE id = ANY($1)",
@@ -115,7 +115,7 @@ impl PgUserRepository {
             return Ok(Vec::new());
         }
         let users = sqlx::query_as::<_, User>(
-            "SELECT u.id, u.email, u.oidc_subject, u.password_hash, u.password_updated_at,
+            "SELECT u.id, u.email, u.oidc_subject, u.password_hash, u.password_updated_at, u.must_change_password,
                     u.display_name, u.avatar_url, u.profile, u.is_active, u.created_at,
                     u.updated_at
              FROM users u
@@ -168,10 +168,10 @@ impl PgUserRepository {
     /// Returns an error when the insert fails.
     pub async fn create_in_tx(&self, conn: &mut PgConnection, user: User) -> Result<User> {
         let created = sqlx::query_as::<_, User>(
-            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at,
+            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                                 display_name, avatar_url, profile, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             RETURNING id, email, oidc_subject, password_hash, password_updated_at,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                        display_name, avatar_url, profile, is_active, created_at, updated_at",
         )
         .bind(user.id)
@@ -179,6 +179,7 @@ impl PgUserRepository {
         .bind(&user.oidc_subject)
         .bind(&user.password_hash)
         .bind(user.password_updated_at)
+        .bind(user.must_change_password)
         .bind(&user.display_name)
         .bind(&user.avatar_url)
         .bind(&user.profile)
@@ -194,7 +195,7 @@ impl PgUserRepository {
 impl UserRepository for PgUserRepository {
     async fn find_by_email(&self, email: &str) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE email = $1",
@@ -208,7 +209,7 @@ impl UserRepository for PgUserRepository {
 
     async fn find_by_oidc_subject(&self, subject: &str) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE oidc_subject = $1",
@@ -222,7 +223,7 @@ impl UserRepository for PgUserRepository {
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE id = $1",
@@ -239,7 +240,7 @@ impl UserRepository for PgUserRepository {
             return Ok(Vec::new());
         }
         let users = sqlx::query_as::<_, User>(
-            "SELECT id, email, oidc_subject, password_hash, password_updated_at,
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
              FROM users
              WHERE id = ANY($1)",
@@ -253,10 +254,10 @@ impl UserRepository for PgUserRepository {
 
     async fn create(&self, user: User) -> Result<User> {
         let created = sqlx::query_as::<_, User>(
-            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at,
+            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                                 display_name, avatar_url, profile, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             RETURNING id, email, oidc_subject, password_hash, password_updated_at,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             RETURNING id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                        display_name, avatar_url, profile, is_active, created_at, updated_at",
         )
         .bind(user.id)
@@ -264,6 +265,7 @@ impl UserRepository for PgUserRepository {
         .bind(&user.oidc_subject)
         .bind(&user.password_hash)
         .bind(user.password_updated_at)
+        .bind(user.must_change_password)
         .bind(&user.display_name)
         .bind(&user.avatar_url)
         .bind(&user.profile)
@@ -283,6 +285,26 @@ impl UserRepository for PgUserRepository {
         let result = sqlx::query(
             "UPDATE users SET password_hash = $2, password_updated_at = $3
              WHERE id = $1 AND password_hash IS NULL",
+        )
+        .bind(id)
+        .bind(password_hash)
+        .bind(updated_at)
+        .execute(&self.pool)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn replace_password_hash(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+        updated_at: DateTime<Utc>,
+    ) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE users
+             SET password_hash = $2, password_updated_at = $3, must_change_password = false
+             WHERE id = $1",
         )
         .bind(id)
         .bind(password_hash)
@@ -319,7 +341,7 @@ impl UserRepository for PgUserRepository {
              SET display_name = COALESCE($2, display_name),
                  avatar_url = COALESCE($3, avatar_url)
              WHERE id = $1 AND is_active = true
-             RETURNING id, email, oidc_subject, password_hash, password_updated_at,
+             RETURNING id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                        display_name, avatar_url, profile, is_active, created_at, updated_at",
         )
         .bind(id)
