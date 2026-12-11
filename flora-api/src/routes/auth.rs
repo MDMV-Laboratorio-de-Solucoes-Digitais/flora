@@ -395,6 +395,7 @@ async fn change_password(
         return Err(Error::InvalidCredentials);
     }
     let user = user.ok_or(Error::InvalidCredentials)?;
+    let was_forced = user.must_change_password;
     let expected_hash = user
         .password_hash
         .as_deref()
@@ -403,7 +404,7 @@ async fn change_password(
     // changed yet; if the CAS below loses a concurrent rotation race, the
     // other sessions are already dead and this session can retry (spec 193).
     let session_repo = PgSessionRepository::new((*state.db_pool).clone());
-    let _revoked_count = session_repo
+    let revoked_count = session_repo
         .revoke_all_for_user_except_jti(user.id, &auth.claims.jti)
         .await?;
     let new_hash = PasswordService::shared().hash(&req.new_password)?;
@@ -413,7 +414,16 @@ async fn change_password(
     if !updated {
         return Err(Error::InvalidCredentials);
     }
-    Ok(Json(serde_json::json!({ "must_change_password": false })))
+    tracing::info!(
+        user_id = %user.id,
+        revoked_sessions = revoked_count,
+        was_forced,
+        "audit password_change_completed"
+    );
+    Ok(Json(serde_json::json!({
+        "must_change_password": false,
+        "revoked_sessions": revoked_count
+    })))
 }
 
 /// `POST /auth/logout` — Revokes the current session and returns the RP-initiated
@@ -653,7 +663,22 @@ async fn password_login(
         .as_ref()
         .and_then(|found| found.password_hash.as_deref());
     let password_ok = PasswordService::shared().verify_or_dummy(&req.password, stored_hash);
-    if !password_ok || user.as_ref().is_none_or(|found| !found.is_active) {
+    // Motivo interno para auditoria (spec 197): a resposta segue o 401 uniforme.
+    let reject_reason = if user.is_none() {
+        Some("unknown_user")
+    } else if user.as_ref().is_none_or(|found| !found.is_active) {
+        Some("inactive_user")
+    } else if !password_ok {
+        Some(if stored_hash.is_none() {
+            "no_password_hash"
+        } else {
+            "wrong_password"
+        })
+    } else {
+        None
+    };
+    if let Some(reason) = reject_reason {
+        tracing::info!(reason, "audit password_login_failed");
         return Err(Error::InvalidCredentials);
     }
     let user = user.ok_or(Error::InvalidCredentials)?;
@@ -661,6 +686,7 @@ async fn password_login(
         && state.config.bootstrap.wildcard_active()
         && !flora_core::services::try_consume_wildcard(state.db_pool.as_ref(), user.id).await?
     {
+        tracing::info!(user_id = %user.id, reason = "wildcard_consumed", "audit password_login_failed");
         return Err(Error::InvalidCredentials);
     }
 
@@ -686,6 +712,11 @@ async fn password_login(
     };
     let _session = session_repo.create(session).await?;
 
+    tracing::info!(
+        user_id = %user.id,
+        must_change_password = user.must_change_password,
+        "audit password_login_succeeded"
+    );
     let claims = FloraClaims::new(user.id, jti, Uuid::nil(), &user.email, ttl);
     let jwt = encode_token(&claims, &state.config.app.jwt_secret);
     Ok(Json(serde_json::json!({

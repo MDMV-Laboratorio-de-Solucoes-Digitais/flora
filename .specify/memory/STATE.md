@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11U (ciclo 215 — eventos de auditoria de autenticação, spec 197)
+
+**Atualizado:** 2026-12-11T20:12-04:00 · **session_title:** `flora - auditoria de eventos de autenticação (ciclo 215)` · **session_id:** `orch-20261211T2012-215-auth-audit` · **Alvo:** worktree `215-auth-audit` (base `github/dev@86bcb2b99`, spec 197)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `AUDIT-215a` (IMPLEMENTAÇÃO) — eventos estruturados de auditoria no login por senha (sucesso + motivo interno da falha, resposta 401 inalterada) e na troca de senha (contagem de revogadas + `was_forced`), com campo aditivo `revoked_sessions`. Pontuação: 3 × 5 × 2 × 5 × 5 = **750/3125**. Derrotados: import JSON (162 — ciclo próprio), axe login/dark (GOV bloqueado pelo teto após o 214), tuning de timeout do e2e (1 cancelamento isolado em medianas ~11m; sem base e adjacente a enfraquecimento proibido).
+- **Consumidor nomeado:** operador/SE diagnosticando eventos de segurança de conta (matéria-prima p/ o OTLP futuro do ROADMAP).
+- **Comando de prova:** leg `auth` **31/31** em PG18 fresco com assert novo `revoked_sessions == 1`; workspace test exit 0; clippy/fmt/oráculo PASS (**161**, piso intacto).
+- **DoD:** spec 197 com assess `go`; contrato estendido; tríade no PR. Persistência/OTLP e UI da contagem = follow-ups registrados.
+- **Abertura:** #812 OPEN drenado como fila do SWE intocada (required verdes no head; advisory e2e cancelado por timeout sem step falho — nota factual já postada no PR); zero PRs para `dev/`; prod `ok=true` 7/7 [EV] em retry; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge (a `main` pode avançar com o merge do #812 pelo SWE entre ciclos).
+
+---
+
 # STATE — sessão 2026-12-11T (ciclo 214 — axe nas rotas de senha, spec 196)
 
 **Atualizado:** 2026-12-11T18:30-04:00 · **session_title:** `flora - axe nas rotas de senha (ciclo 214)` · **session_id:** `orch-20261211T1830-214-password-axe` · **Alvo:** worktree `214-password-axe` (base `github/dev@a6b9eb620`, spec 196)
