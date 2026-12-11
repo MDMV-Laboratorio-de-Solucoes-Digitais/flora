@@ -2111,6 +2111,12 @@ mod db_oidc_lifecycle {
             "change-password via session B must succeed: {}",
             changed.status()
         );
+        let bytes = axum::body::to_bytes(changed.into_body(), usize::MAX).await?;
+        let changed_json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(
+            changed_json["revoked_sessions"] == 1,
+            "response must report the revoked session count: {changed_json}"
+        );
 
         let session_repo = PgSessionRepository::new((*state.db_pool).clone());
         let active = session_repo.find_active_by_user_id(user.id).await?;
