@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11V (ciclo 216 — importação de tarefas em JSON, spec 198)
+
+**Atualizado:** 2026-12-11T20:52-04:00 · **session_title:** `flora - importação de tarefas via JSON (ciclo 216)` · **session_id:** `orch-20261211T2052-216-tasks-import` · **Alvo:** worktree `216-tasks-import` (base `github/dev@c98030e8f`, spec 198)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMPORT-216a` (IMPLEMENTAÇÃO) — `POST /tasks/import/json` espelhando a semântica do import CSV existente (validação extraída p/ `validate_import_row` compartilhado, mesmos guardas/tx/resumo). Pontuação: 3 × 3 × 3 × 2 × 3 = **162/3125** (re-pontuado após a pesquisa revelar o CSV pronto). Derrotados: axe login/dark (GOV bloqueado pelo teto após o 214), export streaming (54), tuning de timeout do e2e (1 outlier em medianas ~11m).
+- **Consumidor nomeado:** clientes de API/scripts que criam tarefas em bulk sem montar multipart CSV.
+- **Comando de prova:** leg `tasks` **14/14** em PG18 fresco (novo JSON + CSV intacto); workspace test exit 0; clippy/fmt/oráculo PASS (**162**, piso tasks 13→14).
+- **DoD:** spec 198 com assess `go`; contrato nos dois formatos; tríade no PR. UI de import = follow-up registrado.
+- **Abertura:** zero PRs abertos; #812 MERGED pelo SWE entre ciclos (2026-12-11T20:50:12Z, `main=6706a300b`, promoção combinada 214+215 no ar); prod `ok=true` 7/7 [EV] em retry; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11U (ciclo 215 — eventos de auditoria de autenticação, spec 197)
 
 **Atualizado:** 2026-12-11T20:12-04:00 · **session_title:** `flora - auditoria de eventos de autenticação (ciclo 215)` · **session_id:** `orch-20261211T2012-215-auth-audit` · **Alvo:** worktree `215-auth-audit` (base `github/dev@86bcb2b99`, spec 197)
