@@ -247,6 +247,28 @@
 		}
 	}
 
+	async function exportWorkspace() {
+		if (!selectedWorkspaceId) return;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			const blob = await ApiClient.downloadBlob(
+				`/api/v1/workspaces/${encodeURIComponent(selectedWorkspaceId)}/export`
+			);
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement('a');
+			anchor.href = url;
+			anchor.download = `flora-workspace-${selectedWorkspaceId}-export.json`;
+			document.body.append(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 0);
+			successMessage = t['tasks.workspaceExported'];
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.exportWorkspace');
+		}
+	}
+
 	async function importTasks(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -336,6 +358,11 @@
 		<div class="flex items-center gap-2">
 			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}
 				>{t['tasks.export']}</Button
+			>
+			<Button
+				variant="outline"
+				onclick={exportWorkspace}
+				disabled={isLoading || !selectedWorkspaceId}>{t['tasks.exportWorkspace']}</Button
 			>
 			{#if canWriteTasks}
 				<Button
