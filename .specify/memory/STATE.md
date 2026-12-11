@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11O (ciclo 209 — delta de INBOX + must_change_password spec 191)
+
+**Atualizado:** 2026-12-11T13:15-04:00 · **session_title:** `flora - triagem delta INBOX + must_change_password (ciclo 209)` · **session_id:** `orch-20261211T1315-209-inbox-delta-mustchange` · **Alvo:** worktree `209-must-change-password` (base `github/dev@065b53f20`, spec 191)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `MUSTCHANGE-209a` (IMPLEMENTAÇÃO) — fecha o DEFER-1 do INBOX lights-out (qualificação 137): flag `must_change_password` backend v1 (migration + provisionamento por admin + sinal no login + `POST /auth/change-password`). Pontuação: 3 × 4 × 3 × 2 × 4 = **288/3125**. O delta de INBOX (item soberania/cloudflare) é Tier 4 de outro dono — processado por verificação + recibo no INBOX do repo dono, sem execução.
+- **Consumidor nomeado:** usuários locais provisionados por admins + admins que provisionam (credencial inicial deixa de ser permanente).
+- **Comando de prova:** leg `auth` **30/30** em PG18 fresco (contrato novo do ciclo completo); rbac 7/7; clippy/fmt/oráculo PASS (**160** total).
+- **DoD:** spec 191 com assess `go`; contrato cobrindo sinal→401→422→troca→limpo; piso lockstep; tríade no PR. UI de troca forçada = follow-up registrado.
+- **Abertura:** #793 MERGED pelo SWE entre os ciclos (#793 mergeado pelo SWE em 2026-12-11T13:09:40Z; `main` atual `d9865faeb`); zero PRs abertos ao abrir; tags=0. Reconciliação cabe ao §7 pós-merge se aplicável.
+
+---
+
 # STATE — sessão 2026-12-11N (ciclo 208 — triagem dos INBOX abertos)
 
 **Atualizado:** 2026-12-11T12:40-04:00 · **session_title:** `flora - triagem dos INBOX abertos (ciclo 208)` · **session_id:** `orch-20261211T1240-208-inbox-triage` · **Alvo:** worktree `208-inbox-triage` (base `github/dev@b71a1006f`)
