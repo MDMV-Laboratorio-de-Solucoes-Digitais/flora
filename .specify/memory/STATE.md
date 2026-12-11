@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11L (ciclo 206 — suíte client promovida ao gate required)
+
+**Atualizado:** 2026-12-11T11:10-04:00 · **session_title:** `flora - promover suite client ao gate required (ciclo 206)` · **session_id:** `orch-20261211T1110-206-client-required-gate` · **Alvo:** worktree `206-client-required-gate` (base `github/dev@c2484b8ec`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `GATE-206a` (GOVERNANÇA — falso-verde demonstrável, elegível pelo Anexo F) — executar o projeto Vitest `client` dentro do job required existente `frontend-build` (steps novos de install Chromium + test), sem trocar nome de contexto/proteção. Pontuação: 4 × 4 × 3 × 3 × 3 = **432/3125**. Derrotados: carga 2vCPU sob caps (108, fidelidade de venue baixa), import JSON (48, esforço/risco altos), streaming do export (54, sem demanda provada).
+- **Consumidor nomeado:** o próprio gate required `frontend-build` (e todo PR futuro) — fecha a superfície de falso-verde que deixou a suíte client apodrecer 9 testes sem sinal.
+- **Comando de prova:** suíte client local **15/15**; path-policy/canaries/oráculo/deploy PASS com o diff; prova definitiva = `frontend-build` verde no CI do PR com os steps novos.
+- **DoD:** diff mínimo só em `ci.yml` (+7 linhas); nenhum contexto renomeado; gate-proof segue último step; tríade no PR.
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`); comentário de escalação do ciclo 205 repostado com sucesso após 504 transitório do GitHub; tags=0. Teto de governança: exceção justificada (único GOV desde o ciclo 200, com falso-verde demonstrado).
+
+---
+
 # STATE — sessão 2026-12-11K (ciclo 205 — correção da suíte client de login)
 
 **Atualizado:** 2026-12-11T10:30-04:00 · **session_title:** `flora - correcao da suite client de login (ciclo 205)` · **session_id:** `orch-20261211T1030-205-login-client-fixes` · **Alvo:** worktree `205-login-client-fixes` (base `github/dev@2a913e525`)

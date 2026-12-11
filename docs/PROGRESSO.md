@@ -808,3 +808,11 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Sonda do projeto `client` (advisory, nunca executado nos ciclos recentes): **9 failed / 6 passed (15)** no checkout compartilhado — 5× strict-mode (`'Entrar'` também casa `'Entrar com SSO'`), 4× botão de primeira configuração nunca aparece. Causa-raiz: o redesenho da página renderiza o setup direto quando `canBootstrap` e deixou o botão num ramo `{:else}` guardado pelo próprio `canBootstrap` (inalcançável); testes seguiam o fluxo antigo de clique.
 - **`[EV]`** Pós-fix na worktree do ciclo: `client` **15/15 passed**, `server` 153/153, `svelte-check` 0/0, lint limpo. Bloco morto removido da página + chaves i18n órfãs (`auth.login.newInstall`, `auth.login.firstSetup`) removidas (0 referências restantes).
 - **`[NV]`** CI remoto + ACR do PR do ciclo 205. Recomendação registrada (decisão SWE, não executada): promover o projeto `client` ao job required `frontend-build` — foi exatamente a ausência de gate que deixou a suíte apodrecer.
+
+## Estado verificado — 2026-12-11L (ciclo 206: suíte client promovida ao gate required; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z); comentário de escalação do ciclo 205 repostado com sucesso após janela de HTTP 504 do GitHub; tags v* = 0.
+- **`[EV]`** Diagnóstico Anexo F: `GATE-206a` (GOVERNANÇA por falso-verde demonstrável, 432/3125) — a suíte client estava vermelha (9/15) com o required `frontend-build` verde, porque só o projeto `server` roda no job.
+- **`[EV]`** Mudança mínima em `.github/workflows/ci.yml` (+7 linhas): steps "Install Chromium (browser tests)" (`bunx playwright install --with-deps chromium`, padrão do job `e2e-browser`) e "Unit tests (client, headless Chromium)" dentro do job required existente, gate-proof preservado como último step; nenhum contexto renomeado.
+- **`[EV]`** Local na worktree: projeto client **15/15 passed**; `check_ci_path_policy.py`, `check_ci_canaries.py` (+`--self-test`), `check_gate_integrity.py` (159 total) e `check_deploy_workflows.py` todos PASS com o diff aplicado.
+- **`[NV]`** Primeira execução do browser mode em runner CI (install do Chromium + suíte no `frontend-build`) — provada pelo CI do PR; flakiness de primeira exposição é o risco aceito e reversível por revert.
