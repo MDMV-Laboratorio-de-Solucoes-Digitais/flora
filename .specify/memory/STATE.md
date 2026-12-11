@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11Q (ciclo 211 — revogação de sessões na troca de senha, spec 193)
+
+**Atualizado:** 2026-12-11T15:55-04:00 · **session_title:** `flora - revogação de sessões na troca de senha (ciclo 211)` · **session_id:** `orch-20261211T1555-211-session-revocation` · **Alvo:** worktree `211-session-revocation` (base `github/dev@d464b18b2`, spec 193)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `REVOK-211a` (IMPLEMENTAÇÃO) — fecha a limitação v1 da spec 191 e o advisory verify→replace da ACR #795: revogar as demais sessões antes de rotacionar + CAS no `replace_password_hash`. Pontuação: 3 × 4 × 2 × 4 × 4 = **384/3125** (placar do ciclo 210). Derrotado: troca voluntária em settings (288).
+- **Consumidor nomeado:** usuários que rotacionam a credencial (sessões pré-troca — inclusive as do admin provisionador — morrem na troca).
+- **Comando de prova:** leg `auth` **31/31** em PG18 fresco (contrato novo: alheia 401 no refresh, atual 200, 1 ativa; CAS direto); workspace test exit 0; clippy/fmt/oráculo PASS (**161** total).
+- **DoD:** spec 193 com assess `go`; contrato cobrindo revogação+CAS; piso lockstep; tríade no PR.
+- **Abertura:** zero PRs abertos; #800 MERGED pelo SWE entre ciclos (2026-12-11T15:54:52Z, `main=0192fbae4`); prod `ok=true` 7/7 [EV] em retry (timeout web transitório na 1ª sonda); INBOX sem delta desde o 210; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11P (ciclo 210 — UI de troca forçada de senha, spec 192)
 
 **Atualizado:** 2026-12-11T14:44-04:00 · **session_title:** `flora - troca forçada de senha no frontend (ciclo 210)` · **session_id:** `orch-20261211T1444-210-forced-password-ui` · **Alvo:** worktree `210-forced-password-ui` (base `github/dev@7b13fa0a4`, spec 192)
