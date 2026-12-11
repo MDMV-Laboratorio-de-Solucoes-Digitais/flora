@@ -1,11 +1,14 @@
 import { ApiClient } from '$lib/api/client';
 
+export type AuthMethod = 'password' | 'oidc';
+
 type StoredAuth = {
 	token: string | null;
 	user: Record<string, unknown> | null;
 	organizationId: string | null;
 	workspaceId: string | null;
 	hasPendingPasswordChange: boolean;
+	authMethod: AuthMethod | null;
 };
 
 const STORAGE_KEY = 'flora.auth.v1';
@@ -21,7 +24,8 @@ function loadStoredAuth(): StoredAuth {
 			user: null,
 			organizationId: null,
 			workspaceId: null,
-			hasPendingPasswordChange: false
+			hasPendingPasswordChange: false,
+			authMethod: null
 		};
 	}
 	try {
@@ -32,7 +36,8 @@ function loadStoredAuth(): StoredAuth {
 				user: null,
 				organizationId: null,
 				workspaceId: null,
-				hasPendingPasswordChange: false
+				hasPendingPasswordChange: false,
+				authMethod: null
 			};
 		const parsed = JSON.parse(raw) as Partial<StoredAuth>;
 		return {
@@ -40,7 +45,9 @@ function loadStoredAuth(): StoredAuth {
 			user: parsed.user && typeof parsed.user === 'object' ? parsed.user : null,
 			organizationId: typeof parsed.organizationId === 'string' ? parsed.organizationId : null,
 			workspaceId: typeof parsed.workspaceId === 'string' ? parsed.workspaceId : null,
-			hasPendingPasswordChange: parsed.hasPendingPasswordChange === true
+			hasPendingPasswordChange: parsed.hasPendingPasswordChange === true,
+			authMethod:
+				parsed.authMethod === 'password' || parsed.authMethod === 'oidc' ? parsed.authMethod : null
 		};
 	} catch {
 		return {
@@ -48,7 +55,8 @@ function loadStoredAuth(): StoredAuth {
 			user: null,
 			organizationId: null,
 			workspaceId: null,
-			hasPendingPasswordChange: false
+			hasPendingPasswordChange: false,
+			authMethod: null
 		};
 	}
 }
@@ -59,6 +67,7 @@ export class AuthState {
 	organizationId = $state<string | null>(null);
 	workspaceId = $state<string | null>(null);
 	hasPendingPasswordChange = $state(false);
+	authMethod = $state<AuthMethod | null>(null);
 	isAuthenticated = $state(false);
 	isSessionLocked = $state(false);
 	isInvalidated = $state(false);
@@ -71,6 +80,7 @@ export class AuthState {
 		this.organizationId = stored.organizationId;
 		this.workspaceId = stored.workspaceId;
 		this.hasPendingPasswordChange = stored.hasPendingPasswordChange;
+		this.authMethod = stored.authMethod;
 		this.isAuthenticated = Boolean(stored.token);
 	}
 
@@ -81,7 +91,8 @@ export class AuthState {
 			user: this.user,
 			organizationId: this.organizationId,
 			workspaceId: this.workspaceId,
-			hasPendingPasswordChange: this.hasPendingPasswordChange
+			hasPendingPasswordChange: this.hasPendingPasswordChange,
+			authMethod: this.authMethod
 		};
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -94,12 +105,14 @@ export class AuthState {
 		token: string,
 		user: Record<string, unknown>,
 		organizationId: string | null = null,
-		hasPendingPasswordChange = false
+		hasPendingPasswordChange = false,
+		authMethod: AuthMethod | null = null
 	) {
 		this.token = token;
 		this.user = user;
 		this.organizationId = organizationId;
 		this.hasPendingPasswordChange = hasPendingPasswordChange;
+		this.authMethod = authMethod;
 		this.isAuthenticated = true;
 		this.isSessionLocked = false;
 		this.isInvalidated = false;
@@ -110,8 +123,14 @@ export class AuthState {
 		this.persist();
 	}
 
-	setSession(token: string, user: Record<string, unknown>, organizationId: string | null = null) {
-		this.login(token, user, organizationId);
+	setSession(
+		token: string,
+		user: Record<string, unknown>,
+		organizationId: string | null = null,
+		hasPendingPasswordChange = false,
+		authMethod: AuthMethod | null = null
+	) {
+		this.login(token, user, organizationId, hasPendingPasswordChange, authMethod);
 	}
 
 	setOrganization(token: string, organizationId: string) {
@@ -177,6 +196,7 @@ export class AuthState {
 		this.organizationId = null;
 		this.workspaceId = null;
 		this.hasPendingPasswordChange = false;
+		this.authMethod = null;
 		this.isAuthenticated = false;
 		this.isSessionLocked = false;
 		if (this.gracePeriodTimeout) {

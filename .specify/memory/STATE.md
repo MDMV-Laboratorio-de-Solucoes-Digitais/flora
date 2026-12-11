@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11R (ciclo 212 — troca voluntária de senha em settings, spec 194)
+
+**Atualizado:** 2026-12-11T16:53-04:00 · **session_title:** `flora - troca voluntária de senha em settings (ciclo 212)` · **session_id:** `orch-20261211T1653-212-settings-password` · **Alvo:** worktree `212-settings-password` (base `github/dev@b5447a612`, spec 194)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SETTINGS-212a` (IMPLEMENTAÇÃO) — fecha o follow-up de troca voluntária (specs 191/192): seção "Senha" em settings para sessões por senha, reusando o form da 192 extraído como `PasswordChangeForm`; `AuthState` persiste o método de login. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125** (derrotado por dependência nos ciclos 210/211; agora destravado pelas specs 192+193).
+- **Consumidor nomeado:** qualquer usuário com senha local que queira rotacionar por iniciativa própria.
+- **Comando de prova:** suítes frontend verdes + captura real `CAPTURE PASS` (login sinalizado → forçada → org → settings → voluntária → confirmação); server 153/153, client 29/29.
+- **DoD:** spec 194 com assess `go`; extração sem regressão na página forçada; seção só p/ método `password`; tríade no PR.
+- **Abertura:** zero PRs abertos; #803 MERGED pelo SWE entre ciclos (2026-12-11T16:52:49Z, `main=4d138068f`); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11Q (ciclo 211 — revogação de sessões na troca de senha, spec 193)
 
 **Atualizado:** 2026-12-11T15:55-04:00 · **session_title:** `flora - revogação de sessões na troca de senha (ciclo 211)` · **session_id:** `orch-20261211T1555-211-session-revocation` · **Alvo:** worktree `211-session-revocation` (base `github/dev@d464b18b2`, spec 193)

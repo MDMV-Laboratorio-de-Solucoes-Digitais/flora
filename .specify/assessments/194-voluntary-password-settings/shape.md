@@ -1,0 +1,7 @@
+# Shape — 194 troca voluntária de senha em settings
+
+1. **Extração:** form da página de troca forçada vira `$lib/components/auth/PasswordChangeForm.svelte` (estado/validações/submit fetch direto; sucesso limpa campos e chama `onsuccess`); a página `(auth)/change-password` mantém guards/Card e passa `onsuccess` = limpar flag + navegar ao destino normal. Comportamento e textos idênticos.
+2. **Método de login:** `AuthState` ganha `authMethod: 'password' | 'oidc' | null` persistido; `login(..., authMethod)` opcional; login por senha e bootstrap passam `'password'`, callback OIDC passa `'oidc'`; `logout` zera; payloads antigos leem `null`.
+3. **Seção:** `$lib/components/settings/PasswordChangeSettings.svelte` no padrão das seções (section/h2/descrição avisando o encerramento das demais sessões), renderizada em settings apenas quando `authMethod === 'password'`; sucesso local mostra `role="status"` "Senha alterada com sucesso." sem navegar.
+4. **Testes client:** seção presente p/ senha e ausente p/ oidc/null; mismatch sem rede; sucesso chama endpoint com Bearer e confirma na página; persistência do método no `AuthState`; regressão da página forçada coberta pela suíte existente (placeholders inalterados) + assert do método no teste de login sinalizado.
+5. **Captura real headless:** login por senha → settings → seção visível → troca → confirmação + relogin com a nova senha (script versionado, mesmo molde do ciclo 210).
