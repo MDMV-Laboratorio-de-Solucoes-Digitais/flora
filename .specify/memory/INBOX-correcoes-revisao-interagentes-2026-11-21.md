@@ -17,3 +17,9 @@ PR reviewable com os testes round-trip e de papel; gate do repo verde; `[NV]` em
 ## [NV]
 
 Round-trip ao vivo, passkey/WebAuthn/IdP, URLs/credenciais de staging.
+
+## Disposição — ciclo 208 (2026-12-11, append-only)
+
+1. **D15 (HITL unilateral)** — RESOLVIDO: produtor entregue no ciclo 120 (`HitlReceiptPort` + adapter HMAC + endpoint RBAC com `operator_id` da sessão) e verificação round-trip executada no ciclo 201 (RT-001…014 contra os validadores atuais da Autonoma, 16/16 PASS); bug marcado aplicada/verificada. Divergência RT-004b (leniência de caixa do ingest da Autonoma) delegada em `INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md` (Autonoma).
+2. **D11 (wildcard)** — RESOLVIDO: seleção restrita a admin (`find_wildcard_admin`), consumo one-shot persistente (`try_consume_wildcard`), expiração 2026-11-29 executada em código (ADR-0007, ciclo 197 — seletor rejeitado em validação e no login). Remoção das envs em produção: registrada como feita em 2026-11-23 no `docs/PROGRESSO.md` do Flora; confirmação final de login por e-mail real segue [NV] operacional do SWE (item na delegação consolidada).
+3. **MINOR Zitadel/passkey** — RESOLVIDO documentalmente: ADR-0008 (2026-11-22) com os quatro gates de reentrada; nenhuma promessa de não-repúdio sem WebAuthn verificada.
