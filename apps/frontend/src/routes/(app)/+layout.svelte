@@ -59,6 +59,10 @@
 			void goto('/login');
 			return;
 		}
+		if (authState.hasPendingPasswordChange) {
+			void goto('/change-password');
+			return;
+		}
 		const path = page.url.pathname;
 		if (path !== '/select-org' && !authState.organizationId) {
 			void goto('/select-org');
@@ -92,6 +96,7 @@
 		void authState.isAuthenticated;
 		void authState.token;
 		void authState.organizationId;
+		void authState.hasPendingPasswordChange;
 		enforceAuth();
 	});
 
