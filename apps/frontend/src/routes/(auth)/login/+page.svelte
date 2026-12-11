@@ -318,18 +318,6 @@
 				<Button variant="outline" class="w-full" onclick={handleSso} disabled={isSubmitting}
 					>{t['auth.login.sso']}</Button
 				>
-				{#if canBootstrap}
-					<div class="mt-4 text-center text-sm text-muted-foreground">
-						{t['auth.login.newInstall']}
-						<button
-							type="button"
-							onclick={toggleSetup}
-							class="text-primary underline-offset-4 hover:underline"
-						>
-							{t['auth.login.firstSetup']}
-						</button>
-					</div>
-				{/if}
 			</CardFooter>
 		{/if}
 		{#if errorMessage}
