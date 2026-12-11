@@ -258,6 +258,10 @@ export const t = {
 
 	// Configurações
 	'settings.title': 'Configurações e administração',
+	'settings.password.title': 'Senha',
+	'settings.password.description':
+		'Troque sua senha local. As demais sessões serão encerradas ao trocar.',
+	'settings.passwordChanged': 'Senha alterada com sucesso.',
 
 	// Tema e aparência
 	'theme.title': 'Aparência',

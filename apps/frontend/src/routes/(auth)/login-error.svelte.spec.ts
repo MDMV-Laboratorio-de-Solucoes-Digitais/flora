@@ -300,8 +300,10 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		expect(goto).not.toHaveBeenCalledWith('/select-org');
 		const stored = JSON.parse(localStorage.getItem('flora.auth.v1') ?? '{}') as {
 			hasPendingPasswordChange?: unknown;
+			authMethod?: unknown;
 		};
 		expect(stored.hasPendingPasswordChange).toBe(true);
+		expect(stored.authMethod).toBe('password');
 	});
 
 	it('oculta o formulário quando a consulta de status falha na rede', async () => {
