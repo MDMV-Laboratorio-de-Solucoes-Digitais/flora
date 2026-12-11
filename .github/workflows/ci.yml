@@ -48,6 +48,13 @@ jobs:
         run: bun run lint
       - name: Unit tests (server)
         run: bun run test:unit -- --run --project server
+      # 206: the browser-mode (client) project joins the required job — it rotted
+      # unseen while advisory-only (9 red tests found in cycle 205). Same
+      # Chromium install pattern as the e2e-browser job in rust.yml.
+      - name: Install Chromium (browser tests)
+        run: bunx playwright install --with-deps chromium
+      - name: Unit tests (client, headless Chromium)
+        run: bun run test:unit -- --run --project client
       - name: Build
         run: bun run build
       # Last step: a failing step above means no proof is published. Fork PRs get
