@@ -73,8 +73,6 @@ export const t = {
 	'auth.login.passwordPlaceholder': 'Senha',
 	'auth.login.submit': 'Entrar',
 	'auth.login.sso': 'Entrar com SSO',
-	'auth.login.newInstall': 'É uma instalação nova?',
-	'auth.login.firstSetup': 'Fazer primeira configuração',
 	'auth.callback.authenticating': 'Autenticando...',
 
 	// Navegação / layout do app

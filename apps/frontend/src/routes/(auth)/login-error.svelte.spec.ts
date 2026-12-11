@@ -77,7 +77,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		render(LoginPage);
 		await page.getByPlaceholder(t['auth.login.emailPlaceholder']).fill('luis.granja@mdmv.com.br');
 		await page.getByPlaceholder(t['auth.login.passwordPlaceholder']).fill('senha-muito-forte-123');
-		await page.getByRole('button', { name: t['auth.login.submit'] }).click();
+		await page.getByRole('button', { name: t['auth.login.submit'], exact: true }).click();
 
 		await vi.waitFor(() => expect(authState.token).toBe('jwt-local'));
 		expect(authState.isAuthenticated).toBe(true);
@@ -102,7 +102,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		render(LoginPage);
 		await page.getByPlaceholder(t['auth.login.emailPlaceholder']).fill('luis.granja@mdmv.com.br');
 		await page.getByPlaceholder(t['auth.login.passwordPlaceholder']).fill('senha-errada-123');
-		await page.getByRole('button', { name: t['auth.login.submit'] }).click();
+		await page.getByRole('button', { name: t['auth.login.submit'], exact: true }).click();
 
 		await expect
 			.element(page.getByText(errorMessagePattern('error.invalidCredentials')))
@@ -118,7 +118,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		});
 
 		render(LoginPage);
-		await page.getByRole('button', { name: t['auth.login.submit'] }).click();
+		await page.getByRole('button', { name: t['auth.login.submit'], exact: true }).click();
 
 		await expect
 			.element(page.getByText(errorMessagePattern('error.oidcUnavailable')))
@@ -132,7 +132,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		});
 
 		render(LoginPage);
-		await page.getByRole('button', { name: t['auth.login.submit'] }).click();
+		await page.getByRole('button', { name: t['auth.login.submit'], exact: true }).click();
 
 		await expect
 			.element(page.getByText(errorMessagePattern('error.rateLimited')))
@@ -146,7 +146,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		});
 
 		render(LoginPage);
-		await page.getByRole('button', { name: t['auth.login.submit'] }).click();
+		await page.getByRole('button', { name: t['auth.login.submit'], exact: true }).click();
 
 		await expect
 			.element(page.getByText(errorMessagePattern('error.serverUnavailable')))
@@ -169,7 +169,6 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		});
 
 		render(LoginPage);
-		await page.getByRole('button', { name: t['auth.login.firstSetup'] }).click();
 		await page
 			.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder'])
 			.fill('SenhaAdministrador@123');
@@ -197,7 +196,6 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		});
 
 		render(LoginPage);
-		await page.getByRole('button', { name: t['auth.login.firstSetup'] }).click();
 		await page
 			.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder'])
 			.fill('SenhaAdministrador@123');
@@ -205,8 +203,8 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 		await expect.element(page.getByText(errorMessagePattern('error.conflict'))).toBeInTheDocument();
 		await expect
-			.element(page.getByRole('button', { name: t['auth.login.firstSetup'] }))
-			.not.toBeInTheDocument();
+			.element(page.getByRole('button', { name: t['auth.login.submit'], exact: true }))
+			.toBeInTheDocument();
 		expect(authState.isAuthenticated).toBe(false);
 		expect(goto).not.toHaveBeenCalled();
 		expect(wasStatusFetched(fetchSpy)).toBe(true);
@@ -219,7 +217,6 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		});
 
 		render(LoginPage);
-		await page.getByRole('button', { name: t['auth.login.firstSetup'] }).click();
 		await page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']).fill('curta');
 		await page.getByRole('button', { name: t['auth.setup.submit'] }).click();
 
@@ -228,7 +225,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 			.toBeInTheDocument();
 	});
 
-	it('mostra o link de primeira configuração somente quando a instalação está vazia', async () => {
+	it('mostra o formulário de primeira configuração quando a instalação está vazia', async () => {
 		const fetchSpy = stubFetch((url) => {
 			if (url.includes(STATUS_PATH)) return statusResponse(true);
 			return jsonResponse({}, 200);
@@ -237,7 +234,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		render(LoginPage);
 
 		await expect
-			.element(page.getByRole('button', { name: t['auth.login.firstSetup'] }))
+			.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
 			.toBeInTheDocument();
 		await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
 		const [url, init] = callTo(fetchSpy, STATUS_PATH);
@@ -246,7 +243,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		expect(init?.headers).toBeUndefined();
 	});
 
-	it('oculta o link quando a instalação já foi configurada', async () => {
+	it('oculta o formulário de configuração quando a instalação já foi configurada', async () => {
 		const fetchSpy = stubFetch((url) => {
 			if (url.includes(STATUS_PATH)) return statusResponse(false);
 			return jsonResponse({}, 200);
@@ -256,12 +253,12 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 		await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
 		await expect
-			.element(page.getByRole('button', { name: t['auth.login.firstSetup'] }))
+			.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
 			.not.toBeInTheDocument();
 	});
 
 	it.each([404, 405, 503])(
-		'oculta o link quando o status responde %i (fail closed)',
+		'oculta o formulário quando o status responde %i (fail closed)',
 		async (status) => {
 			const fetchSpy = stubFetch((url) => {
 				if (url.includes(STATUS_PATH)) return jsonResponse({ error: 'unavailable' }, status);
@@ -272,12 +269,12 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 			await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
 			await expect
-				.element(page.getByRole('button', { name: t['auth.login.firstSetup'] }))
+				.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
 				.not.toBeInTheDocument();
 		}
 	);
 
-	it('oculta o link quando a consulta de status falha na rede', async () => {
+	it('oculta o formulário quando a consulta de status falha na rede', async () => {
 		const fetchSpy = stubFetch((url) => {
 			if (url.includes(STATUS_PATH)) throw new Error('offline');
 			return jsonResponse({}, 200);
@@ -287,7 +284,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 		await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
 		await expect
-			.element(page.getByRole('button', { name: t['auth.login.firstSetup'] }))
+			.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
 			.not.toBeInTheDocument();
 	});
 });
