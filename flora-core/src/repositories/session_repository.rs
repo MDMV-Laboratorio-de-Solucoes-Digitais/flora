@@ -193,6 +193,19 @@ impl SessionRepository for PgSessionRepository {
         Ok(())
     }
 
+    async fn revoke_all_for_user_except_jti(&self, user_id: Uuid, except_jti: &str) -> Result<u64> {
+        let result = sqlx::query(
+            "UPDATE sessions SET is_active = false
+             WHERE user_id = $1 AND jti <> $2 AND is_active = true",
+        )
+        .bind(user_id)
+        .bind(except_jti)
+        .execute(&self.pool)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected())
+    }
+
     async fn revoke_for_user_and_organization(
         &self,
         user_id: Uuid,

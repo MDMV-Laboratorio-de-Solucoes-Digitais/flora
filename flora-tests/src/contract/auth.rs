@@ -2007,6 +2007,146 @@ mod db_oidc_lifecycle {
         Ok((status, json))
     }
 
+    async fn assert_replace_password_hash_cas(
+        user_repo: &PgUserRepository,
+        uniq: &str,
+        initial_password: &str,
+    ) -> anyhow::Result<()> {
+        // CAS no repositório: hash esperado velho não grava nada; o certo grava e limpa o flag.
+        let cas_email = format!("revoke-cas-{uniq}@example.test");
+        let cas_hash1 = flora_core::services::PasswordService::shared().hash(initial_password)?;
+        let mut cas_user = User::new(&cas_email, "Cas User");
+        cas_user.password_hash = Some(cas_hash1.clone());
+        cas_user.must_change_password = true;
+        let cas_created = user_repo.create(cas_user).await?;
+        let cas_hash2 =
+            flora_core::services::PasswordService::shared().hash("SenhaNova@12345678")?;
+        let stale_swap = user_repo
+            .replace_password_hash(cas_created.id, "stale-hash-value", &cas_hash2, Utc::now())
+            .await?;
+        anyhow::ensure!(!stale_swap, "CAS with stale expected hash must not update");
+        let after_stale = user_repo
+            .find_by_id(cas_created.id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("cas user vanished"))?;
+        anyhow::ensure!(
+            after_stale.password_hash.as_deref() == Some(cas_hash1.as_str())
+                && after_stale.must_change_password,
+            "stale CAS must leave hash and flag untouched"
+        );
+        let swapped = user_repo
+            .replace_password_hash(cas_created.id, &cas_hash1, &cas_hash2, Utc::now())
+            .await?;
+        anyhow::ensure!(swapped, "CAS with the stored hash must update");
+        let after_swap = user_repo
+            .find_by_id(cas_created.id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("cas user vanished"))?;
+        anyhow::ensure!(
+            after_swap.password_hash.as_deref() == Some(cas_hash2.as_str())
+                && !after_swap.must_change_password,
+            "successful CAS must store the new hash and clear the flag"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_password_change_revokes_other_sessions() -> anyhow::Result<()> {
+        let Some((state, _config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        let uniq = Uuid::now_v7().simple().to_string();
+        let email = format!("revoke-{uniq}@example.test");
+        let initial_password = "SenhaInicial@123456";
+        let mut provisioned = User::new(&email, "Revoke Sessions");
+        provisioned.password_hash =
+            Some(flora_core::services::PasswordService::shared().hash(initial_password)?);
+        provisioned.password_updated_at = Some(Utc::now());
+        provisioned.must_change_password = true;
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let user = user_repo.create(provisioned).await?;
+
+        assert_replace_password_hash_cas(&user_repo, &uniq, initial_password).await?;
+
+        // Duas sessões vivas do mesmo usuário; a troca acontece pela sessão B.
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state.clone());
+        let (status_a, login_a) =
+            password_login_json(router.clone(), &email, initial_password).await?;
+        let (status_b, login_b) =
+            password_login_json(router.clone(), &email, initial_password).await?;
+        anyhow::ensure!(
+            status_a == StatusCode::OK && status_b == StatusCode::OK,
+            "both logins must succeed"
+        );
+        let token_a = login_a["session_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let token_b = login_b["session_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        anyhow::ensure!(
+            !token_a.is_empty() && token_a != token_b,
+            "the two logins must mint distinct sessions"
+        );
+
+        let changed = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({
+                "current_password": initial_password,
+                "new_password": "SenhaNova@12345678"
+            })
+            .to_string(),
+            Some(&token_b),
+        )
+        .await?;
+        anyhow::ensure!(
+            changed.status() == StatusCode::OK,
+            "change-password via session B must succeed: {}",
+            changed.status()
+        );
+
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let active = session_repo.find_active_by_user_id(user.id).await?;
+        anyhow::ensure!(
+            active.len() == 1,
+            "exactly one active session must survive rotation, got {}",
+            active.len()
+        );
+
+        let refresh_a = post_json(
+            router.clone(),
+            "/auth/refresh",
+            serde_json::json!({ "session_token": token_a }).to_string(),
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            refresh_a.status() == StatusCode::UNAUTHORIZED,
+            "revoked session A must not refresh: {}",
+            refresh_a.status()
+        );
+        let refresh_b = post_json(
+            router,
+            "/auth/refresh",
+            serde_json::json!({ "session_token": token_b }).to_string(),
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            refresh_b.status() == StatusCode::OK,
+            "rotating session B must still refresh: {}",
+            refresh_b.status()
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
     async fn db_password_change_clears_must_change_flag() -> anyhow::Result<()> {

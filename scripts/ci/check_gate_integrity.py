@@ -40,7 +40,7 @@ ALLOWED_JOB_IF = {
 }
 
 FLOORS = {
-    "auth": 30,
+    "auth": 31,
     "messaging": 14,
     "dms": 24,
     "websocket": 12,

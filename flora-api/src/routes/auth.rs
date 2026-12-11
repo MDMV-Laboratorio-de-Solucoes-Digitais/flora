@@ -374,10 +374,11 @@ async fn callback(
 ///
 /// Requires a verified session. The current password must match the stored
 /// hash (dummy-verified, so unknown/OIDC-only accounts get the same 401) and
-/// the new password must satisfy the shared policy; on success the hash is
-/// replaced and `must_change_password` cleared atomically (spec 191). The
-/// current session stays valid — the caller just proved possession of the
-/// old credential (full session revocation on rotation is a follow-up).
+/// the new password must satisfy the shared policy. On success every other
+/// session of the user is revoked first (spec 193), then the hash is
+/// replaced with a compare-and-swap on the verified hash and
+/// `must_change_password` cleared atomically (spec 191). The current session
+/// stays valid — the caller just proved possession of the old credential.
 async fn change_password(
     State(state): State<AppState>,
     auth: AuthExtractor,
@@ -394,9 +395,20 @@ async fn change_password(
         return Err(Error::InvalidCredentials);
     }
     let user = user.ok_or(Error::InvalidCredentials)?;
+    let expected_hash = user
+        .password_hash
+        .as_deref()
+        .ok_or(Error::InvalidCredentials)?;
+    // Revoke every other session before rotating: if this fails, nothing has
+    // changed yet; if the CAS below loses a concurrent rotation race, the
+    // other sessions are already dead and this session can retry (spec 193).
+    let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+    let _revoked_count = session_repo
+        .revoke_all_for_user_except_jti(user.id, &auth.claims.jti)
+        .await?;
     let new_hash = PasswordService::shared().hash(&req.new_password)?;
     let updated = user_repo
-        .replace_password_hash(user.id, &new_hash, chrono::Utc::now())
+        .replace_password_hash(user.id, expected_hash, &new_hash, chrono::Utc::now())
         .await?;
     if !updated {
         return Err(Error::InvalidCredentials);
