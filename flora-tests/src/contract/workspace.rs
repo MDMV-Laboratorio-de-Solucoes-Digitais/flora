@@ -15,15 +15,20 @@ mod db {
     use flora_api::state::AppState;
     use flora_core::config::Config;
     use flora_core::migrations::run_migrations;
-    use flora_core::models::{Membership, Organization, Role, Session, User, Workspace};
+    use flora_core::models::{
+        Channel, ChannelType, File, Membership, Message, Note, Organization, Role, Session, Task,
+        User, Workspace,
+    };
     use flora_core::repositories::{
-        PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
-        PgUserRepository, PgWorkspaceRepository,
+        PgChannelRepository, PgFileRepository, PgMembershipRepository, PgMessageRepository,
+        PgNoteRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
+        PgTaskRepository, PgUserRepository, PgWorkspaceRepository,
     };
     use flora_core::rls::begin_tenant;
     use flora_core::traits::{
-        MembershipRepository, OrganizationRepository, RoleRepository, SessionRepository,
-        UserRepository, WorkspaceRepository,
+        ChannelRepository, FileRepository, MembershipRepository, MessageRepository,
+        OrganizationRepository, RoleRepository, SessionRepository, TaskRepository, UserRepository,
+        WorkspaceRepository,
     };
     use flora_core::utils::jwt::{FloraClaims, encode_token};
     use serde_json::Value;
@@ -34,6 +39,7 @@ mod db {
 
     struct Seed {
         org: Organization,
+        user_id: uuid::Uuid,
         token: String,
     }
 
@@ -101,7 +107,11 @@ mod db {
             ),
             &config.app.jwt_secret,
         );
-        Ok(Seed { org, token })
+        Ok(Seed {
+            org,
+            user_id: user.id,
+            token,
+        })
     }
 
     fn ws_app(state: AppState) -> axum::Router {
@@ -361,6 +371,211 @@ mod db {
         .await?;
         assert_tenant_guc_bound_and_not_leaked(&state, seed_a.org.id).await?;
 
+        Ok(())
+    }
+
+    /// Seeds one workspace with a task, note, channel+message and file row.
+    async fn seed_workspace_content(state: &AppState, seed: &Seed) -> anyhow::Result<uuid::Uuid> {
+        let pool = (*state.db_pool).clone();
+        let workspace = PgWorkspaceRepository::new(pool.clone())
+            .create(Workspace::new(seed.org.id, "Export WS", None))
+            .await?;
+        let _task = PgTaskRepository::new(pool.clone())
+            .create(Task::new(
+                workspace.id,
+                seed.org.id,
+                seed.user_id,
+                "Exportable task",
+            ))
+            .await?;
+        let mut tenant = begin_tenant(&pool, seed.org.id).await?;
+        let _note = PgNoteRepository::create_in_tx(
+            tenant.executor(),
+            &Note::new(workspace.id, seed.org.id, seed.user_id, "Exportable note"),
+        )
+        .await?;
+        tenant.commit().await?;
+        let channel = PgChannelRepository::new(pool.clone())
+            .create(Channel::new(
+                workspace.id,
+                seed.org.id,
+                "general",
+                ChannelType::Public,
+            ))
+            .await?;
+        // >100 rows per section: proves the export loops terminate and do not
+        // truncate (offset-ignoring LIMIT queries made this an infinite loop).
+        for i in 0..105 {
+            let _message = PgMessageRepository::new(pool.clone())
+                .create(Message::new(
+                    channel.id,
+                    seed.org.id,
+                    seed.user_id,
+                    &format!("msg-{i:03}"),
+                ))
+                .await?;
+        }
+        for i in 0..101 {
+            let mut file = File::new(
+                seed.org.id,
+                seed.user_id,
+                "text/plain".to_owned(),
+                format!("file-{i:03}.txt"),
+                42,
+                format!("exports/file-{i:03}.txt"),
+            );
+            file.workspace_id = Some(workspace.id);
+            file.checksum = Some("a".repeat(64));
+            let _file = PgFileRepository::new(pool.clone()).create(file).await?;
+        }
+        Ok(workspace.id)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_workspace_export_full_content_for_member() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed = seed_member(&state, &config).await?;
+        let workspace_id = seed_workspace_content(&state, &seed).await?;
+
+        let resp = ws_app(state.clone())
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/{workspace_id}/export"))
+                    .header("Authorization", format!("Bearer {}", seed.token))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        anyhow::ensure!(
+            resp.status() == StatusCode::OK,
+            "export status {}",
+            resp.status()
+        );
+        let disposition = resp
+            .headers()
+            .get("content-disposition")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        anyhow::ensure!(
+            disposition.contains(&format!("flora-workspace-{workspace_id}-export.json")),
+            "missing export filename in disposition: {disposition}"
+        );
+        let body = json_body(resp).await;
+
+        anyhow::ensure!(
+            body["workspace"]["id"] == workspace_id.to_string(),
+            "workspace mismatch: {body}"
+        );
+        anyhow::ensure!(
+            body["organization_id"] == seed.org.id.to_string(),
+            "organization mismatch: {body}"
+        );
+        anyhow::ensure!(
+            body["members"]
+                .as_array()
+                .is_some_and(|m| m.iter().any(|x| x["user_id"] == seed.user_id.to_string())),
+            "member row missing: {body}"
+        );
+        anyhow::ensure!(
+            body["tasks"][0]["title"] == "Exportable task",
+            "task missing: {body}"
+        );
+        anyhow::ensure!(
+            body["notes"][0]["title"] == "Exportable note",
+            "note missing: {body}"
+        );
+        anyhow::ensure!(
+            body["channels"][0]["name"] == "general"
+                && body["channels"][0]["messages"]
+                    .as_array()
+                    .is_some_and(|m| m.len() == 105)
+                && body["channels"][0]["messages"][0]["content"] == "msg-000"
+                && body["channels"][0]["messages"][104]["content"] == "msg-104",
+            "channel messages incomplete or unordered: {body}"
+        );
+        anyhow::ensure!(
+            body["files"].as_array().is_some_and(|f| f.len() == 101)
+                && body["files"][0]["name"] == "file-000.txt"
+                && body["files"][100]["name"] == "file-100.txt"
+                && body["files"][0]["size_bytes"] == 42,
+            "file metadata incomplete or unordered: {body}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_workspace_export_denied_for_non_member_and_cross_org() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let seed_a = seed_member(&state, &config).await?;
+        let seed_b = seed_member(&state, &config).await?;
+        let workspace_id = seed_workspace_content(&state, &seed_a).await?;
+
+        // Member of another organization: workspace guard fails closed (422).
+        let (status, _) = authed_get(
+            state.clone(),
+            &format!("/{workspace_id}/export"),
+            &seed_b.token,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "cross-org export must be 422, got {status}"
+        );
+
+        // Same-org user without a membership row: 403 before any content.
+        let pool = (*state.db_pool).clone();
+        let outsider = PgUserRepository::new(pool.clone())
+            .create(User::new(
+                &format!("outsider-{}@example.test", uuid::Uuid::now_v7()),
+                "Outsider",
+            ))
+            .await?;
+        let jti = format!("jti-outsider-{}", uuid::Uuid::now_v7());
+        let now = Utc::now();
+        let _session = PgSessionRepository::new(pool)
+            .create(Session {
+                id: uuid::Uuid::now_v7(),
+                user_id: outsider.id,
+                organization_id: seed_a.org.id,
+                jti: jti.clone(),
+                refresh_token_id: None,
+                id_token_hint: None,
+                client_ip: None,
+                user_agent: None,
+                expires_at: now + Duration::seconds(3600),
+                last_activity_at: now,
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            })
+            .await?;
+        let outsider_token = encode_token(
+            &FloraClaims::new(
+                outsider.id,
+                jti,
+                seed_a.org.id,
+                &outsider.email,
+                config.app.session_ttl_secs,
+            ),
+            &config.app.jwt_secret,
+        );
+        let (status, _) = authed_get(
+            state.clone(),
+            &format!("/{workspace_id}/export"),
+            &outsider_token,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-member export must be 403, got {status}"
+        );
         Ok(())
     }
 }
