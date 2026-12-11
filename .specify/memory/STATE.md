@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11W (ciclo 217 — UI de importação de tarefas em JSON, spec 199)
+
+**Atualizado:** 2026-12-11T21:58-04:00 · **session_title:** `flora - UI de importação de tarefas em JSON (ciclo 217)` · **session_id:** `orch-20261211T2158-217-tasks-import-ui` · **Alvo:** worktree `217-tasks-import-ui` (base `github/dev@9f2b96e81`, spec 199)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMPORTUI-217a` (IMPLEMENTAÇÃO) — fecha o follow-up nomeado da spec 198: botão/input/handler "Importar JSON" na página de tarefas espelhando o fluxo CSV (resumo + erros por item + reload), com e2e real de importação parcial. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125**.
+- **Consumidor nomeado:** usuário comum importando tarefas de um arquivo JSON sem cliente HTTP.
+- **Comando de prova:** e2e novo **2 passed** local (resumo pt-BR + `L2` + card no board, screenshot conferido); unit 153/32; check/lint/build PASS.
+- **DoD:** spec 199 com assess `go`; fluxo feliz provado no browser contra o endpoint real; tríade no PR.
+- **Abertura:** zero PRs abertos; #816 MERGED pelo SWE entre ciclos (2026-12-11T21:57:24Z, `main=ef22bc399` — ciclo 216 em produção); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11V (ciclo 216 — importação de tarefas em JSON, spec 198)
 
 **Atualizado:** 2026-12-11T20:52-04:00 · **session_title:** `flora - importação de tarefas via JSON (ciclo 216)` · **session_id:** `orch-20261211T2052-216-tasks-import` · **Alvo:** worktree `216-tasks-import` (base `github/dev@c98030e8f`, spec 198)
