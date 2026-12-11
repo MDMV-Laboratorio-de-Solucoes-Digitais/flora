@@ -13,3 +13,9 @@
 | 6 | CI remoto + ACR no PR | [NV] até o PR (job `e2e-browser` advisory executa o spec novo) | PENDING |
 
 Incidentes registrados: (a) 1ª rodada e2e falhou no resumo — `setInputFiles` disparou antes da hidratação do `onchange` (nenhum request saiu; depuração com interceptação de rede confirmou o fluxo íntegro) → espera de `networkidle` no spec; (b) 2ª rodada: strict-mode violation — o input `type=file` também expõe role `button` com o mesmo nome acessível → `.first()` no locator do botão. 3ª rodada verde.
+
+## Incidente pós-PR (CI advisory) → correção
+
+- A 1ª rodada remota do `e2e-browser` no PR falhou em **arquivos seguintes**, não no nosso spec (que passou): ao auto-selecionar a org, nosso teste rotacionou o jti mintado (uso único) e deixou a sessão revogada — `password-routes-a11y` (settings) falhou por contraste sob overlay de lockSession e `workspace-export` travou no select-org.
+- Correção no spec: `reseedAliceSession()` ao final do teste (mesmo padrão idempotente de `workspace-export`/`seed-flow`), restaurando a sessão smoke para os arquivos seguintes.
+- Reexecução local conjunta `import-tasks-json + password-routes-a11y` (ordem alfabética real): **4 passed** (setup + import + 2 axe), 32.3s.
