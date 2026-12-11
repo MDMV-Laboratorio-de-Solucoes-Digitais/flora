@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { API_BASE_URL } from '$lib/api/client';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -61,7 +62,15 @@
 			});
 			if (!response.ok) {
 				if (response.status === 401) {
-					fail(t['error.changePasswordCurrentWrong'], 'currentPassword');
+					const body = await readError(response);
+					if (body.error === 'invalid_credentials') {
+						fail(t['error.changePasswordCurrentWrong'], 'currentPassword');
+					} else {
+						// Sessão inválida/expirada/revogada: a rejeição do extractor
+						// é texto puro, sem código de credencial (spec 195).
+						authState.logout();
+						await goto('/login?error=session_expired');
+					}
 				} else if (response.status === 422) {
 					fail(t['error.changePasswordPolicy'], 'newPassword');
 				} else {

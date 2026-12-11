@@ -37,7 +37,8 @@
 	onMount(() => {
 		const errorCode = new URLSearchParams(location.search).get('error');
 		if (errorCode) {
-			errorMessage = t['error.ssoFailed'];
+			errorMessage =
+				errorCode === 'session_expired' ? t['error.sessionExpired'] : t['error.ssoFailed'];
 		}
 		void (async () => {
 			try {

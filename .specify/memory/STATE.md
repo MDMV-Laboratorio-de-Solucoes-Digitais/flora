@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11S (ciclo 213 — 401 de sessão expirada no form de senha, spec 195)
+
+**Atualizado:** 2026-12-11T17:45-04:00 · **session_title:** `flora - 401 de sessão expirada no form de senha (ciclo 213)` · **session_id:** `orch-20261211T1745-213-session-expired-ux` · **Alvo:** worktree `213-session-expired-ux` (base `github/dev@e42ff6052`, spec 195)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `EXPIRED-213a` (CORREÇÃO, fluxo de bug com preserved declarado) — discriminar no `PasswordChangeForm` o 401 do extractor (sessão inválida, texto puro) do 401 do handler (`invalid_credentials`): sessão ⇒ logout local + `/login?error=session_expired` com mensagem própria. Pontuação: 3 × 4 × 2 × 4 × 4 = **384/3125**. Derrotado: axe dedicado às rotas de senha (288).
+- **Consumidor nomeado:** usuário com sessão expirada/revogada no meio do form (inclusive revogada pela troca em outra sessão — spec 193).
+- **Comando de prova:** suítes frontend verdes server 153/153 + client **32/32** (regressão da credencial intacta + 3 casos novos); oráculo PASS (161).
+- **DoD:** spec 195 com assess `go`; dois formatos de 401 lidos no código; tríade no PR.
+- **Abertura:** zero PRs abertos; #806 MERGED pelo SWE entre ciclos (2026-12-11T17:43:44Z, `main=93b33f926`); prod `ok=true` 7/7 [EV] em retry (timeout web transitório na 1ª sonda); INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11R (ciclo 212 — troca voluntária de senha em settings, spec 194)
 
 **Atualizado:** 2026-12-11T16:53-04:00 · **session_title:** `flora - troca voluntária de senha em settings (ciclo 212)` · **session_id:** `orch-20261211T1653-212-settings-password` · **Alvo:** worktree `212-settings-password` (base `github/dev@b5447a612`, spec 194)
