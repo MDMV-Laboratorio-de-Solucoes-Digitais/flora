@@ -403,25 +403,31 @@ mod db {
                 ChannelType::Public,
             ))
             .await?;
-        let _message = PgMessageRepository::new(pool.clone())
-            .create(Message::new(
-                channel.id,
+        // >100 rows per section: proves the export loops terminate and do not
+        // truncate (offset-ignoring LIMIT queries made this an infinite loop).
+        for i in 0..105 {
+            let _message = PgMessageRepository::new(pool.clone())
+                .create(Message::new(
+                    channel.id,
+                    seed.org.id,
+                    seed.user_id,
+                    &format!("msg-{i:03}"),
+                ))
+                .await?;
+        }
+        for i in 0..101 {
+            let mut file = File::new(
                 seed.org.id,
                 seed.user_id,
-                "exportable message",
-            ))
-            .await?;
-        let mut file = File::new(
-            seed.org.id,
-            seed.user_id,
-            "text/plain".to_owned(),
-            "exportable.txt".to_owned(),
-            42,
-            "exports/exportable.txt".to_owned(),
-        );
-        file.workspace_id = Some(workspace.id);
-        file.checksum = Some("a".repeat(64));
-        let _file = PgFileRepository::new(pool).create(file).await?;
+                "text/plain".to_owned(),
+                format!("file-{i:03}.txt"),
+                42,
+                format!("exports/file-{i:03}.txt"),
+            );
+            file.workspace_id = Some(workspace.id);
+            file.checksum = Some("a".repeat(64));
+            let _file = PgFileRepository::new(pool.clone()).create(file).await?;
+        }
         Ok(workspace.id)
     }
 
@@ -484,12 +490,19 @@ mod db {
         );
         anyhow::ensure!(
             body["channels"][0]["name"] == "general"
-                && body["channels"][0]["messages"][0]["content"] == "exportable message",
-            "channel/message missing: {body}"
+                && body["channels"][0]["messages"]
+                    .as_array()
+                    .is_some_and(|m| m.len() == 105)
+                && body["channels"][0]["messages"][0]["content"] == "msg-000"
+                && body["channels"][0]["messages"][104]["content"] == "msg-104",
+            "channel messages incomplete or unordered: {body}"
         );
         anyhow::ensure!(
-            body["files"][0]["name"] == "exportable.txt" && body["files"][0]["size_bytes"] == 42,
-            "file metadata missing: {body}"
+            body["files"].as_array().is_some_and(|f| f.len() == 101)
+                && body["files"][0]["name"] == "file-000.txt"
+                && body["files"][100]["name"] == "file-100.txt"
+                && body["files"][0]["size_bytes"] == 42,
+            "file metadata incomplete or unordered: {body}"
         );
         Ok(())
     }
