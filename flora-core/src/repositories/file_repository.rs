@@ -30,6 +30,31 @@ impl PgFileRepository {
         Self { pool }
     }
 
+    /// Lists every active file metadata row of one workspace for export, without pagination.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_all_for_export_in_tx(
+        executor: &mut PgConnection,
+        organization_id: Uuid,
+        workspace_id: Uuid,
+    ) -> Result<Vec<File>> {
+        let files = sqlx::query_as::<_, File>(
+            "SELECT id, organization_id, owner_id, workspace_id, file_type, name, size_bytes,
+                    storage_path, checksum, metadata, is_deleted, created_at, updated_at
+             FROM files
+             WHERE organization_id = $1 AND workspace_id = $2 AND is_deleted = false
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(organization_id)
+        .bind(workspace_id)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(files)
+    }
+
     async fn create_with_quota_on(
         conn: &mut PgConnection,
         file: File,
