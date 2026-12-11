@@ -14,15 +14,12 @@ use uuid::Uuid;
 use validator::Validate;
 
 use flora_core::error::{Error, Result};
-use flora_core::models::{
-    CreateWorkspaceInput, Pagination, Permission, Role, UpdateWorkspaceInput, Workspace,
-};
+use flora_core::models::{CreateWorkspaceInput, Permission, Role, UpdateWorkspaceInput, Workspace};
 use flora_core::repositories::{
     PgChannelRepository, PgFileRepository, PgMembershipRepository, PgMessageRepository,
     PgNoteRepository, PgRoleRepository, PgTaskRepository, PgWorkspaceRepository,
 };
 use flora_core::rls::{TenantTx, begin_tenant};
-use flora_core::traits::FileRepository;
 
 use crate::extractors::AuthExtractor;
 use crate::tenant::ensure_workspace_in_org_in_tx;
@@ -253,28 +250,15 @@ struct WorkspaceExport {
     files: Vec<ExportFile>,
 }
 
-/// Page size for the paginated export loops (matches `Pagination` cap).
-const EXPORT_PAGE_SIZE: usize = 100;
-
-/// Collects every message of one channel in timeline order (offset loop).
+/// Collects every active message of one channel, oldest first.
 async fn collect_channel_messages(
     executor: &mut sqlx::PgConnection,
     channel_id: Uuid,
 ) -> Result<Vec<ExportMessage>> {
-    let mut messages = Vec::new();
-    let mut offset = 0usize;
-    loop {
-        let page = PgMessageRepository::find_by_channel_id_in_tx(
-            executor,
-            channel_id,
-            Pagination {
-                limit: EXPORT_PAGE_SIZE,
-                offset,
-            },
-        )
-        .await?;
-        let count = page.items.len();
-        messages.extend(page.items.into_iter().map(|m| ExportMessage {
+    let messages = PgMessageRepository::list_all_for_export_in_tx(executor, channel_id).await?;
+    Ok(messages
+        .into_iter()
+        .map(|m| ExportMessage {
             id: m.id.to_string(),
             sender_id: m.sender_id.to_string(),
             content: m.content,
@@ -282,38 +266,20 @@ async fn collect_channel_messages(
             is_edited: m.is_edited,
             created_at: m.created_at.to_rfc3339(),
             updated_at: m.updated_at.to_rfc3339(),
-        }));
-        if count < EXPORT_PAGE_SIZE {
-            break;
-        }
-        offset += count;
-    }
-    Ok(messages)
+        })
+        .collect())
 }
 
-/// Collects every file metadata row of one workspace (offset loop).
+/// Collects every active file metadata row of one workspace, oldest first.
 async fn collect_workspace_files(
-    file_repo: &PgFileRepository,
     executor: &mut sqlx::PgConnection,
     org_id: Uuid,
     workspace_id: Uuid,
 ) -> Result<Vec<ExportFile>> {
-    let mut files = Vec::new();
-    let mut offset = 0usize;
-    loop {
-        let page = file_repo
-            .find_by_workspace_id_in_tx(
-                executor,
-                org_id,
-                workspace_id,
-                Pagination {
-                    limit: EXPORT_PAGE_SIZE,
-                    offset,
-                },
-            )
-            .await?;
-        let count = page.items.len();
-        files.extend(page.items.into_iter().map(|f| ExportFile {
+    let files = PgFileRepository::list_all_for_export_in_tx(executor, org_id, workspace_id).await?;
+    Ok(files
+        .into_iter()
+        .map(|f| ExportFile {
             id: f.id.to_string(),
             name: f.name,
             file_type: f.file_type,
@@ -322,13 +288,8 @@ async fn collect_workspace_files(
             checksum: f.checksum,
             created_at: f.created_at.to_rfc3339(),
             updated_at: f.updated_at.to_rfc3339(),
-        }));
-        if count < EXPORT_PAGE_SIZE {
-            break;
-        }
-        offset += count;
-    }
-    Ok(files)
+        })
+        .collect())
 }
 
 /// Collects channels with messages for one workspace inside the tenant tx.
@@ -336,8 +297,11 @@ async fn collect_workspace_channels(
     executor: &mut sqlx::PgConnection,
     workspace_id: Uuid,
 ) -> Result<Vec<ExportChannel>> {
+    let mut channel_rows =
+        PgChannelRepository::find_by_workspace_id_in_tx(executor, workspace_id).await?;
+    channel_rows.sort_by_key(|c| (c.created_at, c.id));
     let mut channels = Vec::new();
-    for channel in PgChannelRepository::find_by_workspace_id_in_tx(executor, workspace_id).await? {
+    for channel in channel_rows {
         let messages = collect_channel_messages(executor, channel.id).await?;
         channels.push(ExportChannel {
             id: channel.id.to_string(),
@@ -387,9 +351,11 @@ async fn export_workspace(
                 message: "workspace not found".to_string(),
             })?;
 
-        let members = membership_repo
+        let mut member_rows = membership_repo
             .find_by_organization_id_in_tx(tenant.executor(), org_id)
-            .await?
+            .await?;
+        member_rows.sort_by_key(|m| (m.joined_at, m.user_id));
+        let members = member_rows
             .into_iter()
             .map(|m| ExportMember {
                 user_id: m.user_id.to_string(),
@@ -414,24 +380,24 @@ async fn export_workspace(
                 })
                 .collect();
 
-        let notes =
+        let mut note_rows =
             PgNoteRepository::list_by_workspace_in_tx(tenant.executor(), org_id, workspace_id)
-                .await?
-                .into_iter()
-                .map(|n| ExportNote {
-                    id: n.id.to_string(),
-                    title: n.title,
-                    content: n.content,
-                    author_id: n.author_id.to_string(),
-                    created_at: n.created_at.to_rfc3339(),
-                    updated_at: n.updated_at.to_rfc3339(),
-                })
-                .collect();
+                .await?;
+        note_rows.sort_by_key(|n| (n.created_at, n.id));
+        let notes = note_rows
+            .into_iter()
+            .map(|n| ExportNote {
+                id: n.id.to_string(),
+                title: n.title,
+                content: n.content,
+                author_id: n.author_id.to_string(),
+                created_at: n.created_at.to_rfc3339(),
+                updated_at: n.updated_at.to_rfc3339(),
+            })
+            .collect();
 
         let channels = collect_workspace_channels(tenant.executor(), workspace_id).await?;
-        let file_repo = PgFileRepository::new(pool.clone());
-        let files =
-            collect_workspace_files(&file_repo, tenant.executor(), org_id, workspace_id).await?;
+        let files = collect_workspace_files(tenant.executor(), org_id, workspace_id).await?;
 
         let payload = WorkspaceExport {
             exported_at: chrono::Utc::now().to_rfc3339(),
