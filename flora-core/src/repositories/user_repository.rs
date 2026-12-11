@@ -298,17 +298,19 @@ impl UserRepository for PgUserRepository {
     async fn replace_password_hash(
         &self,
         id: Uuid,
+        expected_current_hash: &str,
         password_hash: &str,
         updated_at: DateTime<Utc>,
     ) -> Result<bool> {
         let result = sqlx::query(
             "UPDATE users
              SET password_hash = $2, password_updated_at = $3, must_change_password = false
-             WHERE id = $1",
+             WHERE id = $1 AND password_hash = $4",
         )
         .bind(id)
         .bind(password_hash)
         .bind(updated_at)
+        .bind(expected_current_hash)
         .execute(&self.pool)
         .await
         .map_err(Error::from_sqlx)?;
