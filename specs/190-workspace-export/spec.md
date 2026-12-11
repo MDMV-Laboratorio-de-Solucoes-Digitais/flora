@@ -23,7 +23,7 @@ arquivos) — portabilidade e backup lógico sem acesso ao banco.
 - **FR-004**: Uma única `TenantTx`; lists ordenadas por `created_at ASC, id ASC`;
   soft-deleted excluídos pela semântica dos repositórios.
 - **FR-005**: Completude sem truncamento: tasks via `list_all_for_export_in_tx`;
-  mensagens via loop keyset; arquivos via loop de paginação (100/página); notas via
+  mensagens/arquivos via `list_all_for_export_in_tx` (fetch completo ordenado); notas via
   listagem completa do workspace.
 - **FR-006**: Exclusões explícitas e documentadas: bytes de arquivos (só metadados,
   incluindo checksum quando presente), DMs 1:1, conteúdo soft-deleted.

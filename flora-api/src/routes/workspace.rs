@@ -320,8 +320,8 @@ async fn collect_workspace_channels(
 /// Membership-gated like the tasks CSV export (`export_tasks` precedent): the
 /// caller must belong to the session organization; a workspace from another
 /// organization fails closed as 422 via `ensure_workspace_in_org_in_tx`. The
-/// whole read runs in one tenant transaction and loops until every section is
-/// exhausted, so nothing is silently truncated. File bytes and DMs are
+/// whole read runs in one tenant transaction and collects complete
+/// unpaginated lists, so nothing is silently truncated. File bytes and DMs are
 /// excluded by design (metadata only; DMs are not workspace-scoped).
 async fn export_workspace(
     State(state): State<AppState>,
