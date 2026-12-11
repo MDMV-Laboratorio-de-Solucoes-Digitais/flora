@@ -270,7 +270,7 @@ jobs:
             echo "$label: passed=$passed floor=$floor"
             [ "$passed" -ge "$floor" ]
           }
-          run_leg auth          contract::auth::db_          29
+          run_leg auth          contract::auth::db_          30
           run_leg messaging     contract::messaging::db_      14
           run_leg dms           contract::dms::db_            24
           run_leg websocket     contract::websocket::db_      12
