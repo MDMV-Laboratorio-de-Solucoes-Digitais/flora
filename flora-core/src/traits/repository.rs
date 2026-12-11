@@ -48,6 +48,16 @@ pub trait UserRepository: Send + Sync + std::fmt::Debug {
         updated_at: DateTime<Utc>,
     ) -> crate::Result<bool>;
 
+    /// Replaces the local password hash and clears `must_change_password`.
+    ///
+    /// Returns `true` when a row was updated; `false` when the user is unknown.
+    async fn replace_password_hash(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+        updated_at: DateTime<Utc>,
+    ) -> crate::Result<bool>;
+
     /// Binds an OIDC subject to an existing active user only when `oidc_subject` is currently `NULL`.
     ///
     /// Returns `true` when the subject was bound; `false` if the user does not exist,
