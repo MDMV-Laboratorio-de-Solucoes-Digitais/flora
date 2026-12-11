@@ -274,6 +274,36 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		}
 	);
 
+	it('leva à troca forçada quando o login sinaliza must_change_password', async () => {
+		stubFetch((url) => {
+			if (url.includes(STATUS_PATH)) return statusResponse(false);
+			return jsonResponse(
+				{
+					session_token: 'jwt-forcado',
+					expires_in: 3600,
+					user_id: 'user-teste',
+					must_change_password: true,
+					next_step: 'select_or_create_organization'
+				},
+				200
+			);
+		});
+
+		render(LoginPage);
+		await page.getByPlaceholder(t['auth.login.emailPlaceholder']).fill('provisionado@exemplo.com');
+		await page.getByPlaceholder(t['auth.login.passwordPlaceholder']).fill('senha-inicial-123');
+		await page.getByRole('button', { name: t['auth.login.submit'], exact: true }).click();
+
+		await vi.waitFor(() => expect(authState.token).toBe('jwt-forcado'));
+		expect(authState.hasPendingPasswordChange).toBe(true);
+		expect(goto).toHaveBeenCalledWith('/change-password');
+		expect(goto).not.toHaveBeenCalledWith('/select-org');
+		const stored = JSON.parse(localStorage.getItem('flora.auth.v1') ?? '{}') as {
+			hasPendingPasswordChange?: unknown;
+		};
+		expect(stored.hasPendingPasswordChange).toBe(true);
+	});
+
 	it('oculta o formulário quando a consulta de status falha na rede', async () => {
 		const fetchSpy = stubFetch((url) => {
 			if (url.includes(STATUS_PATH)) throw new Error('offline');
