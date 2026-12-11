@@ -121,6 +121,25 @@ describe('(auth)/change-password/+page.svelte — troca forçada (spec 192)', ()
 		});
 	});
 
+	it('401 de sessão (texto puro do extractor) encerra a sessão local e volta ao login expirado', async () => {
+		stubFetch((url) => {
+			if (url.includes(CHANGE_PATH))
+				return new Response('Invalid or expired session', { status: 401 });
+			return Response.json({}, { status: 200 });
+		});
+		authState.login('jwt-teste', { id: 'user-teste' }, null, true);
+		render(ChangePasswordPage);
+		await fillForm(CURRENT, NEXT, NEXT);
+		await submit();
+
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/login?error=session_expired'));
+		expect(authState.token).toBeNull();
+		expect(authState.isAuthenticated).toBe(false);
+		await expect
+			.element(page.getByText(t['error.changePasswordCurrentWrong']))
+			.not.toBeInTheDocument();
+	});
+
 	it('troca com sucesso limpa o flag persistido e segue para /select-org', async () => {
 		stubFetch((url) => {
 			if (url.includes(CHANGE_PATH))
