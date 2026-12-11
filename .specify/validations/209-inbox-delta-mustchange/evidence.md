@@ -13,3 +13,8 @@
 | 5 | CI remoto + ACR no PR | [NV] até o PR | PENDING |
 
 Incidente de implementação registrado: a primeira rodada do leg auth falhou em massa com `column must_change_password is of type boolean but expression is of type text` — os INSERTs ganharam a coluna no meio da lista mas o bind ficou no fim; corrigida a ordem dos binds (coluna é o $6), leg verde. Nenhuma outra suíte foi afetada (rbac 7/7 na sequência).
+
+## Round 1 ACR (INCORRECT) → correção
+
+- **HIGH:** `WILDCARD_ADMIN_SQL` (`bootstrap_recovery.rs`) decodificava `User` sem a coluna nova — único `query_as::<_, User>` fora do repositório não atualizado (varredura completa pós-fix: 12 sites, todos com a coluna). Corrigido com `u.must_change_password` na lista; leg `bootstrap` 13/13 verde e clippy exit 0 reexecutados. O caminho segue gated pela expiração ADR-0007 nos callers, mas a função pública não fica quebrada por construção.
+- Segurança do endpoint, honestidade das disposições e recibos externos confirmados pela ACR sem blockers.
