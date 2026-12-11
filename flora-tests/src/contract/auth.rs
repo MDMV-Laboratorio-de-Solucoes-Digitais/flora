@@ -1809,11 +1809,12 @@ mod db_oidc_callback {
 mod db_oidc_lifecycle {
     use super::*;
     use ::chrono::{Duration, Utc};
-    use flora_core::models::{Organization, Role, Session, User};
+    use flora_core::models::{Membership, Organization, Role, Session, User};
     use flora_core::repositories::{
-        PgOrganizationRepository, PgRoleRepository, PgSessionRepository, PgUserRepository,
+        PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
+        PgUserRepository,
     };
-    use flora_core::traits::{SessionRepository, UserRepository};
+    use flora_core::traits::{MembershipRepository, SessionRepository, UserRepository};
     use uuid::Uuid;
 
     async fn db_state(config: Config) -> anyhow::Result<Option<(AppState, Config)>> {
@@ -1848,7 +1849,10 @@ mod db_oidc_lifecycle {
                 &format!("lifecycle-{uniq}"),
             ))
             .await?;
-        let _role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let _ = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
         Ok((user, org.id))
     }
 
@@ -1958,6 +1962,34 @@ mod db_oidc_lifecycle {
             replay.status() == StatusCode::UNAUTHORIZED,
             "replay must be 401: {}",
             replay.status()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_refresh_after_membership_removal_rejected() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        let (user, org_id) = seed_user_org(&state).await?;
+        let jti = format!("jti-refresh-removed-{}", Uuid::now_v7());
+        seed_session(&state, user.id, org_id, &jti, None).await?;
+        let token = token_for(&config, &user, &jti, org_id);
+
+        PgMembershipRepository::new((*state.db_pool).clone())
+            .delete(user.id, org_id)
+            .await?;
+
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state);
+        let body = serde_json::json!({ "session_token": token }).to_string();
+        let response = post_json(router, "/auth/refresh", body, None).await?;
+        anyhow::ensure!(
+            response.status() == StatusCode::UNAUTHORIZED,
+            "refresh after membership removal must be 401: {}",
+            response.status()
         );
         Ok(())
     }

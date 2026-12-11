@@ -187,7 +187,6 @@ fn holdout_oidc_rejects_hs256_signed_with_rsa_public_key() -> anyhow::Result<()>
 /// The verifier must enforce an `alg` allowlist: a valid RS512 signature over a
 /// key that advertises RS256 is outside the OIDC/Zitadel contract.
 #[test]
-#[ignore = "holdout: verify_id_token trusts header.alg instead of an explicit allowlist"]
 fn holdout_oidc_rejects_rs512_when_key_advertises_rs256() -> anyhow::Result<()> {
     let jwks = JwkSet {
         keys: vec![rsa_jwk(Some(KeyAlgorithm::RS256))],

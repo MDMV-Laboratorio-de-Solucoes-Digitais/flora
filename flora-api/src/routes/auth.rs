@@ -421,6 +421,20 @@ async fn refresh(
         return Err(Error::SessionExpired);
     }
 
+    // Session-derived authority derives from the verified membership, not
+    // from a still-valid session alone: a removed member must not mint a
+    // fresh token via refresh (holdout WS8 contract). Nil-org sessions
+    // (pre-select-organization) skip this check; select-organization
+    // enforces membership when binding the org.
+    if !current.organization_id.is_nil() {
+        let membership = PgMembershipRepository::new((*state.db_pool).clone())
+            .find_by_user_and_organization(current.user_id, current.organization_id)
+            .await?;
+        if membership.is_none() {
+            return Err(Error::SessionExpired);
+        }
+    }
+
     // G3: rotate the jti. The previous jti is kept as refresh_token_id (rotation
     // chain) and its session is revoked, so replaying the old token fails.
     let ttl = state.config.app.session_ttl_secs;

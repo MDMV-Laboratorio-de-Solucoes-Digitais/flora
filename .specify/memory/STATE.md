@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-10H (ciclo 202 — auditoria holdout WS8 + fixes)
+
+**Atualizado:** 2026-12-10T23:35-04:00 · **session_title:** `flora - drenagem do holdout IAM/multi-tenancy (ciclo 202)` · **session_id:** `orch-20261210T2335-202-holdout-drain` · **Alvo:** worktree `202-holdout-drain` (base `github/dev@bb6aa8424`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**; herança precede feature nova (§F).
+- **Candidato:** `HOLDOUT-202a` (CORREÇÃO) — drenar/valida a suíte holdout preservada (`impl/flora-holdout`, triage 189): auditoria provou conteúdo já mergeado via #747 (diff zero exceto `support.rs` +1 linha e mock evoluído); o incremento real vira a **execução** da suíte no head atual, que achou 5 falhas reais. Pontuação original estimada 108/3125 (3×3×2×2×3) — a auditoria elevou confiança/fechamento ao virar correção com regressão contratual.
+- **Consumidor nomeado:** verificação independente de release (holdout derivada dos contratos do portfólio, não da implementação).
+- **Comando de prova:** suíte holdout PG18 **9/9** + plain **6/6**; leg auth **29/29**; gate oráculo PASS (**157** total após bump 28→29).
+- **DoD:** 2 fixes de código (refresh recheca membership → 401; verifier exige header alg == JWK alg declarado), regressão contratual com piso lockstep, adaptações de teste ao contrato entregue (166), branch preservada intacta com razão atualizada no ledger; tríade no PR.
+- **Abertura:** #777 MERGED pelo SWE (main `79910bb15`), zero PRs abertos, tags=0; reconciliação `main→dev` caberá ao §7 pós-merge deste ciclo.
+
+---
+
 # STATE — sessão 2026-12-10G (ciclo 201 — round-trip HITL D15 Flora→Autonoma)
 
 **Atualizado:** 2026-12-10T22:20-04:00 · **session_title:** `flora - proximo incremento 80/20 (ciclo 201)` · **session_id:** `orch-20261210T2220-201-hitl-roundtrip` · **Alvo:** worktree `201-hitl-roundtrip` (base `github/dev@7eccd6a86`)
