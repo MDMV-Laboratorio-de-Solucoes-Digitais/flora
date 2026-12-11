@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11K (ciclo 205 — correção da suíte client de login)
+
+**Atualizado:** 2026-12-11T10:30-04:00 · **session_title:** `flora - correcao da suite client de login (ciclo 205)` · **session_id:** `orch-20261211T1030-205-login-client-fixes` · **Alvo:** worktree `205-login-client-fixes` (base `github/dev@2a913e525`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CLIENT-205a` (CORREÇÃO) — projeto Vitest `client` estava vermelho sem nenhum gate required executá-lo (sonda local: 9/15 falhando no `login-error.svelte.spec.ts`). Pontuação: 3 × 5 × 3 × 3 × 4 = **540/3125** (carga 2vCPU: 108, venue infiel; import JSON: 48, esforço/risco altos).
+- **Consumidor nomeado:** desenvolvedores/agentes que confiam na suíte de componentes em browser real — hoje ela mente por abandono silencioso.
+- **Comando de prova:** `bun run test:unit -- --run --project client` → **15/15 passed**; check 0/0; lint limpo; server 153/153.
+- **DoD:** suíte client verde por execução + bloco morto do botão firstSetup removido (ramo inalcançável pós-redesenho) + chaves i18n órfãs removidas; promoção do projeto a required fica recomendação registrada ao SWE (fora do escopo).
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z); zero PRs abertos; tags=0. Reconciliação cabe ao §7 pós-merge se aplicável.
+
+---
+
 # STATE — sessão 2026-12-11J (ciclo 204 — botão Exportar workspace na UI)
 
 **Atualizado:** 2026-12-11T02:30-04:00 · **session_title:** `flora - botao de exportar workspace na UI (ciclo 204)` · **session_id:** `orch-20261211T0230-204-workspace-export-ui` · **Alvo:** worktree `204-workspace-export-ui` (base `github/dev@c5d2000dd`)
