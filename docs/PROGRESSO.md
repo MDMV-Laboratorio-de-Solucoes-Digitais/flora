@@ -823,3 +823,11 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Diagnóstico Anexo F: `CACHE-207a` (192/3125) executa o advisory registrado na ACR do ciclo 206 — cache de `~/.cache/ms-playwright` com chave única por lockfiles nos jobs `frontend-build` (ci.yml) e `e2e-browser` (rust.yml); steps de install permanecem e são idempotentes.
 - **`[EV]`** Local: guards de CI todos PASS com o diff (`check_ci_path_policy.py`, `check_ci_canaries.py` + self-test, `check_gate_integrity.py` 159, `check_deploy_workflows.py`); YAML dos dois workflows válido; diff = 2 arquivos, +19 linhas.
 - **`[NV]`** Cache hit/save observáveis só nas runs remotas (PR popula; runs seguintes colhem) — registrado assim no evidence.md, sem prometer economia não medida.
+
+## Estado verificado — 2026-12-11N (ciclo 208: triagem dos INBOX abertos; append-only)
+
+- **`[EV]`** Abertura: PR #790 `dev→main` MERGED pelo SWE (`main=05b8a18f9`); PR #793 OPEN aguardando SWE (required verdes verificados no ciclo 207) — fila intocada; tags v* = 0.
+- **`[EV]`** Sondas read-only: `check_endpoints.py` produção **e** staging `ok=true` (7/7 probes 200, 2026-12-11); mirror Forgejo sincronizado (`ls-remote origin` == GitHub em `dev`/`main`).
+- **`[EV]`** `legacy-scan` pinado reexecutado: baseline **1 finding** (`dark-mode-toggle`, `app.html:33`) → fix de sincronização do `<meta name="color-scheme">` (script inicial + `theme.ts`) → **0 findings** (155 arquivos); check 0/0, lint limpo, server 153/153, client 15/15, build ok.
+- **`[EV]`** Triagem completa: INBOX locais (MWG resolvido; repaginação executada exceto agregador Tier 4; correções interagentes resolvidas D15/D11/ADR-0008) com disposições anexadas; 13 INBOX `flora-*` da Autonoma classificados (7 encerrados por evidência/superação, RT-004b e Tier 4s reafirmados ao dono, `must_change_password` como candidato com assess próprio) e delegação consolidada escrita em `MDMV-Autonoma/.specify/memory/INBOX-flora-triagem-208-2026-12-11.md`.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 208; decisões SE dos itens delegados (agregador, ponte terceiro repo, separação de funções SWE, roteamento de harnesses, RLS runtime, confirmações operacionais Coolify).
