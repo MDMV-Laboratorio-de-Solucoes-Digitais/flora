@@ -54,7 +54,7 @@
 			});
 			sessionStorage.removeItem('flora.oauth.state');
 			sessionStorage.removeItem('flora.oauth.redirect_uri');
-			authState.login(response.session_token, { id: response.user_id }, null);
+			authState.login(response.session_token, { id: response.user_id }, null, false, 'oidc');
 			if (response.next_step === 'select_or_create_organization') {
 				await goto('/select-org');
 			} else {

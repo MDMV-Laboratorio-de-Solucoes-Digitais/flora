@@ -91,7 +91,8 @@
 				String(data.session_token),
 				{ id: data.user_id },
 				data.organization_id ?? null,
-				requiresPasswordChange
+				requiresPasswordChange,
+				'password'
 			);
 			let destination =
 				data.next_step === 'select_or_create_organization' ? '/select-org' : '/tasks';
@@ -184,7 +185,9 @@
 			authState.login(
 				String(data.session_token),
 				{ id: data.user_id },
-				data.organization_id ?? null
+				data.organization_id ?? null,
+				false,
+				'password'
 			);
 			await goto('/tasks');
 		} catch (error_) {
