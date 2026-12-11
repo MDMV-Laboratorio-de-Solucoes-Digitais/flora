@@ -130,12 +130,22 @@ export function resolveInitialTheme(options?: ThemeEnvironmentOptions): ThemePre
 	return 'light';
 }
 
+/** Keeps `<meta name="color-scheme">` in sync so native UI follows the chosen theme. */
+function syncColorSchemeMeta(theme: ThemePreference): void {
+	try {
+		globalThis.document?.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme);
+	} catch {
+		// Restricted contexts without a document: the class toggle already applied.
+	}
+}
+
 export function syncThemeClass(
 	theme: ThemePreference,
 	options?: ThemeEnvironmentOptions
 ): ThemePreference {
 	const { root } = resolveOptions(options);
 	root?.classList.toggle('dark', theme === 'dark');
+	syncColorSchemeMeta(theme);
 	return theme;
 }
 
@@ -154,6 +164,7 @@ export function applyThemePreference(
 ): ThemePreference {
 	const resolved = resolveOptions(options);
 	resolved.root?.classList.toggle('dark', theme === 'dark');
+	syncColorSchemeMeta(theme);
 	persistSetting(theme, resolved.storage);
 	return theme;
 }
@@ -170,6 +181,7 @@ export function applyThemeSetting(
 				(resolved.root?.classList.contains('dark') ? 'dark' : 'light'))
 			: setting;
 	resolved.root?.classList.toggle('dark', theme === 'dark');
+	syncColorSchemeMeta(theme);
 	persistSetting(setting, resolved.storage);
 	return theme;
 }

@@ -51,6 +51,16 @@ jobs:
       # 206: the browser-mode (client) project joins the required job — it rotted
       # unseen while advisory-only (9 red tests found in cycle 205). Same
       # Chromium install pattern as the e2e-browser job in rust.yml.
+      # 207: cache the browser download itself (keyed by the lockfiles that pin
+      # the Playwright version); the install step below stays idempotent and
+      # only downloads what a stale restore lacks.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/frontend/bun.lock', 'apps/frontend/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Install Chromium (browser tests)
         run: bunx playwright install --with-deps chromium
       - name: Unit tests (client, headless Chromium)

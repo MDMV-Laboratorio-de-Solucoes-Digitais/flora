@@ -1,3 +1,33 @@
+# STATE — sessão 2026-12-11N (ciclo 208 — triagem dos INBOX abertos)
+
+**Atualizado:** 2026-12-11T12:40-04:00 · **session_title:** `flora - triagem dos INBOX abertos (ciclo 208)` · **session_id:** `orch-20261211T1240-208-inbox-triage` · **Alvo:** worktree `208-inbox-triage` (base `github/dev@b71a1006f`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `TRIAGE-208a` (CORREÇÃO por evidência) — processar sob autorização do operador os 3 INBOX do Flora + 13 `INBOX-flora-*` da Autonoma: classificar cada necessidade como resolvida (com prova), delegada ao INBOX do agente dono (Autonoma/SWE) ou candidata local futura; e corrigir o que a reexecução do `legacy-scan` pinado achou. Pontuação: 3 × 5 × 4 × 3 × 4 = **720/3125** (carga: 108; streaming: 54; import: 48).
+- **Consumidor nomeado:** Autonoma/SWE (delegação consolidada com next_action por item) + operadores futuros do Flora (disposições anexadas aos INBOX locais).
+- **Comando de prova:** endpoints prod+staging `ok=true` [EV]; legacy-scan 1→**0 findings** pós-fix; suítes frontend verdes (server 153, client 15).
+- **DoD:** disposições append-only nos INBOX locais + arquivo de delegação na Autonoma + fix de sincronização do meta `color-scheme`; tríade no PR. Itens Tier 4 apenas reencaminhados com estado verificado — nenhum executado por agente.
+- **Abertura:** #790 MERGED pelo SWE (`main=05b8a18f9`); #793 OPEN aguardando SWE (required verdes no ciclo 207) — drenado como fila intocada; tags=0.
+
+---
+
+# STATE — sessão 2026-12-11M (ciclo 207 — cache de browsers do Playwright no CI)
+
+**Atualizado:** 2026-12-11T11:50-04:00 · **session_title:** `flora - cache de browsers do Playwright no CI (ciclo 207)` · **session_id:** `orch-20261211T1150-207-browser-cache` · **Alvo:** worktree `207-browser-cache` (base `github/dev@00655398d`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CACHE-207a` (GOVERNANÇA-otimização) — `actions/cache` de `~/.cache/ms-playwright` com chave idêntica (lockfiles) nos dois jobs que instalam Chromium. Pontuação: 2 × 4 × 2 × 4 × 3 = **192/3125**. Derrotados: carga sob caps (108, fidelidade de venue), streaming do export (54, sem demanda provada), import JSON (48, esforço/risco altos). Exceção declarada ao teto de governança: segundo GOV consecutivo (206 foi elevação por falso-verde demonstrável; este executa advisory registrada daquela ACR, com efeito mensurável em CI — não é ciclo-nota).
+- **Consumidor nomeado:** todas as runs futuras dos jobs `frontend-build` (required, todo PR/push) e `e2e-browser` — tempo de download do browser eliminado em cache hit.
+- **Comando de prova:** guards locais PASS com o diff; prova remota = CI do PR (save) + run seguinte com hit no log.
+- **DoD:** diff mínimo (+19 linhas, 2 workflows); nenhum contexto/piso tocado; tríade no PR.
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`); zero PRs abertos; tags=0. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11L (ciclo 206 — suíte client promovida ao gate required)
 
 **Atualizado:** 2026-12-11T11:10-04:00 · **session_title:** `flora - promover suite client ao gate required (ciclo 206)` · **session_id:** `orch-20261211T1110-206-client-required-gate` · **Alvo:** worktree `206-client-required-gate` (base `github/dev@c2484b8ec`)
