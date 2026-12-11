@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11M (ciclo 207 — cache de browsers do Playwright no CI)
+
+**Atualizado:** 2026-12-11T11:50-04:00 · **session_title:** `flora - cache de browsers do Playwright no CI (ciclo 207)` · **session_id:** `orch-20261211T1150-207-browser-cache` · **Alvo:** worktree `207-browser-cache` (base `github/dev@00655398d`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CACHE-207a` (GOVERNANÇA-otimização) — `actions/cache` de `~/.cache/ms-playwright` com chave idêntica (lockfiles) nos dois jobs que instalam Chromium. Pontuação: 2 × 4 × 2 × 4 × 3 = **192/3125**. Derrotados: carga sob caps (108, fidelidade de venue), streaming do export (54, sem demanda provada), import JSON (48, esforço/risco altos). Exceção declarada ao teto de governança: segundo GOV consecutivo (206 foi elevação por falso-verde demonstrável; este executa advisory registrada daquela ACR, com efeito mensurável em CI — não é ciclo-nota).
+- **Consumidor nomeado:** todas as runs futuras dos jobs `frontend-build` (required, todo PR/push) e `e2e-browser` — tempo de download do browser eliminado em cache hit.
+- **Comando de prova:** guards locais PASS com o diff; prova remota = CI do PR (save) + run seguinte com hit no log.
+- **DoD:** diff mínimo (+19 linhas, 2 workflows); nenhum contexto/piso tocado; tríade no PR.
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`); zero PRs abertos; tags=0. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11L (ciclo 206 — suíte client promovida ao gate required)
 
 **Atualizado:** 2026-12-11T11:10-04:00 · **session_title:** `flora - promover suite client ao gate required (ciclo 206)` · **session_id:** `orch-20261211T1110-206-client-required-gate` · **Alvo:** worktree `206-client-required-gate` (base `github/dev@c2484b8ec`)

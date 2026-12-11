@@ -421,6 +421,15 @@ jobs:
         run: |
           cargo build -p flora-api
           cargo clippy -p flora-core --bin flora-mint-session --features dev-mint -- -D warnings
+      # 207: cache the browser download itself (same key as ci.yml frontend-build);
+      # the install step below stays idempotent and only downloads missing parts.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/frontend/bun.lock', 'apps/frontend/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Install Chromium
         run: npx playwright install chromium --with-deps
         working-directory: apps/frontend

@@ -816,3 +816,10 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Mudança mínima em `.github/workflows/ci.yml` (+7 linhas): steps "Install Chromium (browser tests)" (`bunx playwright install --with-deps chromium`, padrão do job `e2e-browser`) e "Unit tests (client, headless Chromium)" dentro do job required existente, gate-proof preservado como último step; nenhum contexto renomeado.
 - **`[EV]`** Local na worktree: projeto client **15/15 passed**; `check_ci_path_policy.py`, `check_ci_canaries.py` (+`--self-test`), `check_gate_integrity.py` (159 total) e `check_deploy_workflows.py` todos PASS com o diff aplicado.
 - **`[NV]`** Primeira execução do browser mode em runner CI (install do Chromium + suíte no `frontend-build`) — provada pelo CI do PR; flakiness de primeira exposição é o risco aceito e reversível por revert.
+
+## Estado verificado — 2026-12-11M (ciclo 207: cache de browsers do Playwright; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z — registrado na abertura do ciclo 206 como `f888151e1`/`bef79aa5f` conforme a cadeia de merges da promoção); zerado de PRs abertos; tags v* = 0.
+- **`[EV]`** Diagnóstico Anexo F: `CACHE-207a` (192/3125) executa o advisory registrado na ACR do ciclo 206 — cache de `~/.cache/ms-playwright` com chave única por lockfiles nos jobs `frontend-build` (ci.yml) e `e2e-browser` (rust.yml); steps de install permanecem e são idempotentes.
+- **`[EV]`** Local: guards de CI todos PASS com o diff (`check_ci_path_policy.py`, `check_ci_canaries.py` + self-test, `check_gate_integrity.py` 159, `check_deploy_workflows.py`); YAML dos dois workflows válido; diff = 2 arquivos, +19 linhas.
+- **`[NV]`** Cache hit/save observáveis só nas runs remotas (PR popula; runs seguintes colhem) — registrado assim no evidence.md, sem prometer economia não medida.
