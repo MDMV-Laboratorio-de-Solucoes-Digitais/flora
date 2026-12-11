@@ -111,6 +111,20 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
+	it('exibe a mensagem de sessão expirada via ?error=session_expired', async () => {
+		stubFetch((url) => {
+			if (url.includes(STATUS_PATH)) return statusResponse(false);
+			return jsonResponse({}, 200);
+		});
+		history.pushState({}, '', '/login?error=session_expired');
+		try {
+			render(LoginPage);
+			await expect.element(page.getByText(t['error.sessionExpired'])).toBeInTheDocument();
+		} finally {
+			history.pushState({}, '', '/');
+		}
+	});
+
 	it('mostra mensagem pt-BR quando o provedor OIDC falha', async () => {
 		stubFetch((url) => {
 			if (url.includes(STATUS_PATH)) return statusResponse(false);
