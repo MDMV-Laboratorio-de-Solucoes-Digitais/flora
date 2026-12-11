@@ -611,6 +611,9 @@ async fn provision_new_member_user_in_tx(
     let mut new_user = User::new(email, &prepared.display_name);
     new_user.password_hash = Some(prepared.password_hash);
     new_user.password_updated_at = Some(Utc::now());
+    // The provisioning admin knows this initial password: force rotation on
+    // first password login (spec 191).
+    new_user.must_change_password = true;
 
     let user = user_repo.create_in_tx(conn, new_user).await?;
     let membership_repo = PgMembershipRepository::new(pool.clone());

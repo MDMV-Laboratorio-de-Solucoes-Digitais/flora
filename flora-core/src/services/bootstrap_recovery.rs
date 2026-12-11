@@ -12,7 +12,8 @@ const WILDCARD_LOCK_KEY: i64 = 8_816_421_707;
 /// Consulta canônica que restringe o wildcard a papéis administrativos.
 pub const WILDCARD_ADMIN_SQL: &str = concat!(
     "SELECT u.id, u.email, u.oidc_subject, u.password_hash, ",
-    "u.password_updated_at, u.display_name, u.avatar_url, u.profile, u.is_active, ",
+    "u.password_updated_at, u.must_change_password, u.display_name, u.avatar_url, u.profile, ",
+    "u.is_active, ",
     "u.created_at, u.updated_at ",
     "FROM users u ",
     "JOIN memberships m ON m.user_id = u.id ",

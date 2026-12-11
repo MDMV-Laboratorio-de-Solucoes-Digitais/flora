@@ -103,6 +103,15 @@ pub struct PasswordLoginRequest {
     pub password: String,
 }
 
+/// Request body for rotating the local password (spec 191).
+#[derive(Debug, Deserialize)]
+pub struct ChangePasswordRequest {
+    /// Current local password, proven before rotation.
+    pub current_password: String,
+    /// New local password (same policy as provisioning).
+    pub new_password: String,
+}
+
 /// Request body for selecting an organization context.
 #[derive(Debug, Deserialize)]
 pub struct SelectOrganizationRequest {
@@ -139,6 +148,7 @@ pub fn create_auth_router() -> Router<AppState> {
         .route("/logout", post(logout))
         .route("/refresh", post(refresh))
         .route("/select-organization", post(select_organization))
+        .route("/change-password", post(change_password))
 }
 
 /// `GET /auth/login` — Returns the OIDC authorization URL for redirect.
@@ -358,6 +368,40 @@ async fn callback(
             "next_step": "select_or_create_organization"
         })),
     ))
+}
+
+/// `POST /auth/change-password` — Rotates the authenticated user's local password.
+///
+/// Requires a verified session. The current password must match the stored
+/// hash (dummy-verified, so unknown/OIDC-only accounts get the same 401) and
+/// the new password must satisfy the shared policy; on success the hash is
+/// replaced and `must_change_password` cleared atomically (spec 191). The
+/// current session stays valid — the caller just proved possession of the
+/// old credential (full session revocation on rotation is a follow-up).
+async fn change_password(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Result<Json<serde_json::Value>> {
+    PasswordService::validate_password(&req.new_password, "new_password")?;
+    let user_repo = PgUserRepository::new((*state.db_pool).clone());
+    let user = user_repo.find_by_id(auth.user_id).await?;
+    let stored_hash = user
+        .as_ref()
+        .and_then(|found| found.password_hash.as_deref());
+    let current_ok = PasswordService::shared().verify_or_dummy(&req.current_password, stored_hash);
+    if !current_ok || user.is_none() || stored_hash.is_none() {
+        return Err(Error::InvalidCredentials);
+    }
+    let user = user.ok_or(Error::InvalidCredentials)?;
+    let new_hash = PasswordService::shared().hash(&req.new_password)?;
+    let updated = user_repo
+        .replace_password_hash(user.id, &new_hash, chrono::Utc::now())
+        .await?;
+    if !updated {
+        return Err(Error::InvalidCredentials);
+    }
+    Ok(Json(serde_json::json!({ "must_change_password": false })))
 }
 
 /// `POST /auth/logout` — Revokes the current session and returns the RP-initiated
@@ -636,6 +680,7 @@ async fn password_login(
         "session_token": jwt,
         "expires_in": ttl,
         "user_id": user.id.to_string(),
+        "must_change_password": user.must_change_password,
         "next_step": "select_or_create_organization"
     })))
 }
