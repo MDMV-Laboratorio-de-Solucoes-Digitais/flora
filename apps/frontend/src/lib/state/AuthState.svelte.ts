@@ -5,6 +5,7 @@ type StoredAuth = {
 	user: Record<string, unknown> | null;
 	organizationId: string | null;
 	workspaceId: string | null;
+	hasPendingPasswordChange: boolean;
 };
 
 const STORAGE_KEY = 'flora.auth.v1';
@@ -15,20 +16,40 @@ function canUseStorage(): boolean {
 
 function loadStoredAuth(): StoredAuth {
 	if (!canUseStorage()) {
-		return { token: null, user: null, organizationId: null, workspaceId: null };
+		return {
+			token: null,
+			user: null,
+			organizationId: null,
+			workspaceId: null,
+			hasPendingPasswordChange: false
+		};
 	}
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) return { token: null, user: null, organizationId: null, workspaceId: null };
+		if (!raw)
+			return {
+				token: null,
+				user: null,
+				organizationId: null,
+				workspaceId: null,
+				hasPendingPasswordChange: false
+			};
 		const parsed = JSON.parse(raw) as Partial<StoredAuth>;
 		return {
 			token: typeof parsed.token === 'string' ? parsed.token : null,
 			user: parsed.user && typeof parsed.user === 'object' ? parsed.user : null,
 			organizationId: typeof parsed.organizationId === 'string' ? parsed.organizationId : null,
-			workspaceId: typeof parsed.workspaceId === 'string' ? parsed.workspaceId : null
+			workspaceId: typeof parsed.workspaceId === 'string' ? parsed.workspaceId : null,
+			hasPendingPasswordChange: parsed.hasPendingPasswordChange === true
 		};
 	} catch {
-		return { token: null, user: null, organizationId: null, workspaceId: null };
+		return {
+			token: null,
+			user: null,
+			organizationId: null,
+			workspaceId: null,
+			hasPendingPasswordChange: false
+		};
 	}
 }
 
@@ -37,6 +58,7 @@ export class AuthState {
 	user = $state<Record<string, unknown> | null>(null);
 	organizationId = $state<string | null>(null);
 	workspaceId = $state<string | null>(null);
+	hasPendingPasswordChange = $state(false);
 	isAuthenticated = $state(false);
 	isSessionLocked = $state(false);
 	isInvalidated = $state(false);
@@ -48,6 +70,7 @@ export class AuthState {
 		this.user = stored.user;
 		this.organizationId = stored.organizationId;
 		this.workspaceId = stored.workspaceId;
+		this.hasPendingPasswordChange = stored.hasPendingPasswordChange;
 		this.isAuthenticated = Boolean(stored.token);
 	}
 
@@ -57,7 +80,8 @@ export class AuthState {
 			token: this.token,
 			user: this.user,
 			organizationId: this.organizationId,
-			workspaceId: this.workspaceId
+			workspaceId: this.workspaceId,
+			hasPendingPasswordChange: this.hasPendingPasswordChange
 		};
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -66,10 +90,16 @@ export class AuthState {
 		}
 	}
 
-	login(token: string, user: Record<string, unknown>, organizationId: string | null = null) {
+	login(
+		token: string,
+		user: Record<string, unknown>,
+		organizationId: string | null = null,
+		hasPendingPasswordChange = false
+	) {
 		this.token = token;
 		this.user = user;
 		this.organizationId = organizationId;
+		this.hasPendingPasswordChange = hasPendingPasswordChange;
 		this.isAuthenticated = true;
 		this.isSessionLocked = false;
 		this.isInvalidated = false;
@@ -100,6 +130,11 @@ export class AuthState {
 
 	setWorkspace(workspaceId: string | null) {
 		this.workspaceId = workspaceId;
+		this.persist();
+	}
+
+	clearPendingPasswordChange() {
+		this.hasPendingPasswordChange = false;
 		this.persist();
 	}
 
@@ -141,6 +176,7 @@ export class AuthState {
 		this.user = null;
 		this.organizationId = null;
 		this.workspaceId = null;
+		this.hasPendingPasswordChange = false;
 		this.isAuthenticated = false;
 		this.isSessionLocked = false;
 		if (this.gracePeriodTimeout) {
