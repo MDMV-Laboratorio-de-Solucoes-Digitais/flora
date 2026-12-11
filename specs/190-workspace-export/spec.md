@@ -33,5 +33,5 @@ arquivos) — portabilidade e backup lógico sem acesso ao banco.
 ## Success criteria
 
 - Contrato DB no leg `workspace`: membro exporta e o JSON contém task/nota/mensagem/
-  arquivo semeados; cross-org → 422; não-membro → 403. Piso `workspace` 3→4 lockstep.
+  arquivo semeados; cross-org → 422; não-membro → 403. Piso `workspace` 3→5 lockstep.
 - Gates locais verdes (fmt/clippy/gate oráculo com a contagem re-derivada); tríade do PR.
