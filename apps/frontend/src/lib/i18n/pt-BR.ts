@@ -422,6 +422,7 @@ export const t = {
 	'error.conflict': 'Este workspace já foi configurado. Faça login para continuar.',
 	'error.loginFailed': 'Não foi possível entrar. Tente novamente.',
 	'error.changePasswordCurrentWrong': 'Senha atual incorreta.',
+	'error.sessionExpired': 'Sua sessão expirou. Entre novamente.',
 	'error.changePasswordPolicy':
 		'A nova senha deve ter entre 15 e 1024 caracteres, com maiúscula, minúscula, número e símbolo.',
 	'error.changePasswordMismatch': 'A nova senha e a confirmação não coincidem.',
