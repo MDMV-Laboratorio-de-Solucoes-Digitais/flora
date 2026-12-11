@@ -52,8 +52,9 @@ test('workspace export downloads the full workspace JSON from /tasks', async ({ 
 	await exportButton.click();
 	const download = await downloadPromise;
 	const filename = download.suggestedFilename();
-	const workspaceFromFilename =
-		/^flora-workspace-([0-9a-f-]{36})-export\.json$/.exec(filename)?.[1];
+	const workspaceFromFilename = /^flora-workspace-([0-9a-f-]{36})-export\.json$/.exec(
+		filename
+	)?.[1];
 	expect(workspaceFromFilename, `unexpected download filename: ${filename}`).toBeTruthy();
 
 	const downloadPath = await download.path();
