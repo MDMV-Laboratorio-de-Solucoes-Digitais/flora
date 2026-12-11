@@ -86,12 +86,17 @@
 				return;
 			}
 			const data = await response.json();
+			const requiresPasswordChange = data.must_change_password === true;
 			authState.login(
 				String(data.session_token),
 				{ id: data.user_id },
-				data.organization_id ?? null
+				data.organization_id ?? null,
+				requiresPasswordChange
 			);
-			await goto(data.next_step === 'select_or_create_organization' ? '/select-org' : '/tasks');
+			let destination =
+				data.next_step === 'select_or_create_organization' ? '/select-org' : '/tasks';
+			if (requiresPasswordChange) destination = '/change-password';
+			await goto(destination);
 		} catch (error_) {
 			globalThis.console?.error('Falha ao entrar', error_);
 			errorMessage = t['error.serverUnavailable'];

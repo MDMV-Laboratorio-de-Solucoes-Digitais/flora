@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11P (ciclo 210 — UI de troca forçada de senha, spec 192)
+
+**Atualizado:** 2026-12-11T14:44-04:00 · **session_title:** `flora - troca forçada de senha no frontend (ciclo 210)` · **session_id:** `orch-20261211T1444-210-forced-password-ui` · **Alvo:** worktree `210-forced-password-ui` (base `github/dev@7b13fa0a4`, spec 192)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `UI-210a` (IMPLEMENTAÇÃO) — fecha o follow-up nomeado da spec 191/#795: UI de troca forçada no browser consumindo o flag `must_change_password` (página `/change-password`, guard no `(app)`, flag persistido no `AuthState`). Pontuação: 4 × 4 × 3 × 3 × 4 = **576/3125**. Derrotado: revogação de sessões pós-rotação (3 × 4 × 2 × 4 × 4 = 384 — só importa depois que a UI faz rotacionar).
+- **Consumidor nomeado:** usuários locais provisionados por admins no navegador (sem UI, o controle da spec 191 era inerte no browser).
+- **Comando de prova:** suítes frontend verdes + captura real headless `CAPTURE PASS` (bootstrap → provisiona → login → troca → `/select-org`); server 153/153, client 24/24.
+- **DoD:** spec 192 com assess `go`; testes client no job required; captura real registrada; tríade no PR. Troca voluntária em settings e revogação de sessões = follow-ups registrados.
+- **Abertura:** zero PRs abertos; #797 MERGED pelo SWE entre ciclos (2026-12-11T14:23:52Z, `main=eed74650a`, tree `d1788726e` == dev); prod sondada `ok=true` 7/7 [EV] (smoke pós-#797, retry após timeout transitório); staging API em `[NV]` (host presumido não resolve); `visual/154-157` (1 commit de PNGs, sem worktree) preservada desconhecida; `impl/*` preservados intocados. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11O (ciclo 209 — delta de INBOX + must_change_password spec 191)
 
 **Atualizado:** 2026-12-11T13:15-04:00 · **session_title:** `flora - triagem delta INBOX + must_change_password (ciclo 209)` · **session_id:** `orch-20261211T1315-209-inbox-delta-mustchange` · **Alvo:** worktree `209-must-change-password` (base `github/dev@065b53f20`, spec 191)

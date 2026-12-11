@@ -73,6 +73,15 @@ export const t = {
 	'auth.login.passwordPlaceholder': 'Senha',
 	'auth.login.submit': 'Entrar',
 	'auth.login.sso': 'Entrar com SSO',
+	'auth.changePassword.title': 'Troque sua senha',
+	'auth.changePassword.description':
+		'Sua senha inicial foi definida pelo administrador. Defina uma nova senha para continuar.',
+	'auth.changePassword.currentPassword': 'Senha atual',
+	'auth.changePassword.newPassword': 'Nova senha',
+	'auth.changePassword.confirmPassword': 'Confirme a nova senha',
+	'auth.changePassword.confirmPasswordPlaceholder': 'Repita a nova senha',
+	'auth.changePassword.newPasswordPlaceholder': 'Mínimo de 15 caracteres',
+	'auth.changePassword.submit': 'Trocar senha e continuar',
 	'auth.callback.authenticating': 'Autenticando...',
 
 	// Navegação / layout do app
@@ -408,6 +417,12 @@ export const t = {
 	'error.oidcNoAuthorizationUrl': 'O provedor de identidade não retornou uma URL de autorização.',
 	'error.conflict': 'Este workspace já foi configurado. Faça login para continuar.',
 	'error.loginFailed': 'Não foi possível entrar. Tente novamente.',
+	'error.changePasswordCurrentWrong': 'Senha atual incorreta.',
+	'error.changePasswordPolicy':
+		'A nova senha deve ter entre 15 e 1024 caracteres, com maiúscula, minúscula, número e símbolo.',
+	'error.changePasswordMismatch': 'A nova senha e a confirmação não coincidem.',
+	'error.changePasswordSameAsCurrent': 'A nova senha não pode ser igual à senha atual.',
+	'error.changePasswordFailed': 'Não foi possível trocar a senha. Tente novamente.',
 	'error.ssoFailed': 'Não foi possível iniciar o login com SSO.',
 	'error.bootstrapFailed':
 		'Não foi possível criar o workspace. Verifique os dados e tente novamente.',
