@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11X (ciclo 218 — screenshots antes/depois obrigatórios em PRs de UI, spec 200)
+
+**Atualizado:** 2026-12-11T23:42-04:00 · **session_title:** `flora - screenshots antes/depois nos PRs de UI (ciclo 218)` · **session_id:** `orch-20261211T2342-218-pr-screenshots` · **Alvo:** worktree `218-pr-screenshots` (base `github/dev@66083c96d`, spec 200)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SHOTS-218a` (CORREÇÃO de processo/evidência, instrução direta do operador) — versionar pares antes/depois dos ciclos de UI 210/212/213/217 em `validations/<slug>/captures/`, embutir no PR e registrar a regra obrigatória no AGENTS.md. Pontuação: 3 × 5 × 3 × 4 × 5 = **900/3125**.
+- **Consumidor nomeado:** revisor/SWE conferindo mudanças visuais a partir do PR (hoje as capturas vivem só em `/tmp`).
+- **Comando de prova:** script de captura Playwright (build atual + pré-217) com asserts de presença/ausência das superfícies; PNGs conferidos visualmente; comentários pós-merge nos PRs antigos.
+- **DoD:** spec 200 com assess `go`; 10 PNGs versionados; regra no AGENTS.md; tríade no PR.
+- **Abertura:** #819 OPEN na fila do SWE (drenado intocado; `dev` já contém a `main` via #818); ledger 217 `done`+escalação; preservadas intocadas.
+
+---
+
 # STATE — sessão 2026-12-11W (ciclo 217 — UI de importação de tarefas em JSON, spec 199)
 
 **Atualizado:** 2026-12-11T21:58-04:00 · **session_title:** `flora - UI de importação de tarefas em JSON (ciclo 217)` · **session_id:** `orch-20261211T2158-217-tasks-import-ui` · **Alvo:** worktree `217-tasks-import-ui` (base `github/dev@9f2b96e81`, spec 199)
