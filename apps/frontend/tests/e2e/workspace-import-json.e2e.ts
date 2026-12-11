@@ -23,10 +23,10 @@ async function capture(page: Page, filename: string): Promise<void> {
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename), fullPage: true });
 }
 
-// Visitar /tasks auto-seleciona a única organização e rotaciona o jti mintado
-// (uso único): ao final, re-aplicamos o smoke-session para restaurar a sessão
-// dos arquivos seguintes (password-routes roda depois deste e não se re-semeia;
-// seed-flow e workspace-export já se protegem nos próprios preludes — ciclo 188).
+// O nome ordena este arquivo por último de propósito: visitar /tasks
+// auto-seleciona a única organização e rotaciona o jti mintado (uso único),
+// o que quebraria os arquivos seguintes (seed-flow/workspace-export). Como
+// último, basta re-semeiar no início — mesmo padrão do workspace-export.
 function reseedAliceSession(): void {
 	execFileSync(
 		'psql',
@@ -53,6 +53,7 @@ test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 		`DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'import json e2e %';`
 	);
 
+	reseedAliceSession();
 	await page.goto('/tasks');
 	await expect(page).toHaveURL(/\/tasks$/);
 	// A auto-seleção de org recarrega a sessão: esperar a rede assentar garante
@@ -76,5 +77,4 @@ test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 	await expect(page.getByText('L2: title is required')).toBeVisible();
 	await expect(page.getByText(validTitle)).toBeVisible();
 	await capture(page, 'import-json-success.png');
-	reseedAliceSession();
 });
