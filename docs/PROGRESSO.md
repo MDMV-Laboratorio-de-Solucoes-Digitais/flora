@@ -787,3 +787,17 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Suíte holdout reexecutada no head `bb6aa8424`: baseline **7 passed/5 FAILED** (login 503 discovery, callback issuer morto, logout coluna `id_token`, refresh pós-remoção 200, RS512 aceito). Pós-fix: plain **6/6**, ignorada PG18 **9/9**, leg auth **29/29** (nova regressão `db_refresh_after_membership_removal_rejected`, piso auth 28→29 lockstep = 157 total), unitários oidc 14 passed, fmt/clippy/oráculo PASS.
 - **`[EV]`** Fixes: refresh recheca membership (401 `SessionExpired`); verifier exige header alg == alg declarado no JWK. Adaptações de teste ao contrato entregue no ciclo 166 (mock discovery, `id_token_hint`, `end_session_url`, path via discovery).
 - **`[NV]`** CI remoto + ACR do PR do ciclo 202; reconciliação/promoção §7 pós-merge; suíte holdout DB segue manual por desenho (3 testes puros recém-designorados rodam no gate normal).
+
+## Estado verificado — 2026-12-11 (ciclo 203: export de workspace spec 190; append-only)
+
+- **`[EV]`** Abertura: PR #780 `dev→main` MERGED pelo SWE (`main=c02b76645`); zero PRs abertos; tags v* = 0. Implementação P1 (export) vencedora do diagnóstico Anexo F (192/3125) sobre carga (108) e OTLP (24).
+- **`[EV]`** `GET /api/v1/workspaces/{id}/export` entregue: membership-gated (precedente `export_tasks`), uma `TenantTx`, JSON completo (workspace/membros/tasks/notas/canais+mensagens/arquivos-metadados) com loops de completude; bytes e DMs excluídos por desenho.
+- **`[EV]`** Contratos DB do leg `workspace` **5/5** em PG18 fresco (2 novos: conteúdo completo p/ membro; 422 cross-org + 403 não-membro); fmt/clippy PASS; oráculo PASS com piso novo (**159** total, workspace 3→5 lockstep nos três lugares).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 203; reconciliação/promoção §7 pós-merge; UI de export fora da v1 (follow-up P1).
+
+## Estado verificado — 2026-12-11J (ciclo 204: botão Exportar workspace na UI; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` OPEN aguardando o SWE (required verdes verificados no ciclo 203); tags v* = 0; drenagem = fila do SWE intocada.
+- **`[EV]`** UI entregue: botão "Exportar workspace" em `/tasks` (downloadBlob + anchor `flora-workspace-<id>-export.json`, espelho de `exportTasks`), i18n pt-BR (`tasks.exportWorkspace`, `tasks.workspaceExported`, `error.exportWorkspace`).
+- **`[EV]`** Gates frontend locais: `bun run check` 0/0, `lint` exit 0, Vitest `server` 153/153, `build` exit 0. E2E headless local **2 passed** (setup + `workspace-export.e2e.ts`): download real com filename/JSON conferidos e captura salva — a 1ª rodada falhou só na asserção do workspace presumido (página prefere `9999…`); teste derivado do filename real. Duas tentativas iniciais travaram no wrapper de fila do cargo local (lock durante `cargo run` do webServer × minter); contorno de venue: pré-build + servidores diretos reusados — ambiente local, não produto.
+- **`[NV]`** CI remoto (frontend-build required roda o arquivo novo só no advisory `e2e-browser`) + ACR do PR; reconciliação/promoção §7 pós-merge.

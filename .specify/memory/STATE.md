@@ -1,3 +1,33 @@
+# STATE — sessão 2026-12-11J (ciclo 204 — botão Exportar workspace na UI)
+
+**Atualizado:** 2026-12-11T02:30-04:00 · **session_title:** `flora - botao de exportar workspace na UI (ciclo 204)` · **session_id:** `orch-20261211T0230-204-workspace-export-ui` · **Alvo:** worktree `204-workspace-export-ui` (base `github/dev@c5d2000dd`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `UI-204a` (IMPLEMENTAÇÃO) — botão "Exportar workspace" na página de tarefas consumindo o endpoint da spec 190 (entregue no ciclo 203), espelhando `exportTasks()`. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125** (carga 2vCPU: 108, fidelidade de venue baixa; import JSON: 48, escopo/integridade maiores).
+- **Consumidor nomeado:** usuários da UI web (membros exportam o workspace pela página de tarefas, sem API manual).
+- **Comando de prova:** e2e Playwright headless `workspace-export.e2e.ts` **PASS** (download real + JSON conferido + captura salva); `bun run check/lint/test:unit(server)/build` verdes.
+- **DoD:** botão funcional com download real provado por e2e; i18n pt-BR; nenhum backend/gate alterado; tríade no PR.
+- **Abertura:** #783 `dev→main` OPEN aguardando SWE (required verdes no ciclo 203) — fila do SWE intocada; tags=0. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11I (ciclo 203 — export de workspace spec 190)
+
+**Atualizado:** 2026-12-11T01:15-04:00 · **session_title:** `flora - exportacao de workspace P1 (ciclo 203)` · **session_id:** `orch-20261211T0115-203-workspace-export` · **Alvo:** worktree `203-workspace-export` (base `github/dev@042f30e64`, spec 190 via create-new-feature)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**; IMPLEMENTAÇÃO (break da sequência GOV/CORREÇÃO dos ciclos 200/201/202 no teto de governança).
+- **Candidato:** `EXPORT-203a` (IMPLEMENTAÇÃO, P1 do OBJETIVO) — `GET /workspaces/{id}/export` JSON completo, membership-gated pelo precedente do export de tarefas. Pontuação: 4 × 4 × 2 × 2 × 3 = **192/3125** (carga 2vCPU: 108 com fidelidade de venue baixa; OTLP: 24, desenho/receiver pendentes).
+- **Consumidor nomeado:** admins/membros da org via API (scripts), fora dos artefatos do ciclo.
+- **Comando de prova:** leg `workspace` **5/5** em PG18 fresco (2 contratos novos); fmt/clippy PASS; oráculo PASS (**159** total, workspace 3→5 lockstep).
+- **DoD:** endpoint + contratos (membro completo; não-membro 403; cross-org 422) + piso lockstep + tríade no PR; UI/streaming como follow-ups registrados fora da v1.
+- **Abertura:** #780 MERGED pelo SWE (`main=c02b76645`); zero PRs abertos; tags=0. Reconciliação `main→dev` caberá ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-10H (ciclo 202 — auditoria holdout WS8 + fixes)
 
 **Atualizado:** 2026-12-10T23:35-04:00 · **session_title:** `flora - drenagem do holdout IAM/multi-tenancy (ciclo 202)` · **session_id:** `orch-20261210T2335-202-holdout-drain` · **Alvo:** worktree `202-holdout-drain` (base `github/dev@bb6aa8424`)
