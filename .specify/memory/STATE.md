@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-11T (ciclo 214 — axe nas rotas de senha, spec 196)
+
+**Atualizado:** 2026-12-11T18:30-04:00 · **session_title:** `flora - axe nas rotas de senha (ciclo 214)` · **session_id:** `orch-20261211T1830-214-password-axe` · **Alvo:** worktree `214-password-axe` (base `github/dev@a6b9eb620`, spec 196)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `AXE-214a` (GOVERNANÇA por falso-negativo demonstrável) — spec e2e novo levando `/change-password` e a seção Senha ao gate de axe WCAG 2.2 AA existente (o seed-flow audita settings, mas com `authMethod` ausente a seção nunca aparece; a forçada nunca é visitada). Pontuação: 3 × 4 × 2 × 3 × 5 = **360/3125**. Teto GOV ok (último GOV nos ciclos 206/207).
+- **Consumidor nomeado:** o gate de a11y do projeto (padrão zero-achados do seed-flow) e os usuários das rotas de senha.
+- **Comando de prova:** `bun run test:e2e -- password-routes-a11y` local **3 passed** com as duas anotações `wcag-axe` limpas; unit 153/32 reexecutados.
+- **DoD:** spec 196 com assess `go`; zero violações nas duas superfícies; tríade no PR.
+- **Abertura:** zero PRs abertos; #809 MERGED pelo SWE entre ciclos (2026-12-11T18:28:23Z, `main=a981a3160`); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11S (ciclo 213 — 401 de sessão expirada no form de senha, spec 195)
 
 **Atualizado:** 2026-12-11T17:45-04:00 · **session_title:** `flora - 401 de sessão expirada no form de senha (ciclo 213)` · **session_id:** `orch-20261211T1745-213-session-expired-ux` · **Alvo:** worktree `213-session-expired-ux` (base `github/dev@e42ff6052`, spec 195)
