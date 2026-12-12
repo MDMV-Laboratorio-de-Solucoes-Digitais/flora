@@ -284,6 +284,7 @@
 			const body = new FormData();
 			body.append('workspace_id', selectedWorkspaceId);
 			body.append('file', file, file.name);
+			if (importAssigneeId) body.append('assignee_id', importAssigneeId);
 			const summary = await ApiClient.request<{
 				imported: number;
 				skipped: number;
