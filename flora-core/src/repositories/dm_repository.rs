@@ -335,7 +335,7 @@ impl PgDmRepository {
     }
 
     /// Lists up to `limit` messages immediately before `before` (exclusive,
-    /// UUIDv7 timeline cursor), ascending by `created_at`/`id`, through an
+    /// `UUIDv7` timeline cursor), ascending by `created_at`/`id`, through an
     /// already tenant-bound transaction executor. Mirrors
     /// [`Self::list_messages_after_in_tx`] in the backward direction.
     ///
