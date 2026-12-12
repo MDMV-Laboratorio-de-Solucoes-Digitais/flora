@@ -513,6 +513,153 @@ mod db_dms {
     }
 
     #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 208)"]
+    async fn db_dm_before_pagination_walks_backwards() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+
+        for index in 1..=5 {
+            let content = format!("mensagem {index}");
+            let (status, message) = authed_json(
+                app.clone(),
+                "POST",
+                format!("/dms/{conversation_id}/messages"),
+                &alice.token,
+                Some(json!({ "content": content })),
+            )
+            .await?;
+            anyhow::ensure!(status == StatusCode::CREATED, "send: {status} {message}");
+        }
+
+        let (status, listed) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {listed}");
+        let all = listed_messages(&listed)?;
+        anyhow::ensure!(all.len() == 5, "expected five messages: {listed}");
+        let ids: Vec<String> = all
+            .iter()
+            .map(|message| message_id(message))
+            .collect::<anyhow::Result<Vec<_>>>()?;
+
+        // Backward page of 2 before the third message: the first two, ascending.
+        let (status, page) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?before={}&limit=2", ids[2]),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "before list: {status} {page}");
+        let page_messages = listed_messages(&page)?;
+        anyhow::ensure!(
+            page_messages.len() == 2
+                && page_messages[0]["content"].as_str() == Some("mensagem 1")
+                && page_messages[1]["content"].as_str() == Some("mensagem 2"),
+            "expected the two messages before the cursor, ascending: {page}"
+        );
+
+        // Before the last message with room for 2: messages 3 and 4.
+        let (status, page) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?before={}&limit=2", ids[4]),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "before list: {status} {page}");
+        let page_messages = listed_messages(&page)?;
+        anyhow::ensure!(
+            page_messages.len() == 2
+                && page_messages[0]["content"].as_str() == Some("mensagem 3")
+                && page_messages[1]["content"].as_str() == Some("mensagem 4"),
+            "expected messages 3-4 before the last cursor: {page}"
+        );
+
+        // Before the first message: exhausted, empty page (not an error).
+        let (status, page) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?before={}", ids[0]),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(status == StatusCode::OK, "before first: {status} {page}");
+        anyhow::ensure!(
+            listed_messages(&page)?.is_empty(),
+            "expected empty page before the first message: {page}"
+        );
+
+        // Invalid cursor and combined cursors are validation errors.
+        let (status, invalid) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?before=not-a-uuid"),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid before cursor must be 422: {status} {invalid}"
+        );
+        anyhow::ensure!(
+            invalid["field"].as_str() == Some("before"),
+            "invalid before cursor must name the field: {invalid}"
+        );
+
+        let (status, combined) = authed_json(
+            app.clone(),
+            "GET",
+            format!(
+                "/dms/{conversation_id}/messages?before={}&after={}",
+                ids[2], ids[0]
+            ),
+            &bob.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "before+after must be 422: {status} {combined}"
+        );
+
+        // Non-participant cannot walk the conversation backwards either.
+        let (status, forbidden) = authed_json(
+            app.clone(),
+            "GET",
+            format!("/dms/{conversation_id}/messages?before={}", ids[2]),
+            &carol.token,
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant before list must be 403: {status} {forbidden}"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
     async fn db_dm_rejects_self_and_non_member() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {
