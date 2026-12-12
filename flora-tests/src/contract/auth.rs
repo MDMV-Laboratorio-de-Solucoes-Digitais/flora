@@ -1525,7 +1525,6 @@ mod db_password_login {
 mod db_oidc_callback {
     use super::*;
     use crate::oidc_mock::{MockAuthorizationGrant, MockOidcIdpServer};
-    use flora_core::models::{Membership, Organization, Role, User};
     use flora_core::repositories::{
         PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
         PgUserRepository,
@@ -1648,15 +1647,8 @@ mod db_oidc_callback {
         email: &str,
         name: Option<&str>,
     ) -> anyhow::Result<(axum::response::Response, String, String)> {
-        perform_mock_oidc_login_with_claims(
-            router,
-            idp,
-            sub,
-            email,
-            name,
-            serde_json::Map::new(),
-        )
-        .await
+        perform_mock_oidc_login_with_claims(router, idp, sub, email, name, serde_json::Map::new())
+            .await
     }
 
     async fn callback_login_json(
@@ -1685,27 +1677,33 @@ mod db_oidc_callback {
         Ok((json, jwt))
     }
 
-    async fn seed_mapped_org(pool: &PgPool, idp_org_id: &str) -> anyhow::Result<Organization> {
+    async fn seed_mapped_org(
+        pool: &PgPool,
+        idp_org_id: &str,
+    ) -> anyhow::Result<flora_core::models::Organization> {
         let unique = Uuid::now_v7().simple();
-        let org = Organization::new("Mapped Org", &format!("mapped-{unique}"))
+        let org = flora_core::models::Organization::new("Mapped Org", &format!("mapped-{unique}"))
             .with_idp_org_id(idp_org_id);
-        PgOrganizationRepository::new(pool.clone()).create(org).await
+        let created = PgOrganizationRepository::new(pool.clone())
+            .create(org)
+            .await?;
+        Ok(created)
     }
 
     async fn seed_mapped_member(
         pool: &PgPool,
-        org: &Organization,
+        org: &flora_core::models::Organization,
         sub: &str,
         email: &str,
-    ) -> anyhow::Result<User> {
+    ) -> anyhow::Result<flora_core::models::User> {
         let role = PgRoleRepository::new(pool.clone())
-            .create(Role::new(org.id, "Member"))
+            .create(flora_core::models::Role::new(org.id, "Member"))
             .await?;
-        let mut user = User::new(email, "Mapped Member");
+        let mut user = flora_core::models::User::new(email, "Mapped Member");
         user.oidc_subject = Some(sub.to_owned());
         let user = PgUserRepository::new(pool.clone()).create(user).await?;
         PgMembershipRepository::new(pool.clone())
-            .create(Membership::new(user.id, org.id, role.id))
+            .create(flora_core::models::Membership::new(user.id, org.id, role.id))
             .await?;
         Ok(user)
     }
