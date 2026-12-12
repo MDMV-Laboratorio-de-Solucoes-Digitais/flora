@@ -16,3 +16,10 @@
 | 8 | CI remoto + ACR no PR | [NV] até o PR | PENDING |
 
 Incidentes registrados: (a) contenção de CPU com a sessão concorrente `rt004b-flip` alongou o primeiro `cargo fmt`/commits para background (concluíram sem duplicação; nenhum resultado de rodada incompleta citado); (b) o tmpfs `/tmp` cheio do ciclo anterior estava liberado nesta sessão (2,6G livres observados na abertura) — nenhum write falhou.
+
+## Rodada ACR 1 (PR #851) — correções antes do merge
+
+- ACR independente (subagente em contexto limpo): **CHANGES REQUESTED** — 1 blocker determinístico (`catchUpDeferredFor` preso após troca de conversa no meio do voo: o `finally` stale pula inteiro e um load-older posterior espúrio disparava catch-up que descartava edits bufferizados) + advisories (guarda de token/seleção ausente na drenagem pós-tick; caminho de erro sem drenagem; salto cosmético pós-drenagem; deferimento consumido em re-disparo que sai cedo).
+- Fixes aplicados: deferimento limpo em `didLoadMessages` (load fresco é o resync) e em `setSelectedConversation` (troca de conversa) — intencionalmente **não** no `finally` stale, que poderia apagar um deferimento feito durante um load-older mais novo; helper único `drainPendingBuffers` com guardas de token/seleção nos dois caminhos (sucesso pós-tick e erro pós-compensação) e ressync de preview centralizado.
+- Advisories aceitos sem mudança: salto cosmético quando a drenagem altera a altura do conteúdo após a restauração, e deferimento consumido se o catch-up re-disparado sair cedo (lista vazia/`isLoadingMessages` — caminhos em que o load fresco já é o resync).
+- Re-verificação local no head corrigido: svelte-check 0/0, lint limpo, unit server **159**, build OK.
