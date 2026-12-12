@@ -111,6 +111,7 @@ export class AuthState {
 		this.token = token;
 		this.user = user;
 		this.organizationId = organizationId;
+		this.workspaceId = null;
 		this.hasPendingPasswordChange = hasPendingPasswordChange;
 		this.authMethod = authMethod;
 		this.isAuthenticated = true;
