@@ -603,13 +603,8 @@ async fn list_messages(
             )
             .await?
         } else {
-            PgDmRepository::list_messages_in_tx(
-                tenant.executor(),
-                org_id,
-                conversation_id,
-                limit,
-            )
-            .await?
+            PgDmRepository::list_messages_in_tx(tenant.executor(), org_id, conversation_id, limit)
+                .await?
         };
         let messages = enrich_messages(&state, tenant.executor(), org_id, messages).await?;
         Ok(Json(DmMessageListResponse { messages }))
