@@ -72,6 +72,8 @@ export DATABASE_URL="$FLORA_DATABASE__POSTGRES_URL"
 cargo test -p flora-tests 'contract::tasks::db::db_' -- --ignored --test-threads=1
 ```
 
+Load validation (spec 210): `scripts/load/README.md` — fail-closed k6 harness; real 2 vCPU/4 GB runs require an off-box generator and stay `[NV]` until executed on a Seed-class host.
+
 Frontend (from `apps/frontend`; read its `AGENTS.md` for browser baseline, Bun-vs-npm lockfiles, pinned `modern-web-guidance` skill, telemetry opt-out):
 
 ```bash
