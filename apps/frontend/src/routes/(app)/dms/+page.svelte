@@ -45,6 +45,7 @@
 	let hasOlderMessages = $state(false);
 	let isLoadingOlder = $state(false);
 	let olderSeq = 0;
+	let catchUpDeferredFor = '';
 	let isOpening = $state(false);
 	let isSending = $state(false);
 	let pendingAttachment = $state<File | null>(null);
@@ -335,11 +336,43 @@
 			if (panel && selectedConversationId === conversationId) {
 				panel.scrollTop = panel.scrollHeight - previousScrollHeight + previousScrollTop;
 			}
+			// Drain anything buffered during the await tick() window. This
+			// block is synchronous, so no handler can interleave after it
+			// before the finally below runs.
+			if (pendingDmUpdates.size > 0 || pendingDmDeletes.size > 0) {
+				messages = applyDmMessageBuffers(messages, pendingDmUpdates, pendingDmDeletes);
+				pendingDmUpdates.clear();
+				pendingDmDeletes.clear();
+				const last = messages.at(-1) ?? null;
+				conversations = conversations.map((conversation) =>
+					conversation.id === conversationId
+						? {
+								...conversation,
+								lastMessagePreview: last?.content ?? null,
+								lastMessageAt: last?.updatedAt ?? null,
+								updatedAt: last?.updatedAt ?? conversation.updatedAt
+							}
+						: conversation
+				);
+			}
 		} catch (error) {
 			if (request !== olderSeq || selectedConversationId !== conversationId) return;
+			const panel = messagesPanel;
+			const previousScrollHeight = panel?.scrollHeight ?? 0;
+			const previousScrollTop = panel?.scrollTop ?? 0;
 			messageActionError = apiErrorMessage(error, 'dms.loadOlderError');
+			await tick();
+			if (panel && selectedConversationId === conversationId) {
+				panel.scrollTop = previousScrollTop + (panel.scrollHeight - previousScrollHeight);
+			}
 		} finally {
-			if (request === olderSeq) isLoadingOlder = false;
+			if (request === olderSeq) {
+				isLoadingOlder = false;
+				if (catchUpDeferredFor === conversationId && selectedConversationId === conversationId) {
+					catchUpDeferredFor = '';
+					void catchUpConversation(conversationId);
+				}
+			}
 		}
 	}
 
@@ -512,6 +545,12 @@
 
 	async function catchUpConversation(conversationId: string) {
 		if (!conversationId || selectedConversationId !== conversationId) return;
+		if (isLoadingOlder) {
+			// A load-older prepend is in flight: defer instead of racing the
+			// shared buffers (its finally re-triggers this catch-up once).
+			catchUpDeferredFor = conversationId;
+			return;
+		}
 		const lastId = messages.at(-1)?.id;
 		if (!lastId || isLoadingMessages) return;
 		isLoadingMessages = true;
