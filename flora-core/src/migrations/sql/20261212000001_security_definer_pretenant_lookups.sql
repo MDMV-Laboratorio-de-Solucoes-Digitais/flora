@@ -124,6 +124,10 @@ BEGIN
                     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO flora_app', fn.sig);
                 END IF;
             END LOOP;
+            -- The definer role also needs SELECT on the underlying tables:
+            -- SECURITY DEFINER checks table privileges against the function
+            -- owner, not the caller.
+            GRANT SELECT ON sessions, users, memberships, organizations TO flora_secdef;
         END IF;
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'secdef prep: ownership/grants deferred to scripts/db/bootstrap_tenant_roles.sql';
