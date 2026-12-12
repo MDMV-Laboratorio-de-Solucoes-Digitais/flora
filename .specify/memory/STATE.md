@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-12AB (ciclo 222 — assignee_id no import de tarefas, spec 204)
+
+**Atualizado:** 2026-12-12T03:18-04:00 · **session_title:** `flora - assignee_id no import de tarefas (ciclo 222)` · **session_id:** `orch-20261212T0318-222-import-assignee` · **Alvo:** worktree `222-import-assignee` (base `github/dev@ead96c25c`, spec 204)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `ASSIGNEE-222a` (IMPLEMENTAÇÃO) — fecha o follow-up da spec 198: campo `assignee_id` opcional no import CSV+JSON com os guardas do create (org + TASK_ASSIGN deduplicados) e notify best-effort. Pontuação: 3 × 4 × 2 × 3 × 3 = **216/3125**.
+- **Consumidor nomeado:** quem importa tarefas em bulk preservando o responsável (paridade com o create unitário).
+- **Comando de prova:** leg `tasks` **14/14** em PG18 fresco (asserts estendidos nos dois formatos; piso intacto em 14/162); workspace test exit 0; clippy/fmt/oráculo PASS.
+- **DoD:** spec 204 com assess `go`; contrato nos dois formatos; tríade no PR.
+- **Abertura:** zero PRs abertos; #827 MERGED pelo SWE entre ciclos (2026-12-12T03:17:20Z, `main=f1bb7e3b7` — ciclo 221 em produção); prod `ok=true` 7/7 [EV] em retry (web_root 0 transitório pós-merge na 1ª sonda); delta de INBOX (hub-light + rotação Cloudflare) classificado dono alheio/SWE Tier 4 com adendo na triagem, sem leitura de cofre; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-12AA (ciclo 221 — aviso de sessões encerradas na troca de senha, spec 203)
 
 **Atualizado:** 2026-12-12T01:59-04:00 · **session_title:** `flora - aviso de sessões encerradas na troca de senha (ciclo 221)` · **session_id:** `orch-20261212T0159-221-revoked-notice-ui` · **Alvo:** worktree `221-revoked-notice-ui` (base `github/dev@ead96c25c`, spec 203)
