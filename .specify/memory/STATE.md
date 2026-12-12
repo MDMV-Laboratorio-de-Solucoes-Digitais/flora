@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AJ (ciclo 231 — prep SECURITY DEFINER p/ ADR-0006, spec 213)
+
+**Atualizado:** 2026-12-12T21:44Z · **session_title:** `Flora - preparação SECURITY DEFINER p/ RLS (ciclo 231)` · **session_id:** `orch-20261212T2144-231-secdef-prep` · **Alvo:** worktree `231-secdef-prep` (base `github/dev@98f642b56b`, spec 213)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SECDEF-231a` (IMPLEMENTAÇÃO-prep) — migration com 7 funções `SECURITY DEFINER` (role dedicado `flora_secdef` BYPASSRLS) para os lookups pré-tenant + rewiring dos métodos pool + contrato sob `SET LOCAL ROLE` sem GUC; flip de pool segue Tier-4/SWE. Pontuação: 4 × 3 × 2 × 2 × 2 = **96/3125**.
+- **Consumidor nomeado:** SE/operador executando o passo 2 do ADR-0006 (flip para `flora_app`), hoje bloqueado por esses lookups.
+- **Comando de prova:** legs `tenant_isolation` (10) + `auth` (34) verdes em PG18 fresco; workspace/clippy; oráculo PASS (167).
+- **DoD:** spec 213 assess `go`; contrato prova funções sob role sem GUC (direto=0 linhas, owner definer, negação sem grant); tríade no PR.
+- **Abertura:** #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sem sessões concorrentes (rt004b encerrada); preservadas intocadas.
+- **Fora por placar/teto:** auditoria persistida 72; cursor tupla 72; GOV sem candidato que passe o filtro (agregador/cargo-vet = Tier-4/SE).
+
+---
+
 # STATE — sessão 2026-12-12AI (ciclo 230 — races catch-up×load-older em DMs, spec 212)
 
 **Atualizado:** 2026-12-12T20:27Z · **session_title:** `Flora - races catch-up×load-older em DMs (ciclo 230)` · **session_id:** `orch-20261212T2025-230-dm-race-hardening` · **Alvo:** worktree `230-dm-race-hardening` (base `github/dev@98f642b56b`, spec 212)
