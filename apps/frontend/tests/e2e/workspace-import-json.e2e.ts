@@ -50,9 +50,14 @@ function reseedAliceSession(): void {
 // retenta sozinha — reloads até pousar cruzam a janela (padrão do ciclo 223).
 async function gotoTasks(page: Page): Promise<void> {
 	await page.goto('/tasks');
-	for (let attempt = 0; attempt < 14; attempt++) {
+	for (let attempt = 0; attempt < 12; attempt++) {
 		try {
-			await expect(page).toHaveURL(/\/tasks$/, { timeout: 6000 });
+			await expect(page).toHaveURL(/\/tasks$/, { timeout: 5000 });
+			// As permissões também carregam sob o limiter: um 429 nelas deixa
+			// canWriteTasks falso e os botões de import nem renderizam.
+			await expect(
+				page.getByRole('button', { name: t['tasks.importJson'], exact: true }).first()
+			).toBeEnabled({ timeout: 5000 });
 			return;
 		} catch {
 			await page.reload();
