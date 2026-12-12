@@ -30,3 +30,7 @@ Incidentes registrados (nenhuma rodada abortada citada como evidência):
 - `[EV]` Checks do head antigo: `rust-build` SUCCESS, `db-tests` **FAILURE** — único teste vermelho: `contract::bootstrap::tests::db_startup_password_overwrites_existing_hash` ("startup password was not applied"); as demais 14 legs verdes na mesma rodada (inclusive tenant_isolation 10/10 e auth 34/34).
 - Causa determinística: o contrato lia o hash gravado via `repo.find_by_email(email).and_then(|u| u.password_hash)` (4 sites); pela spec 213 esse método passou à variante sem segredo (`password_hash` sempre NULL), logo o assert falhava mesmo com a escrita íntegra. Auditoria de callers: produção usa só `id`/`oidc_subject` de `find_by_email`/`find_by_oidc_subject` (`resolve_oidc_user`, `apply_startup_password`); único consumidor do hash era o próprio teste.
 - Fix: os 4 sites do contrato passam a usar `find_for_password_auth_by_email` (semântica correta: verificar credencial gravada). A leg `bootstrap` (13) — não rodada no roadmap local inicial, lacuna registrada — entrou na cadeia de re-verificação local junto das legs tenant/auth.
+
+## Re-verificação local pós-rodada ACR 1 + fix CI (head de código 434982ce07)
+
+- `[EV]` Em PostgreSQL 18 fresco (`flora_231` recriado): clippy RC=0, `cargo test --workspace` RC=0, oráculo PASS (167), leg `tenant_isolation` **10/10**, leg `auth` **34/34** (203s), leg `bootstrap` **13/13** (150s) — esta última cobre o contrato que falhou remotamente, agora lendo o hash via `find_for_password_auth_by_email`.
