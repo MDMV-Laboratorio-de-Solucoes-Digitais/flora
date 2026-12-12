@@ -107,4 +107,12 @@ BEGIN
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn.sig);
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO flora_app', fn.sig);
     END LOOP;
+    -- The definer role also needs SELECT on the underlying tables (table
+    -- privileges are checked against the function owner). Tables always
+    -- appear together via the init migration, so one guard suffices; on a
+    -- bootstrap-before-migrations run this block no-ops and the migration's
+    -- guarded block applies the grants once the role exists.
+    IF to_regclass('public.sessions') IS NOT NULL THEN
+        GRANT SELECT ON sessions, users, memberships, organizations TO flora_secdef;
+    END IF;
 END $$;
