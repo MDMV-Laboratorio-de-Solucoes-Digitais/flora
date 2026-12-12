@@ -15,6 +15,21 @@
 
 ---
 
+# STATE — sessão 2026-12-12AE (ciclo 225 — axe nas variantes ?error= do login, spec 207)
+
+**Atualizado:** 2026-12-12T12:50-14:00 · **session_title:** `flora - axe nas variantes de erro do login (ciclo 225)` · **session_id:** `orch-20261212T1250-225-axe-login-error` · **Alvo:** worktree `225-axe-login-error` (base `github/dev@3609a901a`, spec 207)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `GOV-225a` (GOVERNANÇA) — fecha a lacuna de cobertura nomeada nos ciclos 220/223: as mensagens `/login?error=` (spec 213) nunca foram auditadas; caso sessionless novo no spec tardio de axe existente. Pontuação: 3 × 5 × 2 × 4 × 5 = **600/3125**. Teto 1 GOV/5 respeitado (último GOV = ciclo 220; distância 5).
+- **Consumidor nomeado:** a alegação WCAG 2.2 AA zero-violations das rotas de senha/login (specs 196/202) e quem depende dela (CI advisory e2e-browser).
+- **Comando de prova:** e2e local do arquivo **5 passed** (setup + 4 casos; as duas variantes com "sem achados"); lint/check PASS; oráculo PASS (162).
+- **DoD:** spec 207 assess `go`; tríade no PR.
+- **Abertura:** zero PRs; #836 MERGED pelo SWE (12:46:11Z, `main=13d9a8d4c3` — ciclo 224 em produção); prod `ok=true` 7/7 [EV]; tags 0; preservadas intocadas; sessão paralela do ciclo 226 com paths disjuntos no ledger. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-12AD (ciclo 224 — responsável no import CSV, spec 206)
 
 **Atualizado:** 2026-12-12T11:08-12:00 · **session_title:** `flora - responsável no import CSV pela UI (ciclo 224)` · **session_id:** `orch-20261212T1108-224-import-csv-assignee` · **Alvo:** worktree `224-import-csv-assignee` (base `github/dev@ad3660398`, spec 206)
