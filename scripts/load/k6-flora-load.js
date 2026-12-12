@@ -5,11 +5,12 @@
 // corrections applied (C2: discardResponseBodies, no sleep() pacing) and
 // thresholds A1/A2 (§7): p95 < 300 ms, p99 < 1000 ms, errors < 1%.
 //
-// Run ONLY via scripts/load/run-seed-load.sh (fail-closed guardrails live
-// there), and only with k6 on a separate GENERATOR host: running the
-// generator on the target machine shifts the measurement (031 §5/§7).
-// Results from any other setup are bounded-smoke evidence only and must be
-// labeled [NV], never 2 vCPU/4 GB load validation.
+// Run via scripts/load/run-seed-load.sh — the fail-closed guardrails
+// (target denylist, caps) live there; invoking k6 directly bypasses them.
+// Only with k6 on a separate GENERATOR host: running the generator on the
+// target machine shifts the measurement (031 §5/§7). Results from any
+// other setup are bounded-smoke evidence only and must be labeled [NV],
+// never 2 vCPU/4 GB load validation.
 
 import http from 'k6/http';
 import { check } from 'k6';
@@ -36,6 +37,10 @@ export const options = {
     http_req_failed: ['rate<0.01'],
     http_req_duration: ['p(95)<300', 'p(99)<1000'],
     checks: ['rate==1'],
+    // 031 A3: achieved rate within ±10% of target guards generator
+    // saturation (2 requests per iteration); dropped iterations fail too.
+    http_reqs: [`rate>=${RATE * 2 * 0.9}`],
+    dropped_iterations: ['count==0'],
   },
 };
 
