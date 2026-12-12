@@ -1,12 +1,15 @@
 <script lang="ts">
 	import PasswordChangeForm from '$lib/components/auth/PasswordChangeForm.svelte';
 	import { authState } from '$lib/state/AuthState.svelte';
-	import { t } from '$lib/i18n';
+	import { format, t } from '$lib/i18n';
 
-	let hasChanged = $state(false);
+	let successMessage = $state<string | null>(null);
 
-	function handleSuccess() {
-		hasChanged = true;
+	function handleSuccess(revokedSessions: number) {
+		successMessage =
+			revokedSessions > 0
+				? format('settings.passwordChangedWithRevoked', { revoked: revokedSessions })
+				: t['settings.passwordChanged'];
 	}
 </script>
 
@@ -23,9 +26,9 @@
 		</div>
 
 		<PasswordChangeForm onsuccess={handleSuccess} />
-		{#if hasChanged}
+		{#if successMessage}
 			<div role="status" class="text-sm text-green-700 dark:text-green-400">
-				{t['settings.passwordChanged']}
+				{successMessage}
 			</div>
 		{/if}
 	</section>

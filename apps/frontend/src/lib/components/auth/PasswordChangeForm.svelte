@@ -8,7 +8,7 @@
 	import { backendErrorMessage, t, type BackendErrorBody } from '$lib/i18n';
 	import { isValidFloraPassword } from '$lib/utils/passwordGenerator';
 
-	const { onsuccess }: { onsuccess: () => void } = $props();
+	const { onsuccess }: { onsuccess: (revokedSessions: number) => void } = $props();
 
 	let currentPassword = $state('');
 	let newPassword = $state('');
@@ -85,10 +85,22 @@
 				}
 				return;
 			}
+			let revokedSessions = 0;
+			try {
+				const body: unknown = await response.json();
+				if (body && typeof body === 'object') {
+					const count = (body as { revoked_sessions?: unknown }).revoked_sessions;
+					if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+						revokedSessions = count;
+					}
+				}
+			} catch {
+				// Corpo ausente/ilegível: sem aviso (comportamento anterior).
+			}
 			currentPassword = '';
 			newPassword = '';
 			confirmPassword = '';
-			onsuccess();
+			onsuccess(revokedSessions);
 		} catch (error_) {
 			globalThis.console?.error('Falha ao trocar a senha', error_);
 			fail(t['error.serverUnavailable'], null);

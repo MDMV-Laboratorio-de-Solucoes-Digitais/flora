@@ -262,6 +262,8 @@ export const t = {
 	'settings.password.description':
 		'Troque sua senha local. As demais sessões serão encerradas ao trocar.',
 	'settings.passwordChanged': 'Senha alterada com sucesso.',
+	'settings.passwordChangedWithRevoked':
+		'Senha alterada com sucesso. {revoked} outra(s) sessão(ões) foi(ram) encerrada(s) para sua segurança.',
 
 	// Tema e aparência
 	'theme.title': 'Aparência',
