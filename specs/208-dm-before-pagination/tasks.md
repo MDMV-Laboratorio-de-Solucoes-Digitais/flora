@@ -6,5 +6,5 @@
 - [x] T004 frontend api: `listDmMessages(..., before?)`
 - [x] T005 frontend utils: `prependDmMessages` + units (dedup, vazia, ordem)
 - [x] T006 frontend page: botão load-older, scroll preservado, estado `hasOlderMessages`; i18n `dms.loadOlder`
-- [ ] T007 gates locais (fmt/clippy/test workspace/unit/build + leg dms em PG18) e evidência
+- [x] T007 gates locais (fmt/clippy/test workspace/unit/build + leg dms em PG18) e evidência
 - [ ] T008 capturas antes/depois headless + PR com tríade (CI verde no head, evidência, ACR)
