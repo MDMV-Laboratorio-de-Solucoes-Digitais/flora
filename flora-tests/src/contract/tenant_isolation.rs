@@ -237,6 +237,7 @@ mod db {
                          fn.sig
                      );
                  END LOOP;
+                 GRANT SELECT ON sessions, users, memberships, organizations TO flora_secdef;
              END $$;",
         )
         .execute(pool)
