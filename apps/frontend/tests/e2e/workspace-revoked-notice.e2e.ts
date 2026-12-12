@@ -16,6 +16,21 @@ async function capture(page: Page, filename: string): Promise<void> {
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename), fullPage: true });
 }
 
+// A suíte roda de um único IP sob o limiter geral (100 req/min): este arquivo
+// roda por último, logo após o seed-flow — as chamadas de setup repetem em
+// 429 até cruzar para a próxima janela (falha remota observada no ciclo 221).
+async function callWithRateLimitRetry<T>(
+	thunk: () => Promise<T>,
+	isOk: (result: T) => boolean
+): Promise<T> {
+	let last = await thunk();
+	for (let attempt = 0; !isOk(last) && attempt < 40; attempt++) {
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+		last = await thunk();
+	}
+	return last;
+}
+
 function firstRoleId(payload: unknown): string | undefined {
 	if (Array.isArray(payload)) return (payload[0] as { id?: string } | undefined)?.id;
 	const record = payload as { roles?: Array<{ id?: string }>; items?: Array<{ id?: string }> };
@@ -42,22 +57,30 @@ test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', 
 	});
 	expect(aliceToken, 'token alice pós-seleção').toBeTruthy();
 
-	const rolesResponse = await request.get(`${API_ORIGIN}/api/v1/roles`, {
-		headers: { Authorization: `Bearer ${aliceToken}` }
-	});
+	const rolesResponse = await callWithRateLimitRetry(
+		() =>
+			request.get(`${API_ORIGIN}/api/v1/roles`, {
+				headers: { Authorization: `Bearer ${aliceToken}` }
+			}),
+		(response) => response.status() === 200
+	);
 	expect(rolesResponse.status(), 'listar papéis').toBe(200);
 	const roleId = firstRoleId(await rolesResponse.json());
 	expect(roleId, 'papel presente').toBeTruthy();
 
-	const provisioned = await request.post(`${API_ORIGIN}/api/v1/roles/members`, {
-		headers: { Authorization: `Bearer ${aliceToken}` },
-		data: {
-			email: memberEmail,
-			role_id: roleId,
-			display_name: 'Membro 221',
-			password: INITIAL_PASSWORD
-		}
-	});
+	const provisioned = await callWithRateLimitRetry(
+		() =>
+			request.post(`${API_ORIGIN}/api/v1/roles/members`, {
+				headers: { Authorization: `Bearer ${aliceToken}` },
+				data: {
+					email: memberEmail,
+					role_id: roleId,
+					display_name: 'Membro 221',
+					password: INITIAL_PASSWORD
+				}
+			}),
+		(response) => response.status() === 201
+	);
 	expect(provisioned.status(), 'provisionar membro sinalizado').toBe(201);
 
 	// Sessão do membro (contexto limpo): login sinalizado → troca forçada.
@@ -83,9 +106,13 @@ test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', 
 		}
 
 		// Segunda sessão viva do mesmo usuário (via API, sem UI).
-		const secondLogin = await request.post(`${API_ORIGIN}/api/v1/auth/password/login`, {
-			data: { email: memberEmail, password: MID_PASSWORD }
-		});
+		const secondLogin = await callWithRateLimitRetry(
+			() =>
+				request.post(`${API_ORIGIN}/api/v1/auth/password/login`, {
+					data: { email: memberEmail, password: MID_PASSWORD }
+				}),
+			(response) => response.status() === 200
+		);
 		expect(secondLogin.status(), 'segundo login cria a sessão a ser revogada').toBe(200);
 
 		// Troca voluntária em settings encerra a segunda sessão e avisa a contagem.

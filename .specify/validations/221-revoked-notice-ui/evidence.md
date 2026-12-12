@@ -12,3 +12,4 @@
 | 5 | CI remoto + ACR no PR | [NV] até o PR | PENDING |
 
 Incidentes registrados: (a) bootstrap do e2e levou 409 — endpoint one-shot já semeado na suíte; setup refeito provisionando na org seed com a sessão alice pós-seleção (org própria não é possível pós-seed); (b) setup seguinte falhou por pool da API antiga apontando para o DB dropado/recriado — stack reiniciado do zero resolveu; (c) eslint `prefer-await` no try/catch de navegação do spec.
+- Rodada remota 1 (CI): nosso spec falhou em `GET /roles` com **429** — a janela de 100 req/min/IP estava consumida pelo seed-flow que acabara de rodar. Correção: chamadas de setup do spec com retry curto até cruzar a janela (40 tentativas × 2s; nenhum limite alterado). Reexecução local do arquivo renomeado: **2 passed** (setup + caso, 12–14s com retries engajados).
