@@ -758,8 +758,10 @@ pub struct ImportTasksJsonRequest {
 /// `POST /api/v1/tasks/import` — Creates tasks from a multipart CSV file.
 ///
 /// Required form fields: `workspace_id` and `file`. The CSV header must contain
-/// `title`; `description` and `status` are optional. Invalid rows are reported
-/// per line and do not abort the valid ones.
+/// `title`; `description` and `status` are optional. An optional `assignee_id`
+/// form field defaults the assignee of rows without one (spec 206, mirroring
+/// the JSON import picker). Invalid rows are reported per line and do not
+/// abort the valid ones.
 #[expect(
     clippy::too_many_lines,
     reason = "multipart parsing, per-row validation and the tenant write share one error path"
@@ -776,6 +778,7 @@ async fn import_tasks(
     let user_id = auth.user_id;
 
     let mut workspace_id = None;
+    let mut form_assignee_id = None;
     let mut file_bytes = None;
     while let Some(field) = multipart
         .next_field()
@@ -795,6 +798,17 @@ async fn import_tasks(
                     Some(Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
                         field: "workspace_id".to_string(),
                         message: "workspace_id must be a valid UUID".to_string(),
+                    })?);
+            }
+            Some("assignee_id") => {
+                let text = field.text().await.map_err(|e| Error::Validation {
+                    field: "assignee_id".to_string(),
+                    message: format!("invalid assignee_id: {e}"),
+                })?;
+                form_assignee_id =
+                    Some(Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
+                        field: "assignee_id".to_string(),
+                        message: "assignee_id must be a valid UUID".to_string(),
                     })?);
             }
             Some("file") => {
@@ -896,6 +910,9 @@ async fn import_tasks(
                     continue;
                 }
             }
+            // Rows without a column assignee fall back to the form field
+            // (spec 206); an explicit cell value always wins.
+            let assignee_id = assignee_id.or(form_assignee_id);
             let validated =
                 match validate_import_row(title.trim(), description, status_raw, assignee_id) {
                     Ok(validated) => validated,
