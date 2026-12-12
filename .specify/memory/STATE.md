@@ -1,3 +1,15 @@
+# STATE — sessão 2026-12-12Y (ciclo 219 — URLs raw obrigatórias nos embeds de screenshot, spec 201)
+
+**Atualizado:** 2026-12-12T00:24-04:00 · **session_title:** `flora - URLs raw obrigatórias nos embeds de screenshot (ciclo 219)` · **session_id:** `orch-20261212T0024-219-raw-screenshot-urls` · **Alvo:** worktree `219-raw-screenshot-urls` (base `github/dev@9660de684`, spec 201)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Incidente:** embeds `blob/<branch>/…` no #819 retornaram 404 como imagem — o servidor entrega `text/html` para blob e `image/png` para `raw.githubusercontent.com` (verificado por `curl -sI` nos dois formatos [EV]).
+- **Correção ao vivo já aplicada:** URLs migradas para raw no #819 (2), #820 (10) e comentários #795/#804/#807/#817 — todas `200 image/png` nas amostras.
+- **Este ciclo:** emendar o bullet do ciclo 218 no `AGENTS.md` para prescrever a forma raw e proibir blob, registrando a razão. Candidato `RAW-219a` CORREÇÃO, 3 × 5 × 3 × 5 × 5 = **1125/3125** (impacto pela visibilidade do defeito no PR de promoção; confiança total — diagnóstico por curl).
+
+---
+
 # STATE — sessão 2026-12-11X (ciclo 218 — screenshots antes/depois obrigatórios em PRs de UI, spec 200)
 
 **Atualizado:** 2026-12-11T23:42-04:00 · **session_title:** `flora - screenshots antes/depois nos PRs de UI (ciclo 218)` · **session_id:** `orch-20261211T2342-218-pr-screenshots` · **Alvo:** worktree `218-pr-screenshots` (base `github/dev@66083c96d`, spec 200)
