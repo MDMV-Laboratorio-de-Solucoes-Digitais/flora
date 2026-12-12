@@ -194,11 +194,12 @@ impl PgUserRepository {
 #[async_trait]
 impl UserRepository for PgUserRepository {
     async fn find_by_email(&self, email: &str) -> Result<Option<User>> {
+        // Pre-tenant lookup via SECURITY DEFINER function (spec 213): the
+        // no-secret variant never returns password_hash (always NULL here).
         let user = sqlx::query_as::<_, User>(
             "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
-             FROM users
-             WHERE email = $1",
+             FROM flora_lookup_user_by_email($1)",
         )
         .bind(email.to_lowercase())
         .fetch_optional(&self.pool)
@@ -211,10 +212,24 @@ impl UserRepository for PgUserRepository {
         let user = sqlx::query_as::<_, User>(
             "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
-             FROM users
-             WHERE oidc_subject = $1",
+             FROM flora_lookup_user_by_oidc_subject($1)",
         )
         .bind(subject)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(user)
+    }
+
+    async fn find_for_password_auth_by_email(&self, email: &str) -> Result<Option<User>> {
+        // Only password-login may call this: it returns the full row including
+        // password_hash via the dedicated definer function (spec 213).
+        let user = sqlx::query_as::<_, User>(
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM flora_lookup_user_for_password_auth($1)",
+        )
+        .bind(email.to_lowercase())
         .fetch_optional(&self.pool)
         .await
         .map_err(Error::from_sqlx)?;

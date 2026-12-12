@@ -99,10 +99,10 @@ impl OrganizationRepository for PgOrganizationRepository {
     }
 
     async fn find_by_idp_org_id(&self, idp_org_id: &str) -> Result<Option<Organization>> {
+        // Pre-tenant lookup via SECURITY DEFINER function (spec 213).
         let org = sqlx::query_as::<_, Organization>(
             "SELECT id, name, slug, settings, idp_org_id, created_at, updated_at
-             FROM organizations
-             WHERE idp_org_id = $1",
+             FROM flora_lookup_org_by_idp($1)",
         )
         .bind(idp_org_id)
         .fetch_optional(&self.pool)

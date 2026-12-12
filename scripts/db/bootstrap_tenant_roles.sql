@@ -81,3 +81,47 @@ ALTER DEFAULT PRIVILEGES FOR ROLE flora_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO flora_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE flora_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO flora_app;
+
+-- SECURITY DEFINER pre-tenant lookups (spec 213, ADR-0006 preparation).
+-- flora_secdef is a dedicated BYPASSRLS definer owner: flora_owner is
+-- NOBYPASSRLS and FORCE ROW LEVEL SECURITY applies to table owners, so
+-- definer functions owned by flora_owner would still see zero rows without
+-- a tenant GUC. This section is authoritative and idempotent; the guarded
+-- block in migration 20261212000001 applies the same transfer whenever the
+-- roles already exist. Either run order converges.
+DO $$
+DECLARE
+    fn RECORD;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_secdef') THEN
+        CREATE ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+    END IF;
+    ALTER ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+    FOR fn IN
+        SELECT p.oid::regprocedure AS sig
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND p.proname IN (
+              'flora_lookup_session_by_jti',
+              'flora_lookup_user_by_oidc_subject',
+              'flora_lookup_user_by_email',
+              'flora_lookup_user_for_password_auth',
+              'flora_lookup_membership',
+              'flora_lookup_memberships_by_user',
+              'flora_lookup_org_by_idp'
+          )
+    LOOP
+        EXECUTE format('ALTER FUNCTION %s OWNER TO flora_secdef', fn.sig);
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn.sig);
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO flora_app', fn.sig);
+    END LOOP;
+    -- The definer role also needs SELECT on the underlying tables (table
+    -- privileges are checked against the function owner). Tables always
+    -- appear together via the init migration, so one guard suffices; on a
+    -- bootstrap-before-migrations run this block no-ops and the migration's
+    -- guarded block applies the grants once the role exists.
+    IF to_regclass('public.sessions') IS NOT NULL THEN
+        GRANT SELECT ON public.sessions, public.users, public.memberships, public.organizations TO flora_secdef;
+    END IF;
+END $$;
