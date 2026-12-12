@@ -566,6 +566,19 @@ mod db_dms {
         Ok(ids)
     }
 
+    async fn assert_dm_before_422(app: Router, token: &str, uri: String) -> anyhow::Result<()> {
+        let (status, body) = list_dm_messages_page(app, token, uri).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422: {status} {body}"
+        );
+        anyhow::ensure!(
+            body["field"].as_str() == Some("before"),
+            "expected field=before: {body}"
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 208)"]
     async fn db_dm_before_pagination_walks_backwards() -> anyhow::Result<()> {
@@ -616,29 +629,15 @@ mod db_dms {
         anyhow::ensure!(contents.is_empty(), "expected empty page: {contents:?}");
 
         // Invalid cursor must be a 422 naming the field.
-        let (status, invalid) =
-            list_dm_messages_page(app.clone(), &bob.token, format!("{base}?before=not-a-uuid"))
-                .await?;
-        anyhow::ensure!(
-            status == StatusCode::UNPROCESSABLE_ENTITY,
-            "invalid before cursor must be 422: {status} {invalid}"
-        );
-        anyhow::ensure!(
-            invalid["field"].as_str() == Some("before"),
-            "invalid before cursor must name the field: {invalid}"
-        );
+        assert_dm_before_422(app.clone(), &bob.token, format!("{base}?before=not-a-uuid")).await?;
 
         // Both cursors together are rejected before touching the conversation.
-        let (status, combined) = list_dm_messages_page(
+        assert_dm_before_422(
             app.clone(),
             &bob.token,
             format!("{base}?before={}&after={}", ids[2], ids[0]),
         )
         .await?;
-        anyhow::ensure!(
-            status == StatusCode::UNPROCESSABLE_ENTITY,
-            "before+after must be 422: {status} {combined}"
-        );
 
         // Non-participant cannot walk the conversation backwards either.
         let (status, forbidden) = list_dm_messages_page(
@@ -650,6 +649,22 @@ mod db_dms {
         anyhow::ensure!(
             status == StatusCode::FORBIDDEN,
             "non-participant before list must be 403: {status} {forbidden}"
+        );
+
+        // A member of another organization cannot walk it backwards either:
+        // the conversation is invisible outside its tenant scope.
+        let (other_org, other_role) =
+            seed_org(&state, &format!("other-{}", Uuid::now_v7().simple())).await?;
+        let outsider = seed_member(&state, &config, &other_org, &other_role, "outsider").await?;
+        let (status, forbidden) = list_dm_messages_page(
+            app.clone(),
+            &outsider.token,
+            format!("{base}?before={}", ids[2]),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "cross-org before list must be 403: {status} {forbidden}"
         );
 
         Ok(())
