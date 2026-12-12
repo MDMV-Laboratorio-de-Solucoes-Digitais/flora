@@ -1,0 +1,66 @@
+# Seed load harness (spec 210)
+
+Executable form of the approved design in
+[`docs/research/2026-11-16-031-load-restore-feasibility.md`](../../docs/research/2026-11-16-031-load-restore-feasibility.md)
+(§5.6 corrected k6 script, §7 thresholds A1/A2). This harness is **not** a CI
+gate and never runs unattended: the runner refuses to generate load unless
+every precondition below is explicitly satisfied.
+
+## What this is
+
+- `k6-flora-load.js` — open-loop `constant-arrival-rate` scenario over
+  `/health/ready` and `/api/v1/workspaces` (org-scoped bearer token via env).
+  Thresholds (031 A1/A2): `p(95)<300ms`, `p(99)<1000ms`, failures `<1%`,
+  checks `100%`. k6 exits `99` on threshold violation, `0` on pass.
+- `run-seed-load.sh` — fail-closed wrapper: requires `ALLOW_LOAD=1`, an
+  explicit target, refuses the production hosts (`flora.mdmv.qzz.io`,
+  `flora-api.mdmv.qzz.io`) unless `ALLOW_PROD_LOAD=1` is also set, enforces
+  caps (`RATE ≤ 50/s`, `DURATION_SECS ≤ 300`, `MAX_VUS ≤ 100`), requires the
+  token via env (prints only a sha256 fingerprint), requires `k6` on PATH,
+  and writes results to `scripts/load/results/k6-<timestamp>.json`
+  (gitignored). The k6 exit code is propagated.
+
+## Preconditions (all mandatory for a valid run)
+
+1. **Real Seed-class target**: a 2 vCPU / 4 GB host (or cgroup-capped
+   equivalent) running the compose profiles, with caps actually enforced
+   (verify with `docker stats` / cgroup `memory.max` — if limits show
+   `max`/unlimited, stop: the drill is meaningless, per 031 §5.2).
+2. **Off-box generator**: k6 installed on a *different* machine
+   (`go install go.k6.io/k6@latest` or a release binary on the generator
+   host — never on the target). Running the generator on the target shifts
+   the measurement and invalidates the run (031 §5/§7).
+3. **Org-scoped token**: mint following `docs/dev-smoke.md` (password login →
+   `select-organization`, or the `dev-mint` session minter + select), keep it
+   only in `FLORA_LOAD_TOKEN`, never echo it (the runner prints just a
+   fingerprint). The token's session must already be organization-scoped;
+   the script sends no `X-Organization-ID` header (org comes from the
+   verified session).
+
+## Run
+
+```bash
+ALLOW_LOAD=1 \
+FLORA_LOAD_BASE_URL="http://<target>:33000" \
+FLORA_LOAD_TOKEN="$FLORA_LOAD_TOKEN" \
+FLORA_LOAD_RATE=5 \
+FLORA_LOAD_DURATION_SECS=30 \
+scripts/load/run-seed-load.sh
+echo "exit=$?"   # 0 = thresholds passed, 99 = threshold violation, 2 = refused
+```
+
+## Reading results — labeling rule
+
+- A run counts as **2 vCPU/4 GB load validation** only when every
+  precondition above holds; label it `[EV]` with host, caps proof, k6
+  version and the results file.
+- Anything else (shared dev host, generator on-target, caps unenforced,
+  stub binaries) is **bounded-smoke evidence only** and must be labeled
+  `[NV]` — it proves wiring, never capacity (031 §5.5/§7, NV-5).
+
+## Teardown
+
+Stop the target stack (`docker compose down`), remove the target volume if
+disposable, and delete local result files that contain timing data you do
+not want to keep. Results under `scripts/load/results/` are gitignored and
+never committed.
