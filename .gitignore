@@ -179,6 +179,8 @@ guide-to-strict-rust.md
 # generated Playwright E2E artifacts (runtime only)
 apps/frontend/playwright-report/
 apps/frontend/test-results/
+# load harness run outputs (runtime only, spec 210)
+scripts/load/results/
 # runtime validation captures (attach to the PR, never commit binaries)
 .specify/validations/*/captures/
 # Curated before/after evidence for a promotion PR may be versioned under
