@@ -113,7 +113,7 @@ bun run test:e2e
 
 Preserved from the local session that was consolidated into this tree (each item re-verified against the merged code):
 
-- `flora-tests/src/holdout/` is `#[cfg(test)]`, not `#[ignore]`d and not a `FLOORS` leg — don't add it to the DB floors.
+- `flora-tests/src/holdout/` is `#[cfg(test)]`-gated; 9 of its 15 tests carry `#[ignore]` (DB-backed, run manually with `--ignored`) and none is a `FLOORS` leg (the floors track only the `contract::` filters in `rust.yml`) — don't add it to the DB floors.
 - Editing `rust.yml` path filters or advisory `if:` conditions also requires syncing the versioned `shared` set in `scripts/ci/ci-path-policy.json`; required jobs must never gain a `changes` gate, an extra job/step `if:` (only PR-only `dependency-review` may have one), or `continue-on-error` — the canaries fail on exactly that.
 - Focused tests: `bun run test:unit -- --run --project server tests/unit/jwt.test.ts` (single file) and `bun run test:e2e -- tests/e2e/seed-flow.e2e.ts` (single spec; Playwright boots API + web itself).
 - Session minter lives at `flora-core/src/bin/flora-mint-session.rs` (`--features dev-mint`); `apps/frontend/playwright/global-setup.ts` builds it and `seed.setup.ts` runs it.
