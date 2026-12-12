@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AH (ciclo 229 — hardening da claim IdP, spec 211)
+
+**Atualizado:** 2026-12-12T19:08Z · **session_title:** `Flora - hardening da claim IdP (ciclo 229)` · **session_id:** `orch-20261212T1907-229-idp-claim-hardening` · **Alvo:** worktree `229-idp-claim-hardening` (base `github/dev@3643cb9f92`, spec 211)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `ADV-229a` (CORREÇÃO) — fecha os 4 advisories determinísticos da ACR do 227: assert da sessão no contrato claim-ausente, contrato da fase não-mapeada, rejeição de nomes reservados de claim no `validate()`, e `login()` limpa `workspaceId`. Pontuação: 2 × 5 × 1 × 5 × 4 = **200/3125**.
+- **Consumidor nomeado:** operador habilitando `FLORA_OIDC__IDP_ORG_CLAIM` (misconfig falha no startup) e qualquer usuário trocando de sessão/org.
+- **Comando de prova:** units de config novas + leg `auth` 34/34 em PG18 fresco + unit `AuthState` no projeto `server`; clippy/workspace; oráculo PASS (166, pisos inalterados).
+- **DoD:** spec 211 assess `go`; tríade no PR; nenhum comportamento bem-sucedido muda.
+- **Abertura:** #846 MERGED pelo SWE 19:07:25Z (228 em produção); 0 PRs abertos; sessão concorrente `rt004b-flip` sem heartbeat no ledger e paths disjuntos (bugs/d15) — preservada intocada; `impl/*` preservadas.
+- **Fora por placar/teto:** races catch-up×load-older 128; prep SECURITY DEFINER 96; auditoria 72; cursor tupla 72; GOV vedado até o ciclo 230 (último GOV=225).
+
+---
+
 # STATE — sessão 2026-12-12AG (ciclo 228 — harness de carga Seed, spec 210)
 
 **Atualizado:** 2026-12-12T17:50Z · **session_title:** `Flora - harness de carga Seed (ciclo 228)` · **session_id:** `orch-20261212T1749-228-seed-load-harness` · **Alvo:** worktree `228-seed-load-harness` (base `github/dev@f345e2164d`, spec 210)
