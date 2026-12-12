@@ -165,16 +165,18 @@ def evaluate(fixture: dict, secret: str, verify, ingest, canonical: str,
         lambda m: m["metrics_payload"].update(next_stage="s7_billing"),
         "invalid_next_stage",
     )
-    # RT-004b: divergencia observada — o ingest atual normaliza com .lower()
-    # e ACEITA caixa alta. Registrado como comportamento real (D15 test.md).
+    # RT-004b: hardening da Autonoma (PRs #429/#431) removeu o .lower() —
+    # caixa alta em next_stage agora e rejeitada no ingest (D15 test.md).
     mut = copy.deepcopy(fixture)
     mut["metrics_payload"]["next_stage"] = "S4_MONETIZATION"
     mut = resigned(mut, secret)
     i = ingest(mut, secret=secret)
     check(
-        "RT-004b-DIVERGENCE",
-        i.get("approved") is True and i.get("reason") == "verified_flora_hitl_decision",
-        f"ingest aceita uppercase (normaliza .lower()): approved={i.get('approved')}",
+        "RT-004b",
+        i.get("valid") is False
+        and i.get("approved") is False
+        and i.get("reason") == "invalid_next_stage",
+        f"ingest rejeita uppercase: valid={i.get('valid')} approved={i.get('approved')} reason={i.get('reason')}",
     )
     resigned_case(
         "RT-005",
