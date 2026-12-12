@@ -1,10 +1,35 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { t } from '../../src/lib/i18n';
 import { WCAG_22_AA_TAGS, summarizeWcagAudit } from '../../src/lib/utils/a11yAudit';
 
 const ACME_ID = '11111111-1111-1111-1111-111111111111';
+const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
+
+// Arquivos anteriores (seed-flow/workspace-export/workspace-import) rotacionam
+// o jti mintado ao auto-selecionar a org; re-aplicar o smoke-session aqui
+// restitui a sessão do storageState (padrão idempotente dos preludes do ciclo 188).
+function reseedAliceSession(): void {
+	execFileSync(
+		'psql',
+		[
+			'-v',
+			'ON_ERROR_STOP=1',
+			'-h',
+			'127.0.0.1',
+			'-U',
+			'postgres',
+			'-d',
+			'flora',
+			'-f',
+			path.resolve(REPO_ROOT, 'scripts/dev-smoke-session.sql')
+		],
+		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
+	);
+}
 
 // O nome ordena este arquivo DEPOIS de seed-flow/workspace-export de propósito:
 // a suíte roda de um único IP e o limiter geral é 100 req/min — casos de auth
@@ -90,6 +115,7 @@ test.describe('password routes — axe WCAG 2.2 AA (specs 196/202)', () => {
 
 	test('seção Senha em settings não tem violações (light + dark)', async ({ page }) => {
 		test.setTimeout(120_000);
+		reseedAliceSession();
 		await page.goto('/login');
 		await mergeStoredAuth(page, { authMethod: 'password', organizationId: ACME_ID });
 		await page.goto('/settings');
