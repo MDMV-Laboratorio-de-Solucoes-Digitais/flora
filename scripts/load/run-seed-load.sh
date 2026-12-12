@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Flora Seed load harness runner (spec 210) — fail-closed by design.
+#
+# Extracted from docs/research/2026-11-16-031-load-restore-feasibility.md
+# (§5.6 corrected script, §7 thresholds A1/A2). Read scripts/load/README.md
+# before running anything: the generator must be a DIFFERENT host than the
+# target, and the target must be a real 2 vCPU / 4 GB Seed-class host with
+# compose caps enforced. Any run outside those conditions is smoke evidence
+# only and must be labeled [NV], never load validation.
+set -euo pipefail
+
+die() {
+	echo "run-seed-load: REFUSED: $*" >&2
+	exit 2
+}
+
+# 1) Explicit opt-in: generating load is never the default.
+[ "${ALLOW_LOAD:-}" = "1" ] || die "ALLOW_LOAD=1 is required (this generates real load)."
+
+# 2) Explicit target (no default), normalized (no trailing slash).
+BASE_URL="${FLORA_LOAD_BASE_URL:-}"
+[ -n "$BASE_URL" ] || die "FLORA_LOAD_BASE_URL is required (explicit target, no default)."
+BASE_URL="${BASE_URL%/}"
+
+# 3) Production denylist (exact project hosts). A second explicit opt-in is
+#    required, and even then it should only happen with SWE approval.
+case "$BASE_URL" in
+*flora.mdmv.qzz.io* | *flora-api.mdmv.qzz.io*)
+	[ "${ALLOW_PROD_LOAD:-}" = "1" ] || die "target looks like production ($BASE_URL); ALLOW_PROD_LOAD=1 only with SWE approval."
+	;;
+esac
+
+# 4) Numeric caps: defaults mirror the 031 design; ceilings are hard.
+RATE="${FLORA_LOAD_RATE:-5}"
+DURATION_SECS="${FLORA_LOAD_DURATION_SECS:-30}"
+MAX_VUS="${FLORA_LOAD_MAX_VUS:-40}"
+for spec in "RATE:$RATE:1:50" "DURATION_SECS:$DURATION_SECS:1:300" "MAX_VUS:$MAX_VUS:1:100"; do
+	IFS=: read -r name value min max <<<"$spec"
+	case "$value" in
+	'' | *[!0-9]*) die "$name must be an integer in [$min, $max] (got: $value)." ;;
+	esac
+	[ "$value" -ge "$min" ] && [ "$value" -le "$max" ] || die "$name=$value outside allowed range [$min, $max]."
+done
+
+# 5) Token: presence only. It is never printed; only a sha256 fingerprint
+#    prefix is shown (031 §5.3 pattern).
+TOKEN="${FLORA_LOAD_TOKEN:-}"
+[ -n "$TOKEN" ] || die "FLORA_LOAD_TOKEN is required (org-scoped bearer token; keep it in env, never echo)."
+FINGERPRINT="$(printf '%s' "$TOKEN" | sha256sum | cut -c1-12)"
+echo "run-seed-load: target=$BASE_URL rate=$RATE/s duration=${DURATION_SECS}s maxVUs=$MAX_VUS token=sha256:${FINGERPRINT}…"
+
+# 6) k6 must exist on THIS (generator) host. Never install it on the target.
+command -v k6 >/dev/null 2>&1 || die "k6 not found in PATH. Install it on the generator host only; see scripts/load/README.md."
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RESULTS_DIR="${FLORA_LOAD_RESULTS_DIR:-$SCRIPT_DIR/results}"
+mkdir -p "$RESULTS_DIR"
+OUT_FILE="$RESULTS_DIR/k6-$(date -u +%Y%m%dT%H%M%SZ).json"
+
+echo "run-seed-load: writing results to $OUT_FILE (k6 exit 99 = threshold violation)"
+FLORA_LOAD_BASE_URL="$BASE_URL" \
+	FLORA_LOAD_TOKEN="$TOKEN" \
+	FLORA_LOAD_RATE="$RATE" \
+	FLORA_LOAD_DURATION_SECS="$DURATION_SECS" \
+	FLORA_LOAD_MAX_VUS="$MAX_VUS" \
+	k6 run --out json="$OUT_FILE" "$SCRIPT_DIR/k6-flora-load.js"
