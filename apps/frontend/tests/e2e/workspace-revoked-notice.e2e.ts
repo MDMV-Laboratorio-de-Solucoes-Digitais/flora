@@ -83,7 +83,7 @@ test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', 
 	await page.goto('/select-org');
 	for (let attempt = 0; attempt < 14; attempt++) {
 		try {
-			await expect(page).toHaveURL(/\/tasks$/, { timeout: 6_000 });
+			await expect(page).toHaveURL(/\/tasks$/, { timeout: 6000 });
 			break;
 		} catch {
 			// A página não retenta o carregamento após um 429: cada reload
@@ -92,7 +92,7 @@ test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', 
 			await page.reload();
 		}
 	}
-	await expect(page).toHaveURL(/\/tasks$/, { timeout: 5_000 });
+	await expect(page).toHaveURL(/\/tasks$/, { timeout: 5000 });
 	const aliceToken = await page.evaluate(() => {
 		const raw = localStorage.getItem('flora.auth.v1');
 		return raw ? (JSON.parse(raw) as { token?: string }).token : undefined;
