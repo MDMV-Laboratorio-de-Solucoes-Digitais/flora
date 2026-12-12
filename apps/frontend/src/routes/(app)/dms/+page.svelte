@@ -265,7 +265,7 @@
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
 			hasOlderMessages = result.length >= 50;
-		const pendingForConversation = messages.filter((item) => item.conversationId === id);
+			const pendingForConversation = messages.filter((item) => item.conversationId === id);
 			const merged = mergeDmMessages(
 				result,
 				pendingForConversation,
