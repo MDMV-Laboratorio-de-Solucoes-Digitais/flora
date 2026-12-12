@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AC (ciclo 223 — responsável no import pela UI, spec 205)
+
+**Atualizado:** 2026-12-12T05:06-06:30 · **session_title:** `flora - responsável no import pela UI (ciclo 223)` · **session_id:** `orch-20261212T0506-223-import-assignee-ui` · **Alvo:** worktree `223-import-assignee-ui` (base `github/dev@e7c4d8837`, spec 205)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMP-223a` (IMPLEMENTAÇÃO) — fecha o `[NV]` "UI para informar o campo" da spec 204: seletor de responsável no import JSON da página de tarefas reusando `assigneeOptions`/`fetchOrganizationMembers`; helper puro injeta só onde falta a chave. Pontuação: 3 × 4 × 3 × 4 × 4 = **576/3125** (maior da abertura).
+- **Consumidor nomeado:** quem importa tarefas pela tela (superfície do ciclo 217) e precisa atribuir em lote sem editar o arquivo JSON.
+- **Comando de prova:** unit server **157** (helper 4 casos) + e2e `workspace-import-json` **3 passed** no stack local real (asserts no banco: injeta Alice, preserva `null` explícito) + captura depois inspecionada; oráculo 162 intacto.
+- **DoD:** spec 205 assess `go`; tríade no PR; screenshots antes/depois versionados.
+- **Mortos na inspeção:** paridade de export (o CSV já emite `assignee_id` [EV]); axe `?error=` é GOV — teto 1/5 (último GOV=220) adia para ≥225; OTLP/streaming com placares menores.
+- **Abertura:** zero PRs p/ `dev`; #830 MERGED pelo SWE entre ciclos (05:37:28Z, `main=eaa36bd10` — ciclo 222 em produção); prod `ok=true` 7/7 pós-deploy [EV]; delta de INBOX já dispositionado; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-12AB (ciclo 222 — assignee_id no import de tarefas, spec 204)
 
 **Atualizado:** 2026-12-12T03:18-04:00 · **session_title:** `flora - assignee_id no import de tarefas (ciclo 222)` · **session_id:** `orch-20261212T0318-222-import-assignee` · **Alvo:** worktree `222-import-assignee` (base `github/dev@ead96c25c`, spec 204)
