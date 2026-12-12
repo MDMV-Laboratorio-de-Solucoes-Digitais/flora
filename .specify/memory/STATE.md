@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AD (ciclo 224 — responsável no import CSV, spec 206)
+
+**Atualizado:** 2026-12-12T11:08-12:00 · **session_title:** `flora - responsável no import CSV pela UI (ciclo 224)` · **session_id:** `orch-20261212T1108-224-import-csv-assignee` · **Alvo:** worktree `224-import-csv-assignee` (base `github/dev@ad3660398`, spec 206)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CSV-224a` (IMPLEMENTAÇÃO) — fecha a assimetria JSON×CSV da spec 205: campo opcional `assignee_id` no multipart do import CSV (default das linhas sem coluna, guardas/notify da spec 204 herdados) + UI anexa o seletor existente ao FormData. Pontuação: 3 × 5 × 2 × 4 × 4 = **480/3125**.
+- **Consumidor nomeado:** quem importa CSV pela tela sem a coluna (planilha simples) e precisa atribuir em lote.
+- **Comando de prova:** leg tasks **14/14** (fases novas: form persiste, inválido 422 sem criar); workspace/clippy/oráculo PASS (162); bun check/lint/unit 157/build PASS; e2e local 4 passed com assert no banco + captura depois inspecionada.
+- **DoD:** spec 206 assess `go`; tríade no PR; screenshots antes/depois.
+- **Fora por placar/teto:** persistência de auditoria 144/3125 (migração+RLS+endpoint+churn de piso — ciclo futuro); GOV axe `?error=` vedado pelo teto 1/5 até o 225.
+- **Abertura:** zero PRs; #833 MERGED pelo SWE (11:06:45Z, `main=ba31c7927` — ciclo 223 em produção); prod `ok=true` 7/7 [EV]; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-12AC (ciclo 223 — responsável no import pela UI, spec 205)
 
 **Atualizado:** 2026-12-12T05:06-06:30 · **session_title:** `flora - responsável no import pela UI (ciclo 223)` · **session_id:** `orch-20261212T0506-223-import-assignee-ui` · **Alvo:** worktree `223-import-assignee-ui` (base `github/dev@e7c4d8837`, spec 205)
