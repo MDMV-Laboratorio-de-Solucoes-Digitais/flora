@@ -44,6 +44,7 @@
 	let isLoadingMessages = $state(false);
 	let hasOlderMessages = $state(false);
 	let isLoadingOlder = $state(false);
+	let olderSeq = 0;
 	let isOpening = $state(false);
 	let isSending = $state(false);
 	let pendingAttachment = $state<File | null>(null);
@@ -251,6 +252,8 @@
 
 	async function didLoadMessages(id: string): Promise<boolean> {
 		const request = ++messageRequest;
+		olderSeq += 1;
+		isLoadingOlder = false;
 		messageError = '';
 		pendingDmUpdates = new SvelteMap();
 		pendingDmDeletes = new SvelteSet();
@@ -264,7 +267,7 @@
 		try {
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
-			hasOlderMessages = result.length >= 50;
+			hasOlderMessages = result.length >= DM_PAGE_SIZE;
 			const pendingForConversation = messages.filter((item) => item.conversationId === id);
 			const merged = mergeDmMessages(
 				result,
@@ -306,25 +309,37 @@
 		const conversationId = selectedConversationId;
 		const first = messages[0];
 		if (!conversationId || !first || isLoadingOlder || !hasOlderMessages) return;
-		const request = messageRequest;
+		// Dedicated token: `messageRequest` is bumped by sends and fresh loads,
+		// which must not strand `isLoadingOlder` in its finally guard.
+		const request = ++olderSeq;
 		isLoadingOlder = true;
-		const panel = messagesPanel;
-		const previousScrollHeight = panel?.scrollHeight ?? 0;
-		const previousScrollTop = panel?.scrollTop ?? 0;
+		messageActionError = '';
 		try {
 			const older = await listDmMessages(conversationId, undefined, DM_PAGE_SIZE, first.id);
-			if (request !== messageRequest || selectedConversationId !== conversationId) return;
-			messages = prependDmMessages(messages, older);
+			if (request !== olderSeq || selectedConversationId !== conversationId) return;
+			// Capture scroll after the await, immediately before the prepend,
+			// so in-flight appends/edits don't skew the restoration delta.
+			const panel = messagesPanel;
+			const previousScrollHeight = panel?.scrollHeight ?? 0;
+			const previousScrollTop = panel?.scrollTop ?? 0;
+			const prepended = applyDmMessageBuffers(
+				prependDmMessages(messages, older),
+				pendingDmUpdates,
+				pendingDmDeletes
+			);
+			pendingDmUpdates.clear();
+			pendingDmDeletes.clear();
+			messages = prepended;
 			hasOlderMessages = older.length >= DM_PAGE_SIZE;
 			await tick();
 			if (panel && selectedConversationId === conversationId) {
 				panel.scrollTop = panel.scrollHeight - previousScrollHeight + previousScrollTop;
 			}
 		} catch (error) {
-			if (request !== messageRequest || selectedConversationId !== conversationId) return;
+			if (request !== olderSeq || selectedConversationId !== conversationId) return;
 			messageActionError = apiErrorMessage(error, 'dms.loadOlderError');
 		} finally {
-			if (request === messageRequest) isLoadingOlder = false;
+			if (request === olderSeq) isLoadingOlder = false;
 		}
 	}
 
@@ -430,7 +445,7 @@
 		if (selectedConversationId !== conversationId) return;
 		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
 		const message = toDmMessage(payload);
-		if (isLoadingMessages) {
+		if (isLoadingMessages || isLoadingOlder) {
 			pendingDmUpdates.set(message.id, message);
 			return;
 		}
@@ -454,7 +469,7 @@
 		if (selectedConversationId !== conversationId) return;
 		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
 		const message = toDmMessage(payload);
-		if (isLoadingMessages) {
+		if (isLoadingMessages || isLoadingOlder) {
 			pendingDmDeletes.add(message.id);
 			return;
 		}
@@ -840,7 +855,8 @@
 									variant="outline"
 									size="sm"
 									onclick={() => void loadOlderMessages()}
-									disabled={isLoadingOlder}
+									aria-disabled={isLoadingOlder}
+									aria-busy={isLoadingOlder}
 								>
 									{isLoadingOlder ? t['dms.loadingOlder'] : t['dms.loadOlder']}
 								</Button>
