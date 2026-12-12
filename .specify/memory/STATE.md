@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AI (ciclo 230 — races catch-up×load-older em DMs, spec 212)
+
+**Atualizado:** 2026-12-12T20:27Z · **session_title:** `Flora - races catch-up×load-older em DMs (ciclo 230)` · **session_id:** `orch-20261212T2025-230-dm-race-hardening` · **Alvo:** worktree `230-dm-race-hardening` (base `github/dev@98f642b56b`, spec 212)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `DM-RACE-230a` (CORREÇÃO) — exclusão mútua catch-up×load-older com deferimento+re-disparo, drenagem pós-tick dos buffers com ressync de preview, e compensação de scroll no banner de erro. Pontuação: 2 × 4 × 1 × 4 × 4 = **128/3125**.
+- **Consumidor nomeado:** usuário de DM que reconecta o WS (catch-up) enquanto carrega mensagens antigas.
+- **Comando de prova:** bun check/lint/unit server/build verdes + inspeção estrutural das janelas fechadas (races são timing-dependent; prova automatizada de corrida real fica `[NV]`); oráculo intacto (sem diff Rust).
+- **DoD:** spec 212 assess `go`; tríade no PR; screenshots N/A justificado (fluxo normal inalterado; correção é de timing).
+- **Abertura:** #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sessão `rt004b` encerrada (commits em `dev`); preservadas intocadas.
+- **Fora por placar/teto:** prep SECURITY DEFINER 96; auditoria 72; cursor tupla 72; GOV sem candidato que passe o filtro (agregador/cargo-vet = Tier-4/SE).
+
+---
+
 # STATE — sessão 2026-12-12AH (ciclo 229 — hardening da claim IdP, spec 211)
 
 **Atualizado:** 2026-12-12T19:08Z · **session_title:** `Flora - hardening da claim IdP (ciclo 229)` · **session_id:** `orch-20261212T1907-229-idp-claim-hardening` · **Alvo:** worktree `229-idp-claim-hardening` (base `github/dev@3643cb9f92`, spec 211)
