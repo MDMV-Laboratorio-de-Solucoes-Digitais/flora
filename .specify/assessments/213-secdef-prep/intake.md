@@ -1,0 +1,3 @@
+# Intake — 213 SECURITY DEFINER prep (ADR-0006)
+
+Pedido (operador, pacote "Fechar o Seed"): ativação RLS `flora_app`. O flip em si é Tier-4 (credencial de pool + deploy, decisão SE — ADR-0006 passo 2), mas tem pré-requisito de código nomeado na migration da RLS (`20261206000500:15-18`) e no startup fail-closed (`main.rs:64-76`): os lookups feitos **antes** de existir tenant/GUC (sessão por jti, usuário por subject/email, membership) precisam rodar atrás de funções `SECURITY DEFINER`; sob FORCE RLS com role `NOBYPASSRLS` e GUC vazio, essas queries retornam 0 linhas e toda autenticação quebra. Este ciclo entrega só a preparação (migration + wiring dos métodos pool + contrato de prova) — nenhum flip, nenhuma troca de credencial.
