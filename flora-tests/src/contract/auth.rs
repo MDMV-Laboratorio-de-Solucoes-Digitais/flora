@@ -1525,8 +1525,15 @@ mod db_password_login {
 mod db_oidc_callback {
     use super::*;
     use crate::oidc_mock::{MockAuthorizationGrant, MockOidcIdpServer};
-    use flora_core::repositories::{PgSessionRepository, PgUserRepository};
-    use flora_core::traits::{SessionRepository, UserRepository};
+    use flora_core::models::{Membership, Organization, Role, User};
+    use flora_core::repositories::{
+        PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
+        PgUserRepository,
+    };
+    use flora_core::traits::{
+        MembershipRepository, OrganizationRepository, RoleRepository, SessionRepository,
+        UserRepository,
+    };
     use flora_core::utils::pkce::derive_s256_challenge;
     use std::collections::HashMap;
     use uuid::Uuid;
@@ -1534,6 +1541,7 @@ mod db_oidc_callback {
     async fn connect_oidc_router(
         idp: &MockOidcIdpServer,
         client_secret: &str,
+        idp_org_claim: Option<&str>,
     ) -> anyhow::Result<(PgPool, Config, axum::Router)> {
         let Some(url) = std::env::var("FLORA_DATABASE__POSTGRES_URL")
             .ok()
@@ -1551,6 +1559,7 @@ mod db_oidc_callback {
         idp.issuer_url().clone_into(&mut config.oidc.issuer_url);
         "flora@localhost".clone_into(&mut config.oidc.client_id);
         client_secret.clone_into(&mut config.oidc.client_secret);
+        config.oidc.idp_org_claim = idp_org_claim.map(str::to_owned);
 
         let state = make_test_state(pool.clone(), &config);
         let router = axum::Router::new()
@@ -1559,12 +1568,13 @@ mod db_oidc_callback {
         Ok((pool, config, router))
     }
 
-    async fn perform_mock_oidc_login(
+    async fn perform_mock_oidc_login_with_claims(
         router: &axum::Router,
         idp: &MockOidcIdpServer,
         sub: &str,
         email: &str,
         name: Option<&str>,
+        extra_claims: serde_json::Map<String, serde_json::Value>,
     ) -> anyhow::Result<(axum::response::Response, String, String)> {
         let login_resp = ServiceExt::oneshot(
             router.clone(),
@@ -1608,18 +1618,16 @@ mod db_oidc_callback {
             .ok_or_else(|| anyhow::anyhow!("missing nonce"))?;
 
         let code = format!("code-{}", Uuid::now_v7());
-        idp.register_code(
-            code.clone(),
-            MockAuthorizationGrant::new(
-                sub,
-                Some(email.to_owned()),
-                name.map(str::to_owned),
-                redirect_uri,
-                code_challenge.clone(),
-                nonce,
-            ),
-        )
-        .await;
+        let mut grant = MockAuthorizationGrant::new(
+            sub,
+            Some(email.to_owned()),
+            name.map(str::to_owned),
+            redirect_uri,
+            code_challenge.clone(),
+            nonce,
+        );
+        grant.extra_claims = extra_claims;
+        idp.register_code(code.clone(), grant).await;
 
         let callback_resp = ServiceExt::oneshot(
             router.clone(),
@@ -1633,13 +1641,82 @@ mod db_oidc_callback {
         Ok((callback_resp, code, code_challenge))
     }
 
+    async fn perform_mock_oidc_login(
+        router: &axum::Router,
+        idp: &MockOidcIdpServer,
+        sub: &str,
+        email: &str,
+        name: Option<&str>,
+    ) -> anyhow::Result<(axum::response::Response, String, String)> {
+        perform_mock_oidc_login_with_claims(
+            router,
+            idp,
+            sub,
+            email,
+            name,
+            serde_json::Map::new(),
+        )
+        .await
+    }
+
+    async fn callback_login_json(
+        router: &axum::Router,
+        idp: &MockOidcIdpServer,
+        sub: &str,
+        email: &str,
+        extra_claims: serde_json::Map<String, serde_json::Value>,
+    ) -> anyhow::Result<(serde_json::Value, String)> {
+        let (resp, _code, _challenge) = perform_mock_oidc_login_with_claims(
+            router,
+            idp,
+            sub,
+            email,
+            Some("Mapped Member"),
+            extra_claims,
+        )
+        .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await?;
+        let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let jwt = json["session_token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing session_token"))?
+            .to_owned();
+        Ok((json, jwt))
+    }
+
+    async fn seed_mapped_org(pool: &PgPool, idp_org_id: &str) -> anyhow::Result<Organization> {
+        let unique = Uuid::now_v7().simple();
+        let org = Organization::new("Mapped Org", &format!("mapped-{unique}"))
+            .with_idp_org_id(idp_org_id);
+        PgOrganizationRepository::new(pool.clone()).create(org).await
+    }
+
+    async fn seed_mapped_member(
+        pool: &PgPool,
+        org: &Organization,
+        sub: &str,
+        email: &str,
+    ) -> anyhow::Result<User> {
+        let role = PgRoleRepository::new(pool.clone())
+            .create(Role::new(org.id, "Member"))
+            .await?;
+        let mut user = User::new(email, "Mapped Member");
+        user.oidc_subject = Some(sub.to_owned());
+        let user = PgUserRepository::new(pool.clone()).create(user).await?;
+        PgMembershipRepository::new(pool.clone())
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
+        Ok(user)
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 118)"]
     async fn db_oidc_callback_exchanges_code_registers_new_user_and_creates_session()
     -> anyhow::Result<()> {
         let client_secret = "oidc-db-contract-secret";
         let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
-        let (pool, config, router) = connect_oidc_router(&idp, client_secret).await?;
+        let (pool, config, router) = connect_oidc_router(&idp, client_secret, None).await?;
 
         let unique = Uuid::now_v7().simple();
         let sub = format!("oidc-sub-{unique}");
@@ -1703,7 +1780,7 @@ mod db_oidc_callback {
     -> anyhow::Result<()> {
         let client_secret = "oidc-db-security-secret";
         let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
-        let (pool, config, router) = connect_oidc_router(&idp, client_secret).await?;
+        let (pool, config, router) = connect_oidc_router(&idp, client_secret, None).await?;
 
         let unique = Uuid::now_v7().simple();
         let sub = format!("oidc-primary-{unique}");
@@ -1799,6 +1876,101 @@ mod db_oidc_callback {
         .await?;
         assert_eq!(hijack_resp.status(), StatusCode::UNAUTHORIZED);
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 209)"]
+    async fn db_oidc_callback_mapped_member_resolves_tenant_session() -> anyhow::Result<()> {
+        let client_secret = "oidc-idp-tenant-secret";
+        let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+        let (pool, config, router) =
+            connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
+        let unique = Uuid::now_v7().simple();
+        let idp_org = format!("zitadel-org-{unique}");
+        let org = seed_mapped_org(&pool, &idp_org).await?;
+        let sub = format!("oidc-sub-{unique}");
+        let email = format!("mapped-{unique}@example.test");
+        seed_mapped_member(&pool, &org, &sub, &email).await?;
+
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "flora_org".to_owned(),
+            serde_json::Value::String(idp_org.clone()),
+        );
+        let (json, jwt) = callback_login_json(&router, &idp, &sub, &email, extra).await?;
+
+        assert_eq!(
+            json["organization_id"].as_str(),
+            Some(org.id.to_string().as_str())
+        );
+        assert_eq!(json["next_step"], "authenticated");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert_eq!(claims.org_id(), org.id);
+        let session = PgSessionRepository::new(pool)
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert_eq!(session.organization_id, org.id);
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 209)"]
+    async fn db_oidc_callback_mapped_nonmember_falls_back_to_preselection() -> anyhow::Result<()> {
+        let client_secret = "oidc-idp-nonmember-secret";
+        let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+        let (pool, config, router) =
+            connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
+        let unique = Uuid::now_v7().simple();
+        let idp_org = format!("zitadel-org-{unique}");
+        seed_mapped_org(&pool, &idp_org).await?;
+        let sub = format!("oidc-sub-{unique}");
+        let email = format!("nonmember-{unique}@example.test");
+
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "flora_org".to_owned(),
+            serde_json::Value::String(idp_org.clone()),
+        );
+        let (json, jwt) = callback_login_json(&router, &idp, &sub, &email, extra).await?;
+
+        assert!(json.get("organization_id").is_none());
+        assert_eq!(json["next_step"], "select_or_create_organization");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert!(claims.org_id().is_nil());
+        let session = PgSessionRepository::new(pool)
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert!(session.organization_id.is_nil());
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 209)"]
+    async fn db_oidc_callback_configured_claim_absent_falls_back_to_preselection()
+    -> anyhow::Result<()> {
+        let client_secret = "oidc-idp-absent-secret";
+        let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+        let (pool, config, router) =
+            connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
+        let unique = Uuid::now_v7().simple();
+        let idp_org = format!("zitadel-org-{unique}");
+        let org = seed_mapped_org(&pool, &idp_org).await?;
+        let sub = format!("oidc-sub-{unique}");
+        let email = format!("absent-{unique}@example.test");
+        seed_mapped_member(&pool, &org, &sub, &email).await?;
+
+        // Claim configured and membership exists, but the token carries no
+        // organization claim: the pre-selection fallback must stay identical.
+        let (json, jwt) =
+            callback_login_json(&router, &idp, &sub, &email, serde_json::Map::new()).await?;
+
+        assert!(json.get("organization_id").is_none());
+        assert_eq!(json["next_step"], "select_or_create_organization");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert!(claims.org_id().is_nil());
         Ok(())
     }
 }
