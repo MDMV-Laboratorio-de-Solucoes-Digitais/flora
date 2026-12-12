@@ -376,6 +376,8 @@ export const t = {
 	'tasks.workspaceExported': 'Workspace exportado em JSON.',
 	'tasks.imported': '{imported} tarefa(s) importada(s), {skipped} ignorada(s).',
 	'tasks.importJson': 'Importar JSON',
+	'tasks.importAssignee': 'Responsável no import',
+	'tasks.importAssigneeNone': 'Nenhum',
 	'tasks.refresh': 'Atualizar',
 	'tasks.createPanelTitle': 'Workspace e criação de tarefa',
 	'tasks.workspace': 'Workspace',

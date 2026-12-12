@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { format, t } from '../../src/lib/i18n';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
 
 const API_ORIGIN = process.env.E2E_API_ORIGIN ?? 'http://127.0.0.1:3000';
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR?.trim() ?? '';
@@ -37,6 +40,28 @@ function firstRoleId(payload: unknown): string | undefined {
 	return record.roles?.[0]?.id ?? record.items?.[0]?.id;
 }
 
+// Arquivos anteriores auto-selecionam a org e rotacionam o jti mintado (uso
+// único): re-semeiar a sessão smoke no início restaura o jti do storageState
+// (mesmo padrão do workspace-import-json).
+function reseedAliceSession(): void {
+	execFileSync(
+		'psql',
+		[
+			'-v',
+			'ON_ERROR_STOP=1',
+			'-h',
+			'127.0.0.1',
+			'-U',
+			'postgres',
+			'-d',
+			'flora',
+			'-f',
+			path.resolve(REPO_ROOT, 'scripts/dev-smoke-session.sql')
+		],
+		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
+	);
+}
+
 // Último na ordem alfabética de propósito: auto-selecionar a org rotaciona o
 // jti mintado (uso único) — nada roda depois deste arquivo para ser afetado.
 test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', async ({
@@ -48,9 +73,26 @@ test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', 
 	const suffix = crypto.randomUUID().slice(0, 8);
 	const memberEmail = `membro221-${suffix}@exemplo.com`;
 
+	reseedAliceSession();
 	// Sessão alice (storageState) seleciona a org seed e expõe o token rotacionado.
+	// A auto-seleção faz GET /organizations + POST select-organization sob o
+	// limiter geral mono-IP da suíte: um 429 em qualquer chamada deixa a
+	// página parada em /select-org (falha remota determinística no ciclo 223,
+	// após o caso novo do import-json congestionar a janela) — revisitar
+	// cruza a janela, mesmo espírito do retry de setup do ciclo 221.
 	await page.goto('/select-org');
-	await expect(page).toHaveURL(/\/tasks$/);
+	for (let attempt = 0; attempt < 14; attempt++) {
+		try {
+			await expect(page).toHaveURL(/\/tasks$/, { timeout: 6000 });
+			break;
+		} catch {
+			// A página não retenta o carregamento após um 429: cada reload
+			// remonta o componente e re-dispara a auto-seleção; o loop cruza
+			// a janela de 60s do limiter mesmo partindo de bucket cheio.
+			await page.reload();
+		}
+	}
+	await expect(page).toHaveURL(/\/tasks$/, { timeout: 5000 });
 	const aliceToken = await page.evaluate(() => {
 		const raw = localStorage.getItem('flora.auth.v1');
 		return raw ? (JSON.parse(raw) as { token?: string }).token : undefined;

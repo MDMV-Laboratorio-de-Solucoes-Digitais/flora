@@ -16,6 +16,7 @@
 		taskDeleteEndpoint
 	} from '$lib/components/tasks/status-patch.svelte';
 	import { tasksEndpoint } from '$lib/components/tasks/tasks-query';
+	import { withImportAssignee } from '$lib/components/tasks/import-assignee';
 	import type { BoardAssigneeOption, BoardTask } from '$lib/components/tasks/types';
 	import { apiErrorMessage, format, t } from '$lib/i18n';
 
@@ -30,6 +31,7 @@
 	let assigneeOptions = $state<BoardAssigneeOption[]>([]);
 	let selectedWorkspaceId = $state<string>('');
 	let selectedAssigneeFilter = $state<string>('');
+	let importAssigneeId = $state<string>('');
 	let title = $state('');
 	let description = $state('');
 	let shouldAssignToMe = $state(true);
@@ -332,7 +334,10 @@
 				errors: Array<{ line: number; message: string }>;
 			}>('/api/v1/tasks/import/json', {
 				method: 'POST',
-				body: JSON.stringify({ workspace_id: selectedWorkspaceId, tasks: items })
+				body: JSON.stringify({
+					workspace_id: selectedWorkspaceId,
+					tasks: withImportAssignee(items, importAssigneeId)
+				})
 			});
 			successMessage = format('tasks.imported', {
 				imported: summary.imported,
@@ -413,6 +418,18 @@
 				disabled={isLoading || !selectedWorkspaceId}>{t['tasks.exportWorkspace']}</Button
 			>
 			{#if canWriteTasks}
+				<Label for="task-import-assignee" class="text-xs">{t['tasks.importAssignee']}</Label>
+				<select
+					id="task-import-assignee"
+					class="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+					bind:value={importAssigneeId}
+					disabled={isImporting || !selectedWorkspaceId}
+				>
+					<option value="">{t['tasks.importAssigneeNone']}</option>
+					{#each assigneeOptions as option (option.id)}
+						<option value={option.id}>{option.label}</option>
+					{/each}
+				</select>
 				<Button
 					variant="outline"
 					onclick={() => importInput?.click()}
