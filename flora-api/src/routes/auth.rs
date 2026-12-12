@@ -284,45 +284,9 @@ async fn callback(
     let sub = identity.sub;
     let email = identity.email;
     let name = identity.name;
+    let idp_org_id = identity.idp_org_id;
 
-    // Create or resolve user in PostgreSQL. Identity binds on provider subject (024),
-    // rejecting email collisions against an existing account bound to a different subject.
-    let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let user = if let Some(existing) = user_repo.find_by_oidc_subject(&sub).await? {
-        tracing::info!(user_id = %existing.id, oidc_subject = %sub, "Existing user logged in via OIDC");
-        existing
-    } else if let Some(existing) = user_repo.find_by_email(&email).await? {
-        match existing.oidc_subject.as_deref() {
-            Some(bound_sub) if bound_sub == sub => {}
-            Some(_) => return Err(Error::Unauthorized),
-            None => {
-                let bound = user_repo
-                    .set_oidc_subject_if_absent(existing.id, &sub, chrono::Utc::now())
-                    .await?;
-                if !bound {
-                    return Err(Error::Unauthorized);
-                }
-            }
-        }
-        tracing::info!(user_id = %existing.id, email = %email, oidc_subject = %sub, "Existing user matched by email via OIDC");
-        existing
-    } else {
-        let mut new_user = User::new(&email, &name);
-        new_user.oidc_subject = Some(sub.clone());
-        // G1: the UNIQUE index may reject a concurrent first login for the same
-        // subject; re-read the winner instead of failing the request.
-        match user_repo.create(new_user).await {
-            Ok(created_user) => {
-                tracing::info!(user_id = %created_user.id, email = %email, oidc_subject = %sub, "New user registered via OIDC");
-                created_user
-            }
-            Err(Error::DuplicateEntry(_)) => user_repo
-                .find_by_oidc_subject(&sub)
-                .await?
-                .ok_or(Error::Unauthorized)?,
-            Err(error) => return Err(error),
-        }
-    };
+    let user = resolve_oidc_user(&state, &sub, &email, &name).await?;
 
     if !user.is_active {
         return Err(Error::Unauthorized);
@@ -333,8 +297,20 @@ async fn callback(
     let jti = Uuid::now_v7().to_string();
     let ttl = state.config.app.session_ttl_secs;
 
-    // For callback, we use a placeholder org until the user picks one.
-    let org_id = Uuid::nil();
+    // IdP→tenant pre-resolution (spec 209): a mapped org only counts with DB
+    // membership; anything else keeps the pre-selection nil session below.
+    let mut org_id = Uuid::nil();
+    if let Some(idp_org) = idp_org_id.as_deref()
+        && let Some(resolved) =
+            crate::tenant::resolve_idp_tenant_org(&state, user.id, idp_org).await?
+    {
+        org_id = resolved;
+        tracing::info!(
+            user_id = %user.id,
+            organization_id = %org_id,
+            "OIDC login resolved mapped tenant organization"
+        );
+    }
 
     let now = chrono::Utc::now();
     let expires_at = now + chrono::Duration::seconds(ttl.cast_signed());
@@ -359,15 +335,70 @@ async fn callback(
     let jwt = encode_token(&flora_claims, &state.config.app.jwt_secret);
 
     let secure = state.config.app.base_url.starts_with("https://");
+    let mut body = serde_json::json!({
+        "session_token": jwt,
+        "expires_in": ttl,
+        "user_id": user.id.to_string(),
+        "next_step": if org_id.is_nil() {
+            "select_or_create_organization"
+        } else {
+            "authenticated"
+        }
+    });
+    if !org_id.is_nil() {
+        body["organization_id"] = serde_json::json!(org_id.to_string());
+    }
     Ok((
         [(header::SET_COOKIE, cleared_state_cookie(secure))],
-        Json(serde_json::json!({
-            "session_token": jwt,
-            "expires_in": ttl,
-            "user_id": user.id.to_string(),
-            "next_step": "select_or_create_organization"
-        })),
+        Json(body),
     ))
+}
+
+/// Creates or resolves the PostgreSQL user for a verified OIDC identity.
+///
+/// Identity binds on provider subject (024), rejecting email collisions
+/// against an existing account bound to a different subject.
+///
+/// # Errors
+///
+/// Returns `Unauthorized` for subject conflicts and propagates repository errors.
+async fn resolve_oidc_user(state: &AppState, sub: &str, email: &str, name: &str) -> Result<User> {
+    let user_repo = PgUserRepository::new((*state.db_pool).clone());
+    if let Some(existing) = user_repo.find_by_oidc_subject(sub).await? {
+        tracing::info!(user_id = %existing.id, oidc_subject = %sub, "Existing user logged in via OIDC");
+        return Ok(existing);
+    }
+    if let Some(existing) = user_repo.find_by_email(email).await? {
+        match existing.oidc_subject.as_deref() {
+            Some(bound_sub) if bound_sub == sub => {}
+            Some(_) => return Err(Error::Unauthorized),
+            None => {
+                let bound = user_repo
+                    .set_oidc_subject_if_absent(existing.id, sub, chrono::Utc::now())
+                    .await?;
+                if !bound {
+                    return Err(Error::Unauthorized);
+                }
+            }
+        }
+        tracing::info!(user_id = %existing.id, email = %email, oidc_subject = %sub, "Existing user matched by email via OIDC");
+        return Ok(existing);
+    }
+    let mut new_user = User::new(email, name);
+    new_user.oidc_subject = Some(sub.to_owned());
+    // G1: the UNIQUE index may reject a concurrent first login for the same
+    // subject; re-read the winner instead of failing the request.
+    match user_repo.create(new_user).await {
+        Ok(created_user) => {
+            tracing::info!(user_id = %created_user.id, email = %email, oidc_subject = %sub, "New user registered via OIDC");
+            Ok(created_user)
+        }
+        Err(Error::DuplicateEntry(_)) => user_repo
+            .find_by_oidc_subject(sub)
+            .await?
+            .ok_or(Error::Unauthorized),
+        Err(error) => Err(error),
+    }
 }
 
 /// `POST /auth/change-password` — Rotates the authenticated user's local password.

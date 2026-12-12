@@ -1,3 +1,20 @@
+# STATE — sessão 2026-12-12AF (ciclo 227 — fiação IdP→tenant, spec 209)
+
+**Atualizado:** 2026-12-12T16:27Z · **session_title:** `Flora - fiação IdP→tenant (ciclo 227)` · **session_id:** `orch-20261212T1627-227-idp-tenant` · **Alvo:** worktree `227-idp-tenant` (base `github/dev@726a3d7273`, spec 209)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IDP-227a` (IMPLEMENTAÇÃO) — claim de organização configurável no ID token verificado (default off); callback resolve `idp_org_id`→tenant somente com membership no DB e emite sessão já org-scoped; fallback nil idêntico ao atual. Pontuação: 4 × 3 × 4 × 3 × 3 = **432/3125**.
+- **Consumidor nomeado:** usuário de IdP externo (ex.: Zitadel) com org já mapeada em Flora — login direto na org, sem tela de seleção.
+- **Comando de prova:** leg `auth` 34/34 em PG18 fresco (3 contratos novos: mapeado+membro resolve, sem membership ⇒ nil, claim ausente ⇒ nil) + units do extractor; clippy/workspace; frontend check/lint/unit/build; oráculo PASS (166).
+- **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
+- **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
+- **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** leg auth 34/34 (77s, PG18 fresco), clippy RC=0 após extração verbatim de `resolve_oidc_user`, workspace 212 passed, oráculo 166, frontend 158 + check/lint/build. Premissa corrigida: pisos auth já eram 31 em HEAD (reconciliação #838) — lockstep 31→34. Screenshots N/A justificado (sem superfície visual; consequência provada por contrato). Aguardando PR→tríade (CI no head exato + ACR).
+
+---
+
 # STATE — sessão 2026-12-12AE (ciclo 226 — paginação backward de DMs, spec 208)
 
 **Atualizado:** 2026-12-12T13:44Z · **session_title:** `Flora - paginação backward de DMs (ciclo 226)` · **session_id:** `orch-20261212T1340-seed-closure` · **Alvo:** worktree `226-dm-before` (base `github/dev@3609a901a4`, spec 208)

@@ -66,6 +66,7 @@ fn claims() -> IdTokenClaims {
         email: Some("holdout@example.test".to_owned()),
         email_verified: Some(true),
         name: Some("Holdout".to_owned()),
+        extra: std::collections::BTreeMap::new(),
     }
 }
 

@@ -47,6 +47,7 @@
 			const response = await ApiClient.request<{
 				session_token: string;
 				user_id: string;
+				organization_id?: string;
 				next_step?: string;
 			}>(`/api/v1/auth/callback?${query.toString()}`, {
 				method: 'GET',
@@ -54,7 +55,13 @@
 			});
 			sessionStorage.removeItem('flora.oauth.state');
 			sessionStorage.removeItem('flora.oauth.redirect_uri');
-			authState.login(response.session_token, { id: response.user_id }, null, false, 'oidc');
+			authState.login(
+				response.session_token,
+				{ id: response.user_id },
+				response.organization_id ?? null,
+				false,
+				'oidc'
+			);
 			if (response.next_step === 'select_or_create_organization') {
 				await goto('/select-org');
 			} else {

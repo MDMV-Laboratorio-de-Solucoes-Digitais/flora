@@ -60,6 +60,8 @@ pub struct MockAuthorizationGrant {
     pub omit_id_token: bool,
     /// Optional token expiration offset in seconds (defaults to +3600).
     pub exp_offset_secs: i64,
+    /// Extra claims merged into the signed ID token (defaults to none).
+    pub extra_claims: serde_json::Map<String, serde_json::Value>,
 }
 
 impl MockAuthorizationGrant {
@@ -84,6 +86,7 @@ impl MockAuthorizationGrant {
             tamper_signature: false,
             omit_id_token: false,
             exp_offset_secs: 3600,
+            extra_claims: serde_json::Map::new(),
         }
     }
 }
@@ -136,6 +139,8 @@ struct MockIdTokenClaims {
     email_verified: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Ephemeral HTTP OIDC Identity Provider bound to `127.0.0.1:0`.
@@ -404,6 +409,7 @@ fn sign_mock_id_token(
         email: grant.email.clone(),
         email_verified: grant.email_verified,
         name: grant.name.clone(),
+        extra: grant.extra_claims.clone(),
     };
     let (alg, key) = if use_symmetric_jwks {
         (Algorithm::HS256, EncodingKey::from_secret(MOCK_SYM_SECRET))
