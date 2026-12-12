@@ -1703,7 +1703,9 @@ mod db_oidc_callback {
         user.oidc_subject = Some(sub.to_owned());
         let user = PgUserRepository::new(pool.clone()).create(user).await?;
         PgMembershipRepository::new(pool.clone())
-            .create(flora_core::models::Membership::new(user.id, org.id, role.id))
+            .create(flora_core::models::Membership::new(
+                user.id, org.id, role.id,
+            ))
             .await?;
         Ok(user)
     }
