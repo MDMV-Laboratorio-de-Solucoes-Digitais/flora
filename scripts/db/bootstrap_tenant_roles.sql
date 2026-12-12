@@ -101,7 +101,16 @@ BEGIN
         SELECT p.oid::regprocedure AS sig
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname = 'public' AND p.proname LIKE 'flora_lookup_%'
+        WHERE n.nspname = 'public'
+          AND p.proname IN (
+              'flora_lookup_session_by_jti',
+              'flora_lookup_user_by_oidc_subject',
+              'flora_lookup_user_by_email',
+              'flora_lookup_user_for_password_auth',
+              'flora_lookup_membership',
+              'flora_lookup_memberships_by_user',
+              'flora_lookup_org_by_idp'
+          )
     LOOP
         EXECUTE format('ALTER FUNCTION %s OWNER TO flora_secdef', fn.sig);
         EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn.sig);
