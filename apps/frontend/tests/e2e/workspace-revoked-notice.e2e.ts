@@ -81,12 +81,18 @@ test('troca voluntária encerrando outra sessão exibe o aviso com a contagem', 
 	// após o caso novo do import-json congestionar a janela) — revisitar
 	// cruza a janela, mesmo espírito do retry de setup do ciclo 221.
 	await page.goto('/select-org');
-	try {
-		await expect(page).toHaveURL(/\/tasks$/, { timeout: 15_000 });
-	} catch {
-		await page.goto('/select-org');
-		await expect(page).toHaveURL(/\/tasks$/, { timeout: 90_000 });
+	for (let attempt = 0; attempt < 14; attempt++) {
+		try {
+			await expect(page).toHaveURL(/\/tasks$/, { timeout: 6_000 });
+			break;
+		} catch {
+			// A página não retenta o carregamento após um 429: cada reload
+			// remonta o componente e re-dispara a auto-seleção; o loop cruza
+			// a janela de 60s do limiter mesmo partindo de bucket cheio.
+			await page.reload();
+		}
 	}
+	await expect(page).toHaveURL(/\/tasks$/, { timeout: 5_000 });
 	const aliceToken = await page.evaluate(() => {
 		const raw = localStorage.getItem('flora.auth.v1');
 		return raw ? (JSON.parse(raw) as { token?: string }).token : undefined;
