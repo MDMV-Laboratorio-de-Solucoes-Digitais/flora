@@ -47,9 +47,9 @@ pub async fn ensure_session_member(state: &AppState, org_id: Uuid, user_id: Uuid
     Ok(())
 }
 
-/// Resolve a verified IdP organization id to a Flora tenant the user belongs to.
+/// Resolve a verified identity-provider organization id to a Flora tenant.
 ///
-/// The IdP org id is a *selector*, never proof: it only resolves when an
+/// The provider org id is a *selector*, never proof: it only resolves when an
 /// organization maps it (`organizations.idp_org_id`) **and** a membership row
 /// proves the user belongs to that organization. Unmapped, blank, and
 /// non-member cases all return `None` without disclosing which condition
