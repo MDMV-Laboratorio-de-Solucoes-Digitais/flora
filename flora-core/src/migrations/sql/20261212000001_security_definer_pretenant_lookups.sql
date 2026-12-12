@@ -8,11 +8,13 @@
 -- is NOBYPASSRLS and FORCE applies to owners, so definer functions owned by
 -- flora_owner would still see zero rows).
 --
--- Ordering: this migration transfers ownership and grants EXECUTE only when
--- the roles already exist (guarded, WARNING on insufficient privilege, never
--- fails the deploy). scripts/db/bootstrap_tenant_roles.sql is the
--- authoritative counterpart (run by the SE as superuser): it ensures the
--- role and re-applies owner/grants. Either run order converges.
+-- Ordering: this migration opportunistically creates the definer role and
+-- transfers ownership/grants inside guarded blocks (WARNING on insufficient
+-- privilege, never fails the deploy). scripts/db/bootstrap_tenant_roles.sql
+-- is the authoritative counterpart (run by the SE as superuser): it ensures
+-- the role and re-applies owner/grants. Either run order converges. The
+-- migration is one-shot under sqlx tracking; manual replay needs a
+-- superuser (or the bootstrap path) once ownership has moved.
 --
 -- Hardening notes:
 -- - search_path is pinned to pg_catalog, public, pg_temp: pg_temp is listed
@@ -121,9 +123,18 @@ REVOKE ALL ON FUNCTION flora_lookup_org_by_idp(text) FROM PUBLIC;
 DO $$
 DECLARE
     fn RECORD;
+    can_prepare boolean := true;
 BEGIN
     BEGIN
-        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_secdef') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_secdef') THEN
+            CREATE ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+        END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        can_prepare := false;
+        RAISE WARNING 'secdef prep: flora_secdef creation deferred to scripts/db/bootstrap_tenant_roles.sql';
+    END;
+    IF can_prepare THEN
+        BEGIN
             FOR fn IN
                 SELECT p.oid::regprocedure AS sig
                 FROM pg_proc p
@@ -147,9 +158,9 @@ BEGIN
             -- The definer role also needs SELECT on the underlying tables:
             -- SECURITY DEFINER checks table privileges against the function
             -- owner, not the caller.
-            GRANT SELECT ON sessions, users, memberships, organizations TO flora_secdef;
-        END IF;
-    EXCEPTION WHEN insufficient_privilege THEN
-        RAISE WARNING 'secdef prep: ownership/grants deferred to scripts/db/bootstrap_tenant_roles.sql';
-    END;
+            GRANT SELECT ON public.sessions, public.users, public.memberships, public.organizations TO flora_secdef;
+        EXCEPTION WHEN insufficient_privilege THEN
+            RAISE WARNING 'secdef prep: ownership/grants deferred to scripts/db/bootstrap_tenant_roles.sql';
+        END;
+    END IF;
 END $$;
