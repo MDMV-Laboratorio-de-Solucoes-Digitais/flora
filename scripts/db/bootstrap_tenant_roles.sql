@@ -122,6 +122,6 @@ BEGIN
     -- bootstrap-before-migrations run this block no-ops and the migration's
     -- guarded block applies the grants once the role exists.
     IF to_regclass('public.sessions') IS NOT NULL THEN
-        GRANT SELECT ON sessions, users, memberships, organizations TO flora_secdef;
+        GRANT SELECT ON public.sessions, public.users, public.memberships, public.organizations TO flora_secdef;
     END IF;
 END $$;
