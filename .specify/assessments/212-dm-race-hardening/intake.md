@@ -1,0 +1,3 @@
+# Intake — 212 DM race hardening
+
+Origem: advisories não-bloqueantes da ACR rodada 2 do ciclo 226 (PR #840) sobre a paginação backward de DMs, registrados sem correção por serem timing-dependent/cosméticos: (1) `catchUpConversation` ignora `isLoadingOlder` — um catch-up de reconexão sobreposto ao load-older pode limpar os buffers compartilhados no `finally` (perdendo update de mensagem ainda não-prependida) e o `messages = merged` pode atropelar o prepend; (2) update/delete que chega durante o `await tick()` pós-apply fica bufferizado mas só é drenado no próximo catch-up/load; (3) o apply bufferizado não ressincroniza o preview da conversa; (4) o banner de erro insere sem compensação de scroll.

@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AI (ciclo 230 — races catch-up×load-older em DMs, spec 212)
+
+**Atualizado:** 2026-12-12T20:27Z · **session_title:** `Flora - races catch-up×load-older em DMs (ciclo 230)` · **session_id:** `orch-20261212T2025-230-dm-race-hardening` · **Alvo:** worktree `230-dm-race-hardening` (base `github/dev@98f642b56b`, spec 212)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `DM-RACE-230a` (CORREÇÃO) — exclusão mútua catch-up×load-older com deferimento+re-disparo, drenagem pós-tick dos buffers com ressync de preview, e compensação de scroll no banner de erro. Pontuação: 2 × 4 × 1 × 4 × 4 = **128/3125**.
+- **Consumidor nomeado:** usuário de DM que reconecta o WS (catch-up) enquanto carrega mensagens antigas.
+- **Comando de prova:** bun check/lint/unit server/build verdes + inspeção estrutural das janelas fechadas (races são timing-dependent; prova automatizada de corrida real fica `[NV]`); oráculo intacto (sem diff Rust).
+- **DoD:** spec 212 assess `go`; tríade no PR; screenshots N/A justificado (fluxo normal inalterado; correção é de timing).
+- **Abertura:** #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sessão `rt004b` encerrada (commits em `dev`); preservadas intocadas.
+- **Fora por placar/teto:** prep SECURITY DEFINER 96; auditoria 72; cursor tupla 72; GOV sem candidato que passe o filtro (agregador/cargo-vet = Tier-4/SE).
+
+---
+
 # STATE — sessão 2026-12-12AH (ciclo 229 — hardening da claim IdP, spec 211)
 
 **Atualizado:** 2026-12-12T19:08Z · **session_title:** `Flora - hardening da claim IdP (ciclo 229)` · **session_id:** `orch-20261212T1907-229-idp-claim-hardening` · **Alvo:** worktree `229-idp-claim-hardening` (base `github/dev@3643cb9f92`, spec 211)
@@ -43,6 +59,7 @@
 - **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
 - **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
 - **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** frontend completo verde (check 0/0, lint, unit 159, build), oráculo 166 + path-policy PASS (diff só frontend). Screenshots N/A justificado (correção é de timing sob concorrência). Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** leg auth 34/34 (contrato estendido verde), workspace 215 passed (units de validate novas), clippy RC=0, oráculo 166 inalterado, frontend 159 + check/lint/build. Incidente: tmpfs /tmp a 100% durante a escrita dos artefatos (liberado por sessão concorrente) — rodada refeita limpa, sem evidência de rodada abortada. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** sondas verdes (recusas rc=2 ×5, stub rc=0 com arquivo/envs, exit 99 propagado, token fora do stdout), sintaxe OK, path-policy PASS, oráculo PASS (166). Nenhum Rust/frontend tocado. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** leg auth 34/34 (77s, PG18 fresco), clippy RC=0 após extração verbatim de `resolve_oidc_user`, workspace 212 passed, oráculo 166, frontend 158 + check/lint/build. Premissa corrigida: pisos auth já eram 31 em HEAD (reconciliação #838) — lockstep 31→34. Screenshots N/A justificado (sem superfície visual; consequência provada por contrato). Aguardando PR→tríade (CI no head exato + ACR).
