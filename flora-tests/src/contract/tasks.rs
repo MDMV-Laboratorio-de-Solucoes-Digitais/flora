@@ -859,7 +859,11 @@ mod db {
         delete_tasks_in_workspaces(pool, &[ws_a]).await?;
         Ok(())
     }
-    fn multipart_csv(workspace_id: &str, csv: &str) -> (String, Vec<u8>) {
+    fn multipart_csv(
+        workspace_id: &str,
+        csv: &str,
+        assignee_id: Option<&str>,
+    ) -> (String, Vec<u8>) {
         let boundary = format!("----flora{}", Uuid::now_v7());
         let mut body = Vec::new();
         body.extend_from_slice(
@@ -868,6 +872,14 @@ mod db {
             )
             .as_bytes(),
         );
+        if let Some(assignee_id) = assignee_id {
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"assignee_id\"\r\n\r\n{assignee_id}\r\n"
+                )
+                .as_bytes(),
+            );
+        }
         body.extend_from_slice(
             format!(
                 "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"tasks.csv\"\r\nContent-Type: text/csv\r\n\r\n"
@@ -1085,6 +1097,74 @@ mod db {
         Ok(())
     }
 
+    async fn assert_csv_form_assignee_defaults_and_rejects_invalid(
+        state: &AppState,
+        alice: &Seed,
+    ) -> anyhow::Result<()> {
+        // Form assignee defaults rows without a column assignee (spec 206).
+        let (boundary, body) = multipart_csv(
+            &alice.workspace_id,
+            "title,description\nimportada formfield,via campo\n",
+            Some(alice.user_id.as_str()),
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import")
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let (status, _, bytes) = raw_request(state.clone(), request).await?;
+        anyhow::ensure!(status == StatusCode::OK, "csv form import: {status}");
+        let summary: Value = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(summary["imported"] == 1, "imported: {summary}");
+        let workspace_id = Uuid::parse_str(&alice.workspace_id)?;
+        let assignee: Option<String> = sqlx::query_scalar(
+            "SELECT assignee_id::text FROM tasks WHERE workspace_id = $1 AND title = 'importada formfield'",
+        )
+        .bind(workspace_id)
+        .fetch_one(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            assignee.as_deref() == Some(alice.user_id.as_str()),
+            "form assignee must be persisted: {assignee:?}"
+        );
+
+        // Invalid form assignee is rejected before anything is created.
+        let (boundary, body) = multipart_csv(
+            &alice.workspace_id,
+            "title\nnao deve existir206\n",
+            Some("not-a-uuid"),
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import")
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))?;
+        let (status, _, _) = raw_request(state.clone(), request).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid form assignee must be 422: {status}"
+        );
+        let created: Vec<(String,)> = sqlx::query_as(
+            "SELECT title FROM tasks WHERE workspace_id = $1 AND title = 'nao deve existir206'",
+        )
+        .bind(workspace_id)
+        .fetch_all(&*state.db_pool)
+        .await?;
+        anyhow::ensure!(
+            created.is_empty(),
+            "invalid form assignee creates nothing: {created:?}"
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 171)"]
     async fn db_task_import_csv_creates_valid_rows_and_reports_invalid() -> anyhow::Result<()> {
@@ -1102,7 +1182,7 @@ mod db {
              '=SUM(A1),,Todo,\n",
             alice.user_id
         );
-        let (boundary, body) = multipart_csv(&alice.workspace_id, &csv);
+        let (boundary, body) = multipart_csv(&alice.workspace_id, &csv, None);
         let request = Request::builder()
             .method("POST")
             .uri("/import")
@@ -1147,9 +1227,11 @@ mod db {
         );
         anyhow::ensure!(by_title("importada um").is_some(), "titles: {rows:?}");
 
+        assert_csv_form_assignee_defaults_and_rejects_invalid(&state, &alice).await?;
+
         // Import into a workspace from another org is rejected by the tenant guard.
         let bob = seed_member(&state, &config).await?;
-        let (boundary, body) = multipart_csv(&bob.workspace_id, "title\nintrusa\n");
+        let (boundary, body) = multipart_csv(&bob.workspace_id, "title\nintrusa\n", None);
         let request = Request::builder()
             .method("POST")
             .uri("/import")
@@ -1250,7 +1332,7 @@ mod db {
             "viewer delete must be 403: {status} {body}"
         );
 
-        let (boundary, body) = multipart_csv(&alice.workspace_id, "title\nintrusa\n");
+        let (boundary, body) = multipart_csv(&alice.workspace_id, "title\nintrusa\n", None);
         let request = Request::builder()
             .method("POST")
             .uri("/import")
