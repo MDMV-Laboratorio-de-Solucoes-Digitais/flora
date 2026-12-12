@@ -339,7 +339,7 @@ mod db {
                 .fetch_optional(&mut *tx)
                 .await?;
         anyhow::ensure!(
-            matches!(real_hash, Some(Some(hash)) if hash == "$argon2id$contract-test-hash"),
+            matches!(&real_hash, Some(Some(hash)) if hash.as_str() == "$argon2id$contract-test-hash"),
             "password-auth lookup must return the stored hash: {real_hash:?}"
         );
         let membership_role: Option<Uuid> =
