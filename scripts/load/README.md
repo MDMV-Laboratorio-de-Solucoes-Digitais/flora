@@ -4,21 +4,26 @@ Executable form of the approved design in
 [`docs/research/2026-11-16-031-load-restore-feasibility.md`](../../docs/research/2026-11-16-031-load-restore-feasibility.md)
 (§5.6 corrected k6 script, §7 thresholds A1/A2). This harness is **not** a CI
 gate and never runs unattended: the runner refuses to generate load unless
-every precondition below is explicitly satisfied.
+its machine-checkable preconditions are satisfied; the host-class and
+off-box-generator conditions below are operator-attested (see the labeling
+rule — the runner cannot verify them in code).
 
 ## What this is
 
 - `k6-flora-load.js` — open-loop `constant-arrival-rate` scenario over
   `/health/ready` and `/api/v1/workspaces` (org-scoped bearer token via env).
-  Thresholds (031 A1/A2): `p(95)<300ms`, `p(99)<1000ms`, failures `<1%`,
-  checks `100%`. k6 exits `99` on threshold violation, `0` on pass.
+  Thresholds (031 A1/A2/A3): `p(95)<300ms`, `p(99)<1000ms`, failures `<1%`,
+  checks `100%`, achieved rate `>= 90%` of target (2 requests/iteration),
+  zero dropped iterations. k6 exits `99` on threshold violation, `0` on pass.
 - `run-seed-load.sh` — fail-closed wrapper: requires `ALLOW_LOAD=1`, an
   explicit target, refuses the production hosts (`flora.mdmv.qzz.io`,
   `flora-api.mdmv.qzz.io`) unless `ALLOW_PROD_LOAD=1` is also set, enforces
   caps (`RATE ≤ 50/s`, `DURATION_SECS ≤ 300`, `MAX_VUS ≤ 100`), requires the
   token via env (prints only a sha256 fingerprint), requires `k6` on PATH,
-  and writes results to `scripts/load/results/k6-<timestamp>.json`
-  (gitignored). The k6 exit code is propagated.
+  and writes results to `scripts/load/results/k6-<timestamp>-<pid>.json`
+  (gitignored; override with `FLORA_LOAD_RESULTS_DIR`). All refusals exit
+  `2` before k6 runs. The k6 exit code is propagated (`99` = threshold
+  violation).
 
 ## Preconditions (all mandatory for a valid run)
 
