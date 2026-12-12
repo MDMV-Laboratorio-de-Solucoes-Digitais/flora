@@ -1702,7 +1702,7 @@ mod db_oidc_callback {
         let mut user = flora_core::models::User::new(email, "Mapped Member");
         user.oidc_subject = Some(sub.to_owned());
         let user = PgUserRepository::new(pool.clone()).create(user).await?;
-        PgMembershipRepository::new(pool.clone())
+        let _membership = PgMembershipRepository::new(pool.clone())
             .create(flora_core::models::Membership::new(
                 user.id, org.id, role.id,
             ))
@@ -1891,10 +1891,10 @@ mod db_oidc_callback {
         let org = seed_mapped_org(&pool, &idp_org).await?;
         let sub = format!("oidc-sub-{unique}");
         let email = format!("mapped-{unique}@example.test");
-        seed_mapped_member(&pool, &org, &sub, &email).await?;
+        let _member = seed_mapped_member(&pool, &org, &sub, &email).await?;
 
         let mut extra = serde_json::Map::new();
-        extra.insert(
+        let _previous = extra.insert(
             "flora_org".to_owned(),
             serde_json::Value::String(idp_org.clone()),
         );
@@ -1924,12 +1924,12 @@ mod db_oidc_callback {
             connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
         let unique = Uuid::now_v7().simple();
         let idp_org = format!("zitadel-org-{unique}");
-        seed_mapped_org(&pool, &idp_org).await?;
+        let _mapped_org = seed_mapped_org(&pool, &idp_org).await?;
         let sub = format!("oidc-sub-{unique}");
         let email = format!("nonmember-{unique}@example.test");
 
         let mut extra = serde_json::Map::new();
-        extra.insert(
+        let _previous = extra.insert(
             "flora_org".to_owned(),
             serde_json::Value::String(idp_org.clone()),
         );
@@ -1960,7 +1960,7 @@ mod db_oidc_callback {
         let org = seed_mapped_org(&pool, &idp_org).await?;
         let sub = format!("oidc-sub-{unique}");
         let email = format!("absent-{unique}@example.test");
-        seed_mapped_member(&pool, &org, &sub, &email).await?;
+        let _member = seed_mapped_member(&pool, &org, &sub, &email).await?;
 
         // Claim configured and membership exists, but the token carries no
         // organization claim: the pre-selection fallback must stay identical.
