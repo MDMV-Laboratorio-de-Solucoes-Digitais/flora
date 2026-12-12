@@ -957,6 +957,38 @@ mod db {
         Ok(())
     }
 
+    async fn assert_cross_org_assignee_aborts_import(
+        state: &AppState,
+        alice: &Seed,
+        bob: &Seed,
+    ) -> anyhow::Result<()> {
+        // Assignee from another org aborts the import via the tenant guard (spec 204).
+        let payload = json!({
+            "workspace_id": alice.workspace_id,
+            "tasks": [{ "title": "intrusa assignee", "assignee_id": bob.user_id }]
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/import/json")
+            .header("Authorization", format!("Bearer {}", alice.token))
+            .header("Content-Type", "application/json")
+            .body(Body::from(payload.to_string()))?;
+        let (status, _, _) = raw_request(state.clone(), request).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "cross-org assignee must be rejected: {status}"
+        );
+        let intruder_tasks: Vec<(String,)> =
+            sqlx::query_as("SELECT title FROM tasks WHERE title = 'intrusa assignee'")
+                .fetch_all(&*state.db_pool)
+                .await?;
+        anyhow::ensure!(
+            intruder_tasks.is_empty(),
+            "cross-org assignee must create nothing: {intruder_tasks:?}"
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 171)"]
     async fn db_task_import_json_creates_valid_items_and_reports_invalid() -> anyhow::Result<()> {
@@ -970,7 +1002,8 @@ mod db {
                 { "title": "importada json um", "description": "desc", "status": "InProgress" },
                 { "title": "  " },
                 { "title": "importada json dois", "status": "Done" },
-                { "title": "importada json três", "status": "Weird" }
+                { "title": "importada json três", "status": "Weird" },
+                { "title": "importada json quatro", "assignee_id": alice.user_id }
             ]
         });
         let request = Request::builder()
@@ -982,7 +1015,7 @@ mod db {
         let (status, _, bytes) = raw_request(state.clone(), request).await?;
         anyhow::ensure!(status == StatusCode::OK, "json import: {status}");
         let summary: Value = serde_json::from_slice(&bytes)?;
-        anyhow::ensure!(summary["imported"] == 2, "imported: {summary}");
+        anyhow::ensure!(summary["imported"] == 3, "imported: {summary}");
         anyhow::ensure!(summary["skipped"] == 2, "skipped: {summary}");
         let errors = summary["errors"]
             .as_array()
@@ -998,21 +1031,26 @@ mod db {
         );
 
         let workspace_id = Uuid::parse_str(&alice.workspace_id)?;
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT title, status::text FROM tasks WHERE workspace_id = $1 ORDER BY id",
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT title, status::text, assignee_id::text FROM tasks WHERE workspace_id = $1 ORDER BY id",
         )
         .bind(workspace_id)
         .fetch_all(&*state.db_pool)
         .await?;
-        anyhow::ensure!(rows.len() == 2, "two tasks must be created: {rows:?}");
-        let by_title = |wanted: &str| rows.iter().find(|(title, _)| title == wanted);
+        anyhow::ensure!(rows.len() == 3, "three tasks must be created: {rows:?}");
+        let by_title = |wanted: &str| rows.iter().find(|(title, _, _)| title == wanted);
         anyhow::ensure!(
-            by_title("importada json um").is_some_and(|(_, status)| status == "InProgress"),
+            by_title("importada json um").is_some_and(|(_, status, _)| status == "InProgress"),
             "status must be imported: {rows:?}"
         );
         anyhow::ensure!(
-            by_title("importada json dois").is_some_and(|(_, status)| status == "Done"),
+            by_title("importada json dois").is_some_and(|(_, status, _)| status == "Done"),
             "status must be imported: {rows:?}"
+        );
+        anyhow::ensure!(
+            by_title("importada json quatro")
+                .is_some_and(|(_, _, assignee)| assignee.as_deref() == Some(alice.user_id.as_str())),
+            "assignee must be persisted: {rows:?}"
         );
 
         // Import into a workspace from another org is rejected by the tenant guard.
@@ -1042,6 +1080,8 @@ mod db {
             intruders.is_empty(),
             "nothing may be created cross-org: {intruders:?}"
         );
+
+        assert_cross_org_assignee_aborts_import(&state, &alice, &bob).await?;
         Ok(())
     }
 
@@ -1052,13 +1092,17 @@ mod db {
             return Ok(());
         };
         let alice = seed_member(&state, &config).await?;
-        let csv = "title,description,status\n\
-                   importada um,desc,InProgress\n\
-                   ,sem título,Todo\n\
-                   importada dois,,Done\n\
-                   importada três,,Weird\n\
-                   '=SUM(A1),,Todo\n";
-        let (boundary, body) = multipart_csv(&alice.workspace_id, csv);
+        let csv = format!(
+            "title,description,status,assignee_id\n\
+             importada um,desc,InProgress,{}\n\
+             ,sem título,Todo,\n\
+             importada dois,,Done,\n\
+             importada três,,Weird,\n\
+             '=SUM(A1),,Todo,not-a-uuid\n\
+             '=SUM(A1),,Todo,\n",
+            alice.user_id
+        );
+        let (boundary, body) = multipart_csv(&alice.workspace_id, &csv);
         let request = Request::builder()
             .method("POST")
             .uri("/import")
@@ -1072,28 +1116,33 @@ mod db {
         anyhow::ensure!(status == StatusCode::OK, "import: {status}");
         let summary: Value = serde_json::from_slice(&bytes)?;
         anyhow::ensure!(summary["imported"] == 3, "imported: {summary}");
-        anyhow::ensure!(summary["skipped"] == 2, "skipped: {summary}");
+        anyhow::ensure!(summary["skipped"] == 3, "skipped: {summary}");
         let errors = summary["errors"]
             .as_array()
             .ok_or_else(|| anyhow::anyhow!("missing errors: {summary}"))?;
-        anyhow::ensure!(errors.len() == 2, "errors: {summary}");
+        anyhow::ensure!(errors.len() == 3, "errors: {summary}");
 
         let workspace_id = Uuid::parse_str(&alice.workspace_id)?;
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT title, status::text FROM tasks WHERE workspace_id = $1 ORDER BY id",
+        let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT title, status::text, assignee_id::text FROM tasks WHERE workspace_id = $1 ORDER BY id",
         )
         .bind(workspace_id)
         .fetch_all(&*state.db_pool)
         .await?;
         anyhow::ensure!(rows.len() == 3, "three tasks must be created: {rows:?}");
         // Match by title: ORDER BY title would depend on the database collation.
-        let by_title = |wanted: &str| rows.iter().find(|(title, _)| title == wanted);
+        let by_title = |wanted: &str| rows.iter().find(|(title, _, _)| title == wanted);
         anyhow::ensure!(
-            by_title("=SUM(A1)").is_some_and(|(_, status)| status == "Todo"),
+            by_title("=SUM(A1)").is_some_and(|(_, status, _)| status == "Todo"),
             "the exported formula guard must be restored: {rows:?}"
         );
         anyhow::ensure!(
-            by_title("importada dois").is_some_and(|(_, status)| status == "Done"),
+            by_title("importada um")
+                .is_some_and(|(_, _, assignee)| assignee.as_deref() == Some(alice.user_id.as_str())),
+            "assignee must be persisted: {rows:?}"
+        );
+        anyhow::ensure!(
+            by_title("importada dois").is_some_and(|(_, status, _)| status == "Done"),
             "status must be imported: {rows:?}"
         );
         anyhow::ensure!(by_title("importada um").is_some(), "titles: {rows:?}");

@@ -697,6 +697,7 @@ struct ValidatedImportRow {
     title: String,
     description: Option<String>,
     status: TaskStatus,
+    assignee_id: Option<Uuid>,
 }
 
 /// Validates one import row/item. `title` and `description` arrive already
@@ -706,6 +707,7 @@ fn validate_import_row(
     title: &str,
     description: Option<String>,
     status_raw: Option<&str>,
+    assignee_id: Option<Uuid>,
 ) -> std::result::Result<ValidatedImportRow, String> {
     if title.is_empty() {
         return Err("title is required".to_string());
@@ -727,6 +729,7 @@ fn validate_import_row(
         title: title.to_string(),
         description,
         status,
+        assignee_id,
     })
 }
 
@@ -739,6 +742,8 @@ pub struct ImportTaskItem {
     pub description: Option<String>,
     /// Optional status (`PascalCase` name, as in CSV; default `Todo`).
     pub status: Option<String>,
+    /// Optional assignee user ID (org member; import guards apply, spec 204).
+    pub assignee_id: Option<Uuid>,
 }
 
 /// JSON task import request body (spec 198).
@@ -850,12 +855,15 @@ async fn import_tasks(
         })?;
         let description_index = column("description");
         let status_index = column("status");
+        let assignee_index = column("assignee_id");
 
         let mut summary = TaskImportSummary {
             imported: 0,
             skipped: 0,
             errors: Vec::new(),
         };
+        let mut checked_assignees: std::collections::HashSet<Uuid> =
+            std::collections::HashSet::new();
         for (offset, row) in records.iter().enumerate().skip(1) {
             let line = offset + 1;
             if row.iter().all(|value| value.trim().is_empty()) {
@@ -871,19 +879,75 @@ async fn import_tasks(
                 .and_then(|index| row.get(index))
                 .map(|value| value.trim())
                 .filter(|value| !value.is_empty());
-            let validated = match validate_import_row(title.trim(), description, status_raw) {
-                Ok(validated) => validated,
-                Err(message) => {
+            let assignee_raw = assignee_index
+                .and_then(|index| row.get(index))
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty());
+            let mut assignee_id = None;
+            if let Some(raw) = assignee_raw {
+                if let Ok(parsed) = Uuid::parse_str(raw) {
+                    assignee_id = Some(parsed);
+                } else {
                     summary.skipped += 1;
-                    summary.errors.push(TaskImportError { line, message });
+                    summary.errors.push(TaskImportError {
+                        line,
+                        message: format!("invalid assignee_id: {raw}"),
+                    });
                     continue;
                 }
-            };
+            }
+            let validated =
+                match validate_import_row(title.trim(), description, status_raw, assignee_id) {
+                    Ok(validated) => validated,
+                    Err(message) => {
+                        summary.skipped += 1;
+                        summary.errors.push(TaskImportError { line, message });
+                        continue;
+                    }
+                };
+
+            // Assignee guards mirror create_task (spec 204): org membership
+            // always; task:assign permission when assigning to someone else.
+            // A guard failure is an authorization error, aborting the import.
+            if let Some(assignee_id) = validated.assignee_id
+                && checked_assignees.insert(assignee_id)
+            {
+                ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+                if assignee_id != user_id {
+                    ensure_any_permission_in_tx(
+                        &state,
+                        tenant.executor(),
+                        org_id,
+                        user_id,
+                        TASK_ASSIGN_PERMISSIONS,
+                    )
+                    .await?;
+                }
+            }
 
             let mut task = Task::new(workspace_id, org_id, user_id, &validated.title);
             task.description = validated.description;
             task.status = validated.status;
+            task.assignee_id = validated.assignee_id;
             let _ = PgTaskRepository::create_in_tx(tenant.executor(), &task).await?;
+            if let Some(assignee_id) = task.assignee_id
+                && let Err(e) = maybe_notify_task_assignment_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    None,
+                    Some(assignee_id),
+                    user_id,
+                    task.id,
+                )
+                .await
+            {
+                tracing::warn!(
+                    error = %e,
+                    task_id = %task.id,
+                    assignee_id = %assignee_id,
+                    "Failed to create task assignment notification"
+                );
+            }
             summary.imported += 1;
         }
         Ok(Json(summary))
@@ -929,6 +993,8 @@ async fn import_tasks_json(
             skipped: 0,
             errors: Vec::new(),
         };
+        let mut checked_assignees: std::collections::HashSet<Uuid> =
+            std::collections::HashSet::new();
         for (offset, item) in req.tasks.iter().enumerate() {
             let line = offset + 1;
             let description = item
@@ -942,7 +1008,12 @@ async fn import_tasks_json(
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty());
-            let validated = match validate_import_row(item.title.trim(), description, status_raw) {
+            let validated = match validate_import_row(
+                item.title.trim(),
+                description,
+                status_raw,
+                item.assignee_id,
+            ) {
                 Ok(validated) => validated,
                 Err(message) => {
                     summary.skipped += 1;
@@ -951,10 +1022,48 @@ async fn import_tasks_json(
                 }
             };
 
+            // Assignee guards mirror create_task (spec 204): org membership
+            // always; task:assign permission when assigning to someone else.
+            // A guard failure is an authorization error, aborting the import.
+            if let Some(assignee_id) = validated.assignee_id
+                && checked_assignees.insert(assignee_id)
+            {
+                ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+                if assignee_id != user_id {
+                    ensure_any_permission_in_tx(
+                        &state,
+                        tenant.executor(),
+                        org_id,
+                        user_id,
+                        TASK_ASSIGN_PERMISSIONS,
+                    )
+                    .await?;
+                }
+            }
+
             let mut task = Task::new(workspace_id, org_id, user_id, &validated.title);
             task.description = validated.description;
             task.status = validated.status;
+            task.assignee_id = validated.assignee_id;
             let _ = PgTaskRepository::create_in_tx(tenant.executor(), &task).await?;
+            if let Some(assignee_id) = task.assignee_id
+                && let Err(e) = maybe_notify_task_assignment_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    None,
+                    Some(assignee_id),
+                    user_id,
+                    task.id,
+                )
+                .await
+            {
+                tracing::warn!(
+                    error = %e,
+                    task_id = %task.id,
+                    assignee_id = %assignee_id,
+                    "Failed to create task assignment notification"
+                );
+            }
             summary.imported += 1;
         }
         Ok(Json(summary))
