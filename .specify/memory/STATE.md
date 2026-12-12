@@ -1,3 +1,20 @@
+# STATE — sessão 2026-12-12AE (ciclo 226 — paginação backward de DMs, spec 208)
+
+**Atualizado:** 2026-12-12T13:44Z · **session_title:** `Flora - paginação backward de DMs (ciclo 226)` · **session_id:** `orch-20261212T1340-seed-closure` · **Alvo:** worktree `226-dm-before` (base `github/dev@3609a901a4`, spec 208)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `DM-226a` (IMPLEMENTAÇÃO) — cursor `before` espelhando `after` na listagem de DMs + botão "carregar antigas" com scroll preservado. Pontuação: 3 × 5 × 3 × 4 × 4 = **720/3125** (maior autônomo do pacote Seed).
+- **Consumidor nomeado:** membro da org em DM com >50 mensagens (hoje o histórico além das últimas 50 é inalcançável pela UI `[EV]` `github/dev`).
+- **Comando de prova:** leg `dms` 25/25 em PG18 fresco (contrato novo de caminhada backward + 422s + 403); fmt/clippy/workspace; frontend check/lint/unit/build; gate oracle PASS (163).
+- **DoD:** spec 208 assess `go`; tríade no PR (CI verde no head exato, evidência, ACR); capturas antes/depois headless.
+- **Abertura:** 0 PRs; drenagem vazia; 225 ativo intocado (spec 207 dela; esta é 208); impl/*+visual preservadas. Tier 4 do pacote Seed (tag, flip RLS, envs prod, IdP real) escalado ao SWE — nunca simulado.
+- **Fora por placar:** IdP→tenant 192 (claim `[NV]`), carga 192 (host externo `[NV]`), SECURITY DEFINER prep 90 (risco/ADR-0006), auditoria persistida 144.
+- **Fechamento local [EV]:** leg dms 25/25 (2 rodadas), clippy RC=0 após fixes de doc/helper, workspace 211 passed, oráculo 163, frontend 158 + check/lint/build; capturas pareadas headless inspecionadas (base vs head, MD5/marcadores conferidos). Aguardando PR→tríade (CI no head exato + ACR).
+
+---
+
 # STATE — sessão 2026-12-12AE (ciclo 225 — axe nas variantes ?error= do login, spec 207)
 
 **Atualizado:** 2026-12-12T12:50-14:00 · **session_title:** `flora - axe nas variantes de erro do login (ciclo 225)` · **session_id:** `orch-20261212T1250-225-axe-login-error` · **Alvo:** worktree `225-axe-login-error` (base `github/dev@3609a901a`, spec 207)
