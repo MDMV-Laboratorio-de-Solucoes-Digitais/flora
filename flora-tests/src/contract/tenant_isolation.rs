@@ -206,6 +206,270 @@ mod db {
         Ok(())
     }
 
+    /// Creates the dedicated definer role if absent and normalizes its
+    /// attributes. Tests call this on a raw pool BEFORE `db_state()` runs
+    /// migrations, so the migration's own guarded block is what must transfer
+    /// function ownership; on a shared DB where an earlier leg already ran
+    /// the migrations, the role and transfer already exist (same assertions).
+    async fn ensure_secdef_role(pool: &PgPool) -> anyhow::Result<()> {
+        let _ = sqlx::query(
+            "DO $$
+             BEGIN
+                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_secdef') THEN
+                     CREATE ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+                 END IF;
+                 ALTER ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
+             END $$;",
+        )
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Grants the contract app role EXECUTE on the lookup functions.
+    /// Ownership and the definer's table SELECTs are the migration's (or the
+    /// bootstrap script's) job and are asserted by the contract, not granted
+    /// here — granting them test-side would mask a missing migration grant.
+    async fn grant_secdef_lookups(pool: &PgPool) -> anyhow::Result<()> {
+        let _ = sqlx::query(
+            "DO $$
+             DECLARE fn RECORD;
+             BEGIN
+                 FOR fn IN
+                     SELECT p.oid::regprocedure AS sig
+                     FROM pg_proc p
+                     JOIN pg_namespace n ON n.oid = p.pronamespace
+                     WHERE n.nspname = 'public'
+                       AND p.proname IN (
+                           'flora_lookup_session_by_jti',
+                           'flora_lookup_user_by_oidc_subject',
+                           'flora_lookup_user_by_email',
+                           'flora_lookup_user_for_password_auth',
+                           'flora_lookup_membership',
+                           'flora_lookup_memberships_by_user',
+                           'flora_lookup_org_by_idp'
+                       )
+                 LOOP
+                     EXECUTE format(
+                         'GRANT EXECUTE ON FUNCTION %s TO flora_rls_contract_app',
+                         fn.sig
+                     );
+                 END LOOP;
+             END $$;",
+        )
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    struct SecdefSeed {
+        user_id: Uuid,
+        org_id: Uuid,
+        email: String,
+        sub: String,
+        idp_org: String,
+        jti: String,
+    }
+
+    async fn seed_secdef_fixture(
+        state: &AppState,
+        config: &Config,
+        pool: &PgPool,
+    ) -> anyhow::Result<SecdefSeed> {
+        let seed = seed_member(state, config).await?;
+        let user_repo = PgUserRepository::new(pool.clone());
+        let user = user_repo
+            .find_by_id(seed.user_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("seeded user missing"))?;
+        let stored = user_repo
+            .set_password_hash_if_absent(seed.user_id, "$argon2id$contract-test-hash", Utc::now())
+            .await?;
+        anyhow::ensure!(stored, "seeded user must accept a password hash");
+        let sub = format!("secdef-sub-{}", Uuid::now_v7().simple());
+        let idp_org = format!("secdef-org-{}", Uuid::now_v7().simple());
+        let _ = sqlx::query("UPDATE users SET oidc_subject = $1 WHERE id = $2")
+            .bind(&sub)
+            .bind(seed.user_id)
+            .execute(pool)
+            .await?;
+        let _ = sqlx::query("UPDATE organizations SET idp_org_id = $1 WHERE id = $2")
+            .bind(&idp_org)
+            .bind(seed.org_id)
+            .execute(pool)
+            .await?;
+        let claims = flora_core::utils::jwt::decode_token(&seed.token, &config.app.jwt_secret)?;
+        Ok(SecdefSeed {
+            user_id: seed.user_id,
+            org_id: seed.org_id,
+            email: user.email,
+            sub,
+            idp_org,
+            jti: claims.jti,
+        })
+    }
+
+    async fn assert_secdef_lookups(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        fx: &SecdefSeed,
+    ) -> anyhow::Result<()> {
+        // Negative control: direct table reads see nothing without a GUC.
+        let direct_session: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM sessions WHERE jti = $1")
+                .bind(&fx.jti)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(direct_session.is_none(), "direct session read leaked");
+        let direct_user: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+            .bind(&fx.email)
+            .fetch_optional(&mut **tx)
+            .await?;
+        anyhow::ensure!(direct_user.is_none(), "direct user read leaked");
+        let direct_memberships: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM memberships WHERE user_id = $1")
+                .bind(fx.user_id)
+                .fetch_one(&mut **tx)
+                .await?;
+        anyhow::ensure!(direct_memberships == 0, "direct membership read leaked");
+        // Definer lookups resolve without a GUC.
+        let found_user: Option<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM flora_lookup_session_by_jti($1)")
+                .bind(&fx.jti)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(found_user == Some(fx.user_id), "session lookup failed");
+        let wrong_jti: Option<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM flora_lookup_session_by_jti($1)")
+                .bind("no-such-jti")
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(wrong_jti.is_none(), "unknown jti must not resolve");
+        let hash_by_email: Option<Option<String>> =
+            sqlx::query_scalar("SELECT password_hash FROM flora_lookup_user_by_email($1)")
+                .bind(&fx.email)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(
+            matches!(hash_by_email, Some(None)),
+            "no-secret lookup must return NULL hash: {hash_by_email:?}"
+        );
+        let hash_by_sub: Option<Option<String>> =
+            sqlx::query_scalar("SELECT password_hash FROM flora_lookup_user_by_oidc_subject($1)")
+                .bind(&fx.sub)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(
+            matches!(hash_by_sub, Some(None)),
+            "subject lookup must return NULL hash: {hash_by_sub:?}"
+        );
+        let real_hash: Option<Option<String>> =
+            sqlx::query_scalar("SELECT password_hash FROM flora_lookup_user_for_password_auth($1)")
+                .bind(&fx.email)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(
+            matches!(&real_hash, Some(Some(hash)) if hash.as_str() == "$argon2id$contract-test-hash"),
+            "password-auth lookup must return the stored hash: {real_hash:?}"
+        );
+        let membership_role: Option<Uuid> =
+            sqlx::query_scalar("SELECT role_id FROM flora_lookup_membership($1, $2)")
+                .bind(fx.user_id)
+                .bind(fx.org_id)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(membership_role.is_some(), "membership lookup failed");
+        let membership_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM flora_lookup_memberships_by_user($1)")
+                .bind(fx.user_id)
+                .fetch_one(&mut **tx)
+                .await?;
+        anyhow::ensure!(
+            membership_count == 1,
+            "memberships-by-user count: {membership_count}"
+        );
+        let mapped_org: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM flora_lookup_org_by_idp($1)")
+                .bind(&fx.idp_org)
+                .fetch_optional(&mut **tx)
+                .await?;
+        anyhow::ensure!(mapped_org == Some(fx.org_id), "idp org lookup failed");
+        Ok(())
+    }
+
+    async fn assert_secdef_denied(pool: &PgPool, fx: &SecdefSeed) -> anyhow::Result<()> {
+        // A role without EXECUTE grant is denied on both sensitive lookups
+        // (grant boundary proof).
+        let _ = sqlx::query(
+            "DO $$
+             BEGIN
+                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_secdef_denied') THEN
+                     CREATE ROLE flora_secdef_denied NOLOGIN NOSUPERUSER NOBYPASSRLS;
+                 END IF;
+             END $$;",
+        )
+        .execute(pool)
+        .await?;
+        let mut tx = pool.begin().await?;
+        let _ = sqlx::query("SET LOCAL ROLE flora_secdef_denied")
+            .execute(&mut *tx)
+            .await?;
+        let denied_session =
+            sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM flora_lookup_session_by_jti($1)")
+                .bind(&fx.jti)
+                .fetch_optional(&mut *tx)
+                .await;
+        anyhow::ensure!(
+            denied_session.is_err(),
+            "ungranted role must be denied EXECUTE"
+        );
+        let denied_password =
+            sqlx::query_scalar::<_, Uuid>("SELECT id FROM flora_lookup_user_for_password_auth($1)")
+                .bind(&fx.email)
+                .fetch_optional(&mut *tx)
+                .await;
+        anyhow::ensure!(
+            denied_password.is_err(),
+            "ungranted role must be denied password EXECUTE"
+        );
+        tx.rollback().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 213)"]
+    async fn db_secdef_lookups_without_guc() -> anyhow::Result<()> {
+        // Pre-create the definer role so the migration's own guarded block
+        // (not test-side SQL) is what transfers function ownership.
+        let raw_pool = PgPool::connect(&database_url()?).await?;
+        ensure_secdef_role(&raw_pool).await?;
+        raw_pool.close().await;
+
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        grant_secdef_lookups(&pool).await?;
+        let fx = seed_secdef_fixture(&state, &config, &pool).await?;
+        let owned: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_proc p
+             JOIN pg_roles r ON r.oid = p.proowner
+             JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.proname LIKE 'flora_lookup_%'
+               AND r.rolname = 'flora_secdef'",
+        )
+        .fetch_one(&pool)
+        .await?;
+        anyhow::ensure!(
+            owned == 7,
+            "migration must transfer all 7 functions: {owned}"
+        );
+        let mut tx = pool.begin().await?;
+        set_app_role(&mut tx).await?;
+        assert_secdef_lookups(&mut tx, &fx).await?;
+        tx.rollback().await?;
+        assert_secdef_denied(&pool, &fx).await?;
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
     async fn db_organizations_idp_org_id_is_unique() -> anyhow::Result<()> {

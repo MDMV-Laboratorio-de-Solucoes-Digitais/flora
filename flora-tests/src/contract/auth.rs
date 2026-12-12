@@ -1525,8 +1525,14 @@ mod db_password_login {
 mod db_oidc_callback {
     use super::*;
     use crate::oidc_mock::{MockAuthorizationGrant, MockOidcIdpServer};
-    use flora_core::repositories::{PgSessionRepository, PgUserRepository};
-    use flora_core::traits::{SessionRepository, UserRepository};
+    use flora_core::repositories::{
+        PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
+        PgUserRepository,
+    };
+    use flora_core::traits::{
+        MembershipRepository, OrganizationRepository, RoleRepository, SessionRepository,
+        UserRepository,
+    };
     use flora_core::utils::pkce::derive_s256_challenge;
     use std::collections::HashMap;
     use uuid::Uuid;
@@ -1534,6 +1540,7 @@ mod db_oidc_callback {
     async fn connect_oidc_router(
         idp: &MockOidcIdpServer,
         client_secret: &str,
+        idp_org_claim: Option<&str>,
     ) -> anyhow::Result<(PgPool, Config, axum::Router)> {
         let Some(url) = std::env::var("FLORA_DATABASE__POSTGRES_URL")
             .ok()
@@ -1551,6 +1558,7 @@ mod db_oidc_callback {
         idp.issuer_url().clone_into(&mut config.oidc.issuer_url);
         "flora@localhost".clone_into(&mut config.oidc.client_id);
         client_secret.clone_into(&mut config.oidc.client_secret);
+        config.oidc.idp_org_claim = idp_org_claim.map(str::to_owned);
 
         let state = make_test_state(pool.clone(), &config);
         let router = axum::Router::new()
@@ -1559,12 +1567,13 @@ mod db_oidc_callback {
         Ok((pool, config, router))
     }
 
-    async fn perform_mock_oidc_login(
+    async fn perform_mock_oidc_login_with_claims(
         router: &axum::Router,
         idp: &MockOidcIdpServer,
         sub: &str,
         email: &str,
         name: Option<&str>,
+        extra_claims: serde_json::Map<String, serde_json::Value>,
     ) -> anyhow::Result<(axum::response::Response, String, String)> {
         let login_resp = ServiceExt::oneshot(
             router.clone(),
@@ -1608,18 +1617,16 @@ mod db_oidc_callback {
             .ok_or_else(|| anyhow::anyhow!("missing nonce"))?;
 
         let code = format!("code-{}", Uuid::now_v7());
-        idp.register_code(
-            code.clone(),
-            MockAuthorizationGrant::new(
-                sub,
-                Some(email.to_owned()),
-                name.map(str::to_owned),
-                redirect_uri,
-                code_challenge.clone(),
-                nonce,
-            ),
-        )
-        .await;
+        let mut grant = MockAuthorizationGrant::new(
+            sub,
+            Some(email.to_owned()),
+            name.map(str::to_owned),
+            redirect_uri,
+            code_challenge.clone(),
+            nonce,
+        );
+        grant.extra_claims = extra_claims;
+        idp.register_code(code.clone(), grant).await;
 
         let callback_resp = ServiceExt::oneshot(
             router.clone(),
@@ -1633,13 +1640,83 @@ mod db_oidc_callback {
         Ok((callback_resp, code, code_challenge))
     }
 
+    async fn perform_mock_oidc_login(
+        router: &axum::Router,
+        idp: &MockOidcIdpServer,
+        sub: &str,
+        email: &str,
+        name: Option<&str>,
+    ) -> anyhow::Result<(axum::response::Response, String, String)> {
+        perform_mock_oidc_login_with_claims(router, idp, sub, email, name, serde_json::Map::new())
+            .await
+    }
+
+    async fn callback_login_json(
+        router: &axum::Router,
+        idp: &MockOidcIdpServer,
+        sub: &str,
+        email: &str,
+        extra_claims: serde_json::Map<String, serde_json::Value>,
+    ) -> anyhow::Result<(serde_json::Value, String)> {
+        let (resp, _code, _challenge) = perform_mock_oidc_login_with_claims(
+            router,
+            idp,
+            sub,
+            email,
+            Some("Mapped Member"),
+            extra_claims,
+        )
+        .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await?;
+        let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let jwt = json["session_token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing session_token"))?
+            .to_owned();
+        Ok((json, jwt))
+    }
+
+    async fn seed_mapped_org(
+        pool: &PgPool,
+        idp_org_id: &str,
+    ) -> anyhow::Result<flora_core::models::Organization> {
+        let unique = Uuid::now_v7().simple();
+        let org = flora_core::models::Organization::new("Mapped Org", &format!("mapped-{unique}"))
+            .with_idp_org_id(idp_org_id);
+        let created = PgOrganizationRepository::new(pool.clone())
+            .create(org)
+            .await?;
+        Ok(created)
+    }
+
+    async fn seed_mapped_member(
+        pool: &PgPool,
+        org: &flora_core::models::Organization,
+        sub: &str,
+        email: &str,
+    ) -> anyhow::Result<flora_core::models::User> {
+        let role = PgRoleRepository::new(pool.clone())
+            .create(flora_core::models::Role::new(org.id, "Member"))
+            .await?;
+        let mut user = flora_core::models::User::new(email, "Mapped Member");
+        user.oidc_subject = Some(sub.to_owned());
+        let user = PgUserRepository::new(pool.clone()).create(user).await?;
+        let _membership = PgMembershipRepository::new(pool.clone())
+            .create(flora_core::models::Membership::new(
+                user.id, org.id, role.id,
+            ))
+            .await?;
+        Ok(user)
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 118)"]
     async fn db_oidc_callback_exchanges_code_registers_new_user_and_creates_session()
     -> anyhow::Result<()> {
         let client_secret = "oidc-db-contract-secret";
         let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
-        let (pool, config, router) = connect_oidc_router(&idp, client_secret).await?;
+        let (pool, config, router) = connect_oidc_router(&idp, client_secret, None).await?;
 
         let unique = Uuid::now_v7().simple();
         let sub = format!("oidc-sub-{unique}");
@@ -1703,7 +1780,7 @@ mod db_oidc_callback {
     -> anyhow::Result<()> {
         let client_secret = "oidc-db-security-secret";
         let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
-        let (pool, config, router) = connect_oidc_router(&idp, client_secret).await?;
+        let (pool, config, router) = connect_oidc_router(&idp, client_secret, None).await?;
 
         let unique = Uuid::now_v7().simple();
         let sub = format!("oidc-primary-{unique}");
@@ -1801,6 +1878,133 @@ mod db_oidc_callback {
 
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 209)"]
+    async fn db_oidc_callback_mapped_member_resolves_tenant_session() -> anyhow::Result<()> {
+        let client_secret = "oidc-idp-tenant-secret";
+        let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+        let (pool, config, router) =
+            connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
+        let unique = Uuid::now_v7().simple();
+        let idp_org = format!("zitadel-org-{unique}");
+        let org = seed_mapped_org(&pool, &idp_org).await?;
+        let sub = format!("oidc-sub-{unique}");
+        let email = format!("mapped-{unique}@example.test");
+        let _member = seed_mapped_member(&pool, &org, &sub, &email).await?;
+
+        let mut extra = serde_json::Map::new();
+        let _previous = extra.insert(
+            "flora_org".to_owned(),
+            serde_json::Value::String(idp_org.clone()),
+        );
+        let (json, jwt) = callback_login_json(&router, &idp, &sub, &email, extra).await?;
+
+        assert_eq!(
+            json["organization_id"].as_str(),
+            Some(org.id.to_string().as_str())
+        );
+        assert_eq!(json["next_step"], "authenticated");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert_eq!(claims.org_id(), org.id);
+        let session = PgSessionRepository::new(pool)
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert_eq!(session.organization_id, org.id);
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 209)"]
+    async fn db_oidc_callback_mapped_nonmember_falls_back_to_preselection() -> anyhow::Result<()> {
+        let client_secret = "oidc-idp-nonmember-secret";
+        let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+        let (pool, config, router) =
+            connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
+        let unique = Uuid::now_v7().simple();
+        let idp_org = format!("zitadel-org-{unique}");
+        let _mapped_org = seed_mapped_org(&pool, &idp_org).await?;
+        let sub = format!("oidc-sub-{unique}");
+        let email = format!("nonmember-{unique}@example.test");
+
+        let mut extra = serde_json::Map::new();
+        let _previous = extra.insert(
+            "flora_org".to_owned(),
+            serde_json::Value::String(idp_org.clone()),
+        );
+        let (json, jwt) = callback_login_json(&router, &idp, &sub, &email, extra).await?;
+
+        assert!(json.get("organization_id").is_none());
+        assert_eq!(json["next_step"], "select_or_create_organization");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert!(claims.org_id().is_nil());
+        let session = PgSessionRepository::new(pool)
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert!(session.organization_id.is_nil());
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 209)"]
+    async fn db_oidc_callback_configured_claim_absent_falls_back_to_preselection()
+    -> anyhow::Result<()> {
+        let client_secret = "oidc-idp-absent-secret";
+        let idp = MockOidcIdpServer::start("flora@localhost", client_secret).await?;
+        let (pool, config, router) =
+            connect_oidc_router(&idp, client_secret, Some("flora_org")).await?;
+        let unique = Uuid::now_v7().simple();
+        let idp_org = format!("zitadel-org-{unique}");
+        let org = seed_mapped_org(&pool, &idp_org).await?;
+        let sub = format!("oidc-sub-{unique}");
+        let email = format!("absent-{unique}@example.test");
+        let _member = seed_mapped_member(&pool, &org, &sub, &email).await?;
+
+        // Claim configured and membership exists, but the token carries no
+        // organization claim: the pre-selection fallback must stay identical.
+        let (json, jwt) =
+            callback_login_json(&router, &idp, &sub, &email, serde_json::Map::new()).await?;
+
+        assert!(json.get("organization_id").is_none());
+        assert_eq!(json["next_step"], "select_or_create_organization");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert!(claims.org_id().is_nil());
+        let session = PgSessionRepository::new(pool.clone())
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert!(session.organization_id.is_nil());
+
+        // Phase 2: claim present in the token but pointing at an organization
+        // with no Flora mapping — the same indistinguishable nil fallback.
+        let unmapped_sub = format!("oidc-sub-unmapped-{unique}");
+        let unmapped_email = format!("unmapped-{unique}@example.test");
+        let mut unmapped_extra = serde_json::Map::new();
+        let _previous = unmapped_extra.insert(
+            "flora_org".to_owned(),
+            serde_json::Value::String(format!("no-such-org-{unique}")),
+        );
+        let (json, jwt) = callback_login_json(
+            &router,
+            &idp,
+            &unmapped_sub,
+            &unmapped_email,
+            unmapped_extra,
+        )
+        .await?;
+        assert!(json.get("organization_id").is_none());
+        assert_eq!(json["next_step"], "select_or_create_organization");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert!(claims.org_id().is_nil());
+        let session = PgSessionRepository::new(pool)
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert!(session.organization_id.is_nil());
+        Ok(())
+    }
 }
 
 /// DB-backed tests for the OIDC session lifecycle (166): refresh rotation,
@@ -1809,11 +2013,12 @@ mod db_oidc_callback {
 mod db_oidc_lifecycle {
     use super::*;
     use ::chrono::{Duration, Utc};
-    use flora_core::models::{Organization, Role, Session, User};
+    use flora_core::models::{Membership, Organization, Role, Session, User};
     use flora_core::repositories::{
-        PgOrganizationRepository, PgRoleRepository, PgSessionRepository, PgUserRepository,
+        PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgSessionRepository,
+        PgUserRepository,
     };
-    use flora_core::traits::{SessionRepository, UserRepository};
+    use flora_core::traits::{MembershipRepository, SessionRepository, UserRepository};
     use uuid::Uuid;
 
     async fn db_state(config: Config) -> anyhow::Result<Option<(AppState, Config)>> {
@@ -1848,7 +2053,10 @@ mod db_oidc_lifecycle {
                 &format!("lifecycle-{uniq}"),
             ))
             .await?;
-        let _role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let role = role_repo.create(Role::new(org.id, "Member")).await?;
+        let _ = PgMembershipRepository::new((*state.db_pool).clone())
+            .create(Membership::new(user.id, org.id, role.id))
+            .await?;
         Ok((user, org.id))
     }
 
@@ -1958,6 +2166,298 @@ mod db_oidc_lifecycle {
             replay.status() == StatusCode::UNAUTHORIZED,
             "replay must be 401: {}",
             replay.status()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_refresh_after_membership_removal_rejected() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        let (user, org_id) = seed_user_org(&state).await?;
+        let jti = format!("jti-refresh-removed-{}", Uuid::now_v7());
+        seed_session(&state, user.id, org_id, &jti, None).await?;
+        let token = token_for(&config, &user, &jti, org_id);
+
+        PgMembershipRepository::new((*state.db_pool).clone())
+            .delete(user.id, org_id)
+            .await?;
+
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state);
+        let body = serde_json::json!({ "session_token": token }).to_string();
+        let response = post_json(router, "/auth/refresh", body, None).await?;
+        anyhow::ensure!(
+            response.status() == StatusCode::UNAUTHORIZED,
+            "refresh after membership removal must be 401: {}",
+            response.status()
+        );
+        Ok(())
+    }
+
+    async fn password_login_json(
+        router: axum::Router,
+        email: &str,
+        password: &str,
+    ) -> anyhow::Result<(StatusCode, serde_json::Value)> {
+        let body = serde_json::json!({ "email": email, "password": password }).to_string();
+        let resp = post_json(router, "/auth/password/login", body, None).await?;
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await?;
+        let json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        Ok((status, json))
+    }
+
+    async fn assert_replace_password_hash_cas(
+        user_repo: &PgUserRepository,
+        uniq: &str,
+        initial_password: &str,
+    ) -> anyhow::Result<()> {
+        // CAS no repositório: hash esperado velho não grava nada; o certo grava e limpa o flag.
+        let cas_email = format!("revoke-cas-{uniq}@example.test");
+        let cas_hash1 = flora_core::services::PasswordService::shared().hash(initial_password)?;
+        let mut cas_user = User::new(&cas_email, "Cas User");
+        cas_user.password_hash = Some(cas_hash1.clone());
+        cas_user.must_change_password = true;
+        let cas_created = user_repo.create(cas_user).await?;
+        let cas_hash2 =
+            flora_core::services::PasswordService::shared().hash("SenhaNova@12345678")?;
+        let stale_swap = user_repo
+            .replace_password_hash(cas_created.id, "stale-hash-value", &cas_hash2, Utc::now())
+            .await?;
+        anyhow::ensure!(!stale_swap, "CAS with stale expected hash must not update");
+        let after_stale = user_repo
+            .find_by_id(cas_created.id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("cas user vanished"))?;
+        anyhow::ensure!(
+            after_stale.password_hash.as_deref() == Some(cas_hash1.as_str())
+                && after_stale.must_change_password,
+            "stale CAS must leave hash and flag untouched"
+        );
+        let swapped = user_repo
+            .replace_password_hash(cas_created.id, &cas_hash1, &cas_hash2, Utc::now())
+            .await?;
+        anyhow::ensure!(swapped, "CAS with the stored hash must update");
+        let after_swap = user_repo
+            .find_by_id(cas_created.id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("cas user vanished"))?;
+        anyhow::ensure!(
+            after_swap.password_hash.as_deref() == Some(cas_hash2.as_str())
+                && !after_swap.must_change_password,
+            "successful CAS must store the new hash and clear the flag"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_password_change_revokes_other_sessions() -> anyhow::Result<()> {
+        let Some((state, _config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        let uniq = Uuid::now_v7().simple().to_string();
+        let email = format!("revoke-{uniq}@example.test");
+        let initial_password = "SenhaInicial@123456";
+        let mut provisioned = User::new(&email, "Revoke Sessions");
+        provisioned.password_hash =
+            Some(flora_core::services::PasswordService::shared().hash(initial_password)?);
+        provisioned.password_updated_at = Some(Utc::now());
+        provisioned.must_change_password = true;
+        let user_repo = PgUserRepository::new((*state.db_pool).clone());
+        let user = user_repo.create(provisioned).await?;
+
+        assert_replace_password_hash_cas(&user_repo, &uniq, initial_password).await?;
+
+        // Duas sessões vivas do mesmo usuário; a troca acontece pela sessão B.
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state.clone());
+        let (status_a, login_a) =
+            password_login_json(router.clone(), &email, initial_password).await?;
+        let (status_b, login_b) =
+            password_login_json(router.clone(), &email, initial_password).await?;
+        anyhow::ensure!(
+            status_a == StatusCode::OK && status_b == StatusCode::OK,
+            "both logins must succeed"
+        );
+        let token_a = login_a["session_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let token_b = login_b["session_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        anyhow::ensure!(
+            !token_a.is_empty() && token_a != token_b,
+            "the two logins must mint distinct sessions"
+        );
+
+        let changed = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({
+                "current_password": initial_password,
+                "new_password": "SenhaNova@12345678"
+            })
+            .to_string(),
+            Some(&token_b),
+        )
+        .await?;
+        anyhow::ensure!(
+            changed.status() == StatusCode::OK,
+            "change-password via session B must succeed: {}",
+            changed.status()
+        );
+        let bytes = axum::body::to_bytes(changed.into_body(), usize::MAX).await?;
+        let changed_json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(
+            changed_json["revoked_sessions"] == 1,
+            "response must report the revoked session count: {changed_json}"
+        );
+
+        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+        let active = session_repo.find_active_by_user_id(user.id).await?;
+        anyhow::ensure!(
+            active.len() == 1,
+            "exactly one active session must survive rotation, got {}",
+            active.len()
+        );
+
+        let refresh_a = post_json(
+            router.clone(),
+            "/auth/refresh",
+            serde_json::json!({ "session_token": token_a }).to_string(),
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            refresh_a.status() == StatusCode::UNAUTHORIZED,
+            "revoked session A must not refresh: {}",
+            refresh_a.status()
+        );
+        let refresh_b = post_json(
+            router,
+            "/auth/refresh",
+            serde_json::json!({ "session_token": token_b }).to_string(),
+            None,
+        )
+        .await?;
+        anyhow::ensure!(
+            refresh_b.status() == StatusCode::OK,
+            "rotating session B must still refresh: {}",
+            refresh_b.status()
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_password_change_clears_must_change_flag() -> anyhow::Result<()> {
+        let Some((state, _config)) = db_state(Config::default()).await? else {
+            return Ok(());
+        };
+        // Provisioned-style user: admin-known initial password + forced rotation.
+        let uniq = Uuid::now_v7().simple().to_string();
+        let email = format!("mustchange-{uniq}@example.test");
+        let initial_password = "SenhaInicial@123456";
+        let mut provisioned = User::new(&email, "Must Change");
+        provisioned.password_hash =
+            Some(flora_core::services::PasswordService::shared().hash(initial_password)?);
+        provisioned.password_updated_at = Some(Utc::now());
+        provisioned.must_change_password = true;
+        let user = PgUserRepository::new((*state.db_pool).clone())
+            .create(provisioned)
+            .await?;
+        anyhow::ensure!(user.must_change_password, "seed must carry the flag");
+
+        let router = axum::Router::new()
+            .nest("/auth", create_auth_router())
+            .with_state(state.clone());
+        let (login_status, login_json) =
+            password_login_json(router.clone(), &email, initial_password).await?;
+        anyhow::ensure!(
+            login_status == StatusCode::OK,
+            "password login must succeed: {login_status}"
+        );
+        anyhow::ensure!(
+            login_json["must_change_password"] == true,
+            "login must signal must_change_password: {login_json}"
+        );
+        let token = login_json["session_token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing session_token"))?
+            .to_owned();
+
+        let wrong = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({
+                "current_password": "SenhaErrada@123456",
+                "new_password": "SenhaNova@12345678"
+            })
+            .to_string(),
+            Some(&token),
+        )
+        .await?;
+        anyhow::ensure!(
+            wrong.status() == StatusCode::UNAUTHORIZED,
+            "wrong current password must be 401: {}",
+            wrong.status()
+        );
+
+        let weak = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({ "current_password": initial_password, "new_password": "curta" })
+                .to_string(),
+            Some(&token),
+        )
+        .await?;
+        anyhow::ensure!(
+            weak.status() == StatusCode::UNPROCESSABLE_ENTITY,
+            "weak new password must be 422: {}",
+            weak.status()
+        );
+
+        let changed = post_json(
+            router.clone(),
+            "/auth/change-password",
+            serde_json::json!({
+                "current_password": initial_password,
+                "new_password": "SenhaNova@12345678"
+            })
+            .to_string(),
+            Some(&token),
+        )
+        .await?;
+        anyhow::ensure!(
+            changed.status() == StatusCode::OK,
+            "change-password must succeed: {}",
+            changed.status()
+        );
+        let bytes = axum::body::to_bytes(changed.into_body(), usize::MAX).await?;
+        let changed_json: serde_json::Value = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(
+            changed_json["must_change_password"] == false,
+            "response must clear the flag: {changed_json}"
+        );
+
+        let (relogin_status, relogin_json) =
+            password_login_json(router, &email, "SenhaNova@12345678").await?;
+        anyhow::ensure!(
+            relogin_status == StatusCode::OK,
+            "relogin with rotated password must succeed: {relogin_status}"
+        );
+        anyhow::ensure!(
+            relogin_json["must_change_password"] == false,
+            "flag must stay cleared after rotation: {relogin_json}"
         );
         Ok(())
     }

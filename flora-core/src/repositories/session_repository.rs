@@ -95,12 +95,13 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn find_by_jti(&self, jti: &str) -> Result<Option<Session>> {
+        // Pre-tenant lookup via SECURITY DEFINER function (spec 213): safe
+        // under FORCE RLS with no tenant GUC once the pool flips to flora_app.
         let session = sqlx::query_as::<_, Session>(
             "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
                     client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
                     updated_at
-             FROM sessions
-             WHERE jti = $1",
+             FROM flora_lookup_session_by_jti($1)",
         )
         .bind(jti)
         .fetch_optional(&self.pool)
@@ -191,6 +192,19 @@ impl SessionRepository for PgSessionRepository {
             .await
             .map_err(Error::from_sqlx)?;
         Ok(())
+    }
+
+    async fn revoke_all_for_user_except_jti(&self, user_id: Uuid, except_jti: &str) -> Result<u64> {
+        let result = sqlx::query(
+            "UPDATE sessions SET is_active = false
+             WHERE user_id = $1 AND jti <> $2 AND is_active = true",
+        )
+        .bind(user_id)
+        .bind(except_jti)
+        .execute(&self.pool)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(result.rows_affected())
     }
 
     async fn revoke_for_user_and_organization(

@@ -40,21 +40,21 @@ ALLOWED_JOB_IF = {
 }
 
 FLOORS = {
-    "auth": 28,
+    "auth": 34,
     "messaging": 14,
-    "dms": 24,
+    "dms": 25,
     "websocket": 12,
     "search": 9,
     "notifications": 6,
     "files": 9,
-    "tasks": 13,
-    "workspace": 3,
+    "tasks": 14,
+    "workspace": 5,
     "rbac": 7,
     "bootstrap": 13,
     "notes": 3,
     "hitl": 3,
     "ratelimit": 3,
-    "tenant_isolation": 9,
+    "tenant_isolation": 10,
 }
 
 JOB_RE = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):\s*$")

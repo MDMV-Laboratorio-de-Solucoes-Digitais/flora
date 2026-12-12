@@ -512,6 +512,164 @@ mod db_dms {
         Ok(())
     }
 
+    async fn list_dm_messages_page(
+        app: Router,
+        token: &str,
+        uri: String,
+    ) -> anyhow::Result<(StatusCode, Value)> {
+        authed_json(app, "GET", uri, token, None).await
+    }
+
+    async fn dm_page_contents(
+        app: Router,
+        token: &str,
+        uri: String,
+    ) -> anyhow::Result<Vec<String>> {
+        let (status, body) = list_dm_messages_page(app, token, uri).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {body}");
+        let mut contents = Vec::new();
+        for message in listed_messages(&body)? {
+            let content = message["content"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("missing content: {body}"))?;
+            contents.push(content.to_string());
+        }
+        Ok(contents)
+    }
+
+    async fn seed_five_dm_messages(
+        app: Router,
+        token: &str,
+        conversation_id: &str,
+    ) -> anyhow::Result<Vec<String>> {
+        for index in 1..=5 {
+            let content = format!("mensagem {index}");
+            let (status, message) = authed_json(
+                app.clone(),
+                "POST",
+                format!("/dms/{conversation_id}/messages"),
+                token,
+                Some(json!({ "content": content })),
+            )
+            .await?;
+            anyhow::ensure!(status == StatusCode::CREATED, "send: {status} {message}");
+        }
+        let (status, listed) =
+            list_dm_messages_page(app, token, format!("/dms/{conversation_id}/messages")).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {listed}");
+        let all = listed_messages(&listed)?;
+        anyhow::ensure!(all.len() == 5, "expected five messages: {listed}");
+        let mut ids = Vec::new();
+        for message in all {
+            ids.push(message_id(message)?);
+        }
+        Ok(ids)
+    }
+
+    async fn assert_dm_before_422(app: Router, token: &str, uri: String) -> anyhow::Result<()> {
+        let (status, body) = list_dm_messages_page(app, token, uri).await?;
+        anyhow::ensure!(
+            status == StatusCode::UNPROCESSABLE_ENTITY,
+            "expected 422: {status} {body}"
+        );
+        anyhow::ensure!(
+            body["field"].as_str() == Some("before"),
+            "expected field=before: {body}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 208)"]
+    async fn db_dm_before_pagination_walks_backwards() -> anyhow::Result<()> {
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (org, role) = seed_org(&state, &Uuid::now_v7().simple().to_string()).await?;
+        let alice = seed_member(&state, &config, &org, &role, "alice").await?;
+        let bob = seed_member(&state, &config, &org, &role, "bob").await?;
+        let carol = seed_member(&state, &config, &org, &role, "carol").await?;
+        let app = dms_app(state.clone());
+
+        let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
+        anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
+        let conversation_id = conversation_id(&created)?;
+        let ids = seed_five_dm_messages(app.clone(), &alice.token, &conversation_id).await?;
+        let base = format!("/dms/{conversation_id}/messages");
+
+        // Backward page of 2 before the third message: the first two, ascending.
+        let contents = dm_page_contents(
+            app.clone(),
+            &bob.token,
+            format!("{base}?before={}&limit=2", ids[2]),
+        )
+        .await?;
+        let got: Vec<&str> = contents.iter().map(String::as_str).collect();
+        anyhow::ensure!(
+            got == ["mensagem 1", "mensagem 2"],
+            "expected the two messages before the cursor: {contents:?}"
+        );
+
+        // Before the last message with room for 2: messages 3 and 4.
+        let contents = dm_page_contents(
+            app.clone(),
+            &bob.token,
+            format!("{base}?before={}&limit=2", ids[4]),
+        )
+        .await?;
+        let got: Vec<&str> = contents.iter().map(String::as_str).collect();
+        anyhow::ensure!(
+            got == ["mensagem 3", "mensagem 4"],
+            "expected messages 3-4 before the last cursor: {contents:?}"
+        );
+
+        // Before the first message: exhausted, empty page (not an error).
+        let contents =
+            dm_page_contents(app.clone(), &bob.token, format!("{base}?before={}", ids[0])).await?;
+        anyhow::ensure!(contents.is_empty(), "expected empty page: {contents:?}");
+
+        // Invalid cursor must be a 422 naming the field.
+        assert_dm_before_422(app.clone(), &bob.token, format!("{base}?before=not-a-uuid")).await?;
+
+        // Both cursors together are rejected before touching the conversation.
+        assert_dm_before_422(
+            app.clone(),
+            &bob.token,
+            format!("{base}?before={}&after={}", ids[2], ids[0]),
+        )
+        .await?;
+
+        // Non-participant cannot walk the conversation backwards either.
+        let (status, forbidden) = list_dm_messages_page(
+            app.clone(),
+            &carol.token,
+            format!("{base}?before={}", ids[2]),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "non-participant before list must be 403: {status} {forbidden}"
+        );
+
+        // A member of another organization cannot walk it backwards either:
+        // the conversation is invisible outside its tenant scope.
+        let (other_org, other_role) =
+            seed_org(&state, &format!("other-{}", Uuid::now_v7().simple())).await?;
+        let outsider = seed_member(&state, &config, &other_org, &other_role, "outsider").await?;
+        let (status, forbidden) = list_dm_messages_page(
+            app.clone(),
+            &outsider.token,
+            format!("{base}?before={}", ids[2]),
+        )
+        .await?;
+        anyhow::ensure!(
+            status == StatusCode::FORBIDDEN,
+            "cross-org before list must be 403: {status} {forbidden}"
+        );
+
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 146)"]
     async fn db_dm_rejects_self_and_non_member() -> anyhow::Result<()> {

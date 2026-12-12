@@ -2,6 +2,7 @@
 	import OrganizationManager from '$lib/components/organization/OrganizationManager.svelte';
 	import MemberManager from '$lib/components/rbac/MemberManager.svelte';
 	import RoleManager from '$lib/components/rbac/RoleManager.svelte';
+	import PasswordChangeSettings from '$lib/components/settings/PasswordChangeSettings.svelte';
 	import ThemeSelector from '$lib/components/settings/ThemeSelector.svelte';
 	import WorkspaceCreate from '$lib/components/workspace/WorkspaceCreate.svelte';
 	import { t } from '$lib/i18n';
@@ -14,6 +15,7 @@
 
 	<div class="space-y-6">
 		<ThemeSelector />
+		<PasswordChangeSettings />
 		<OrganizationManager />
 		<WorkspaceCreate />
 		<RoleManager />

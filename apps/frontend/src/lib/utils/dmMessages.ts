@@ -27,6 +27,12 @@ export function mergeDmMessages(
 	return applyDmMessageBuffers(merged, updates, deletes);
 }
 
+/** Prepends an older page before the current list, deduplicating by id, without mutating inputs. */
+export function prependDmMessages(current: DmMessage[], older: DmMessage[]): DmMessage[] {
+	const seen = new Set(current.map((message) => message.id));
+	return [...older.filter((message) => !seen.has(message.id)), ...current];
+}
+
 /** Fetches up to 20 pages (2000 messages) after a cursor, merging against live state. */
 export async function fetchDmCatchUp(
 	lastId: string,

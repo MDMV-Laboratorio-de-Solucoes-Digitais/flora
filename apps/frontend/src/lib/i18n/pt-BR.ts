@@ -73,8 +73,15 @@ export const t = {
 	'auth.login.passwordPlaceholder': 'Senha',
 	'auth.login.submit': 'Entrar',
 	'auth.login.sso': 'Entrar com SSO',
-	'auth.login.newInstall': 'É uma instalação nova?',
-	'auth.login.firstSetup': 'Fazer primeira configuração',
+	'auth.changePassword.title': 'Troque sua senha',
+	'auth.changePassword.description':
+		'Sua senha inicial foi definida pelo administrador. Defina uma nova senha para continuar.',
+	'auth.changePassword.currentPassword': 'Senha atual',
+	'auth.changePassword.newPassword': 'Nova senha',
+	'auth.changePassword.confirmPassword': 'Confirme a nova senha',
+	'auth.changePassword.confirmPasswordPlaceholder': 'Repita a nova senha',
+	'auth.changePassword.newPasswordPlaceholder': 'Mínimo de 15 caracteres',
+	'auth.changePassword.submit': 'Trocar senha e continuar',
 	'auth.callback.authenticating': 'Autenticando...',
 
 	// Navegação / layout do app
@@ -158,6 +165,9 @@ export const t = {
 	'dms.placeholder': 'Escreva uma mensagem…',
 	'dms.send': 'Enviar',
 	'dms.loading': 'Carregando…',
+	'dms.loadOlder': 'Carregar mensagens antigas',
+	'dms.loadingOlder': 'Carregando mensagens antigas…',
+	'dms.loadOlderError': 'Falha ao carregar mensagens antigas',
 	'dms.loadError': 'Falha ao carregar conversas',
 	'dms.sendError': 'Falha ao enviar mensagem',
 	'dms.chooseConversation': 'Selecione uma conversa para ver as mensagens.',
@@ -251,6 +261,12 @@ export const t = {
 
 	// Configurações
 	'settings.title': 'Configurações e administração',
+	'settings.password.title': 'Senha',
+	'settings.password.description':
+		'Troque sua senha local. As demais sessões serão encerradas ao trocar.',
+	'settings.passwordChanged': 'Senha alterada com sucesso.',
+	'settings.passwordChangedWithRevoked':
+		'Senha alterada com sucesso. {revoked} outra(s) sessão(ões) foi(ram) encerrada(s) para sua segurança.',
 
 	// Tema e aparência
 	'theme.title': 'Aparência',
@@ -359,7 +375,12 @@ export const t = {
 	'tasks.export': 'Exportar CSV',
 	'tasks.import': 'Importar CSV',
 	'tasks.exported': 'Tarefas exportadas em CSV.',
+	'tasks.exportWorkspace': 'Exportar workspace',
+	'tasks.workspaceExported': 'Workspace exportado em JSON.',
 	'tasks.imported': '{imported} tarefa(s) importada(s), {skipped} ignorada(s).',
+	'tasks.importJson': 'Importar JSON',
+	'tasks.importAssignee': 'Responsável no import',
+	'tasks.importAssigneeNone': 'Nenhum',
 	'tasks.refresh': 'Atualizar',
 	'tasks.createPanelTitle': 'Workspace e criação de tarefa',
 	'tasks.workspace': 'Workspace',
@@ -408,6 +429,13 @@ export const t = {
 	'error.oidcNoAuthorizationUrl': 'O provedor de identidade não retornou uma URL de autorização.',
 	'error.conflict': 'Este workspace já foi configurado. Faça login para continuar.',
 	'error.loginFailed': 'Não foi possível entrar. Tente novamente.',
+	'error.changePasswordCurrentWrong': 'Senha atual incorreta.',
+	'error.sessionExpired': 'Sua sessão expirou. Entre novamente.',
+	'error.changePasswordPolicy':
+		'A nova senha deve ter entre 15 e 1024 caracteres, com maiúscula, minúscula, número e símbolo.',
+	'error.changePasswordMismatch': 'A nova senha e a confirmação não coincidem.',
+	'error.changePasswordSameAsCurrent': 'A nova senha não pode ser igual à senha atual.',
+	'error.changePasswordFailed': 'Não foi possível trocar a senha. Tente novamente.',
 	'error.ssoFailed': 'Não foi possível iniciar o login com SSO.',
 	'error.bootstrapFailed':
 		'Não foi possível criar o workspace. Verifique os dados e tente novamente.',
@@ -428,7 +456,9 @@ export const t = {
 	'error.markNotificationRead': 'Falha ao atualizar notificação',
 	'error.createTask': 'Falha ao criar tarefa',
 	'error.exportTasks': 'Falha ao exportar tarefas',
+	'error.exportWorkspace': 'Falha ao exportar workspace',
 	'error.importTasks': 'Falha ao importar tarefas',
+	'error.importTasksJsonInvalid': 'Arquivo JSON inválido para importação.',
 	'error.changeTaskStatus': 'Falha ao alterar o status da tarefa',
 	'error.assignTask': 'Falha ao atualizar o responsável da tarefa',
 	'error.deleteTask': 'Falha ao excluir tarefa',

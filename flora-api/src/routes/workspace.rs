@@ -5,8 +5,8 @@
 use axum::{
     Router,
     extract::{Path, State},
-    http::StatusCode,
-    response::Json,
+    http::{HeaderValue, StatusCode, header},
+    response::{Json, Response},
     routing::{delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
@@ -15,10 +15,14 @@ use validator::Validate;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::{CreateWorkspaceInput, Permission, Role, UpdateWorkspaceInput, Workspace};
-use flora_core::repositories::{PgMembershipRepository, PgRoleRepository, PgWorkspaceRepository};
+use flora_core::repositories::{
+    PgChannelRepository, PgFileRepository, PgMembershipRepository, PgMessageRepository,
+    PgNoteRepository, PgRoleRepository, PgTaskRepository, PgWorkspaceRepository,
+};
 use flora_core::rls::{TenantTx, begin_tenant};
 
 use crate::extractors::AuthExtractor;
+use crate::tenant::ensure_workspace_in_org_in_tx;
 
 use super::AppState;
 
@@ -116,6 +120,311 @@ pub fn create_workspace_router() -> Router<AppState> {
         .route("/{workspace_id}", patch(update_workspace))
         .route("/{workspace_id}", delete(delete_workspace))
         .route("/{workspace_id}/switch", post(switch_workspace))
+        .route("/{workspace_id}/export", get(export_workspace))
+}
+
+/// One member row in a workspace export (ids only; no contact PII).
+#[derive(Debug, Serialize)]
+struct ExportMember {
+    /// User ID.
+    user_id: String,
+    /// Organization role ID.
+    role_id: String,
+    /// Membership creation timestamp (RFC3339).
+    joined_at: String,
+}
+
+/// One task row in a workspace export.
+#[derive(Debug, Serialize)]
+struct ExportTask {
+    /// Task ID.
+    id: String,
+    /// Task title.
+    title: String,
+    /// Task description.
+    description: Option<String>,
+    /// Task status.
+    status: String,
+    /// Creator user ID.
+    creator_id: String,
+    /// Assignee user ID, when assigned.
+    assignee_id: Option<String>,
+    /// Creation timestamp (RFC3339).
+    created_at: String,
+    /// Last update timestamp (RFC3339).
+    updated_at: String,
+}
+
+/// One note row in a workspace export.
+#[derive(Debug, Serialize)]
+struct ExportNote {
+    /// Note ID.
+    id: String,
+    /// Note title.
+    title: String,
+    /// Markdown content.
+    content: String,
+    /// Author user ID.
+    author_id: String,
+    /// Creation timestamp (RFC3339).
+    created_at: String,
+    /// Last update timestamp (RFC3339).
+    updated_at: String,
+}
+
+/// One message row in a workspace export.
+#[derive(Debug, Serialize)]
+struct ExportMessage {
+    /// Message ID.
+    id: String,
+    /// Sender user ID.
+    sender_id: String,
+    /// Text content.
+    content: String,
+    /// Parent message ID for thread replies.
+    thread_id: Option<String>,
+    /// Whether the message was edited.
+    is_edited: bool,
+    /// Creation timestamp (RFC3339).
+    created_at: String,
+    /// Last update timestamp (RFC3339).
+    updated_at: String,
+}
+
+/// One channel with its messages in a workspace export.
+#[derive(Debug, Serialize)]
+struct ExportChannel {
+    /// Channel ID.
+    id: String,
+    /// Channel name.
+    name: String,
+    /// Channel type (`public`/`private`).
+    channel_type: String,
+    /// Creation timestamp (RFC3339).
+    created_at: String,
+    /// Last update timestamp (RFC3339).
+    updated_at: String,
+    /// Channel messages in timeline order.
+    messages: Vec<ExportMessage>,
+}
+
+/// One file metadata row in a workspace export (bytes excluded by design).
+#[derive(Debug, Serialize)]
+struct ExportFile {
+    /// File ID.
+    id: String,
+    /// Original filename.
+    name: String,
+    /// MIME type.
+    file_type: String,
+    /// Size in bytes.
+    size_bytes: i64,
+    /// Uploader user ID.
+    owner_id: String,
+    /// SHA-256 checksum, when recorded.
+    checksum: Option<String>,
+    /// Creation timestamp (RFC3339).
+    created_at: String,
+    /// Last update timestamp (RFC3339).
+    updated_at: String,
+}
+
+/// Full workspace export payload (portability / logical backup).
+#[derive(Debug, Serialize)]
+struct WorkspaceExport {
+    /// Export generation timestamp (RFC3339).
+    exported_at: String,
+    /// Owning organization ID.
+    organization_id: String,
+    /// Workspace metadata.
+    workspace: WorkspaceResponse,
+    /// Organization members (ids and roles only).
+    members: Vec<ExportMember>,
+    /// Active tasks, oldest first.
+    tasks: Vec<ExportTask>,
+    /// Notes, oldest first.
+    notes: Vec<ExportNote>,
+    /// Channels with their messages, oldest first.
+    channels: Vec<ExportChannel>,
+    /// File metadata (bytes excluded), oldest first.
+    files: Vec<ExportFile>,
+}
+
+/// Collects every active message of one channel, oldest first.
+async fn collect_channel_messages(
+    executor: &mut sqlx::PgConnection,
+    channel_id: Uuid,
+) -> Result<Vec<ExportMessage>> {
+    let messages = PgMessageRepository::list_all_for_export_in_tx(executor, channel_id).await?;
+    Ok(messages
+        .into_iter()
+        .map(|m| ExportMessage {
+            id: m.id.to_string(),
+            sender_id: m.sender_id.to_string(),
+            content: m.content,
+            thread_id: m.thread_id.map(|id| id.to_string()),
+            is_edited: m.is_edited,
+            created_at: m.created_at.to_rfc3339(),
+            updated_at: m.updated_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+/// Collects every active file metadata row of one workspace, oldest first.
+async fn collect_workspace_files(
+    executor: &mut sqlx::PgConnection,
+    org_id: Uuid,
+    workspace_id: Uuid,
+) -> Result<Vec<ExportFile>> {
+    let files = PgFileRepository::list_all_for_export_in_tx(executor, org_id, workspace_id).await?;
+    Ok(files
+        .into_iter()
+        .map(|f| ExportFile {
+            id: f.id.to_string(),
+            name: f.name,
+            file_type: f.file_type,
+            size_bytes: f.size_bytes,
+            owner_id: f.owner_id.to_string(),
+            checksum: f.checksum,
+            created_at: f.created_at.to_rfc3339(),
+            updated_at: f.updated_at.to_rfc3339(),
+        })
+        .collect())
+}
+
+/// Collects channels with messages for one workspace inside the tenant tx.
+async fn collect_workspace_channels(
+    executor: &mut sqlx::PgConnection,
+    workspace_id: Uuid,
+) -> Result<Vec<ExportChannel>> {
+    let mut channel_rows =
+        PgChannelRepository::find_by_workspace_id_in_tx(executor, workspace_id).await?;
+    channel_rows.sort_by_key(|c| (c.created_at, c.id));
+    let mut channels = Vec::new();
+    for channel in channel_rows {
+        let messages = collect_channel_messages(executor, channel.id).await?;
+        channels.push(ExportChannel {
+            id: channel.id.to_string(),
+            name: channel.name,
+            channel_type: channel.channel_type.to_string(),
+            created_at: channel.created_at.to_rfc3339(),
+            updated_at: channel.updated_at.to_rfc3339(),
+            messages,
+        });
+    }
+    Ok(channels)
+}
+
+/// `GET /api/v1/workspaces/{workspace_id}/export` — Exports one workspace as JSON.
+///
+/// Membership-gated like the tasks CSV export (`export_tasks` precedent): the
+/// caller must belong to the session organization; a workspace from another
+/// organization fails closed as 422 via `ensure_workspace_in_org_in_tx`. The
+/// whole read runs in one tenant transaction and collects complete
+/// unpaginated lists, so nothing is silently truncated. File bytes and DMs are
+/// excluded by design (metadata only; DMs are not workspace-scoped).
+async fn export_workspace(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Path(workspace_id): Path<Uuid>,
+) -> Result<Response> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let user_id = auth.user_id;
+    let pool = (*state.db_pool).clone();
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+
+    let outcome = async {
+        let membership_repo = PgMembershipRepository::new(pool.clone());
+        let _ = membership_repo
+            .find_by_user_and_organization_in_tx(tenant.executor(), user_id, org_id)
+            .await?
+            .ok_or_else(|| Error::Forbidden("Not a member".to_string()))?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        let workspace = PgWorkspaceRepository::new(pool.clone())
+            .find_by_id_in_tx(tenant.executor(), workspace_id)
+            .await?
+            .ok_or_else(|| Error::Validation {
+                field: "workspace_id".to_string(),
+                message: "workspace not found".to_string(),
+            })?;
+
+        let mut member_rows = membership_repo
+            .find_by_organization_id_in_tx(tenant.executor(), org_id)
+            .await?;
+        member_rows.sort_by_key(|m| (m.joined_at, m.user_id));
+        let members = member_rows
+            .into_iter()
+            .map(|m| ExportMember {
+                user_id: m.user_id.to_string(),
+                role_id: m.role_id.to_string(),
+                joined_at: m.joined_at.to_rfc3339(),
+            })
+            .collect();
+
+        let tasks =
+            PgTaskRepository::list_all_for_export_in_tx(tenant.executor(), org_id, workspace_id)
+                .await?
+                .into_iter()
+                .map(|t| ExportTask {
+                    id: t.id.to_string(),
+                    title: t.title,
+                    description: t.description,
+                    status: t.status.to_string(),
+                    creator_id: t.creator_id.to_string(),
+                    assignee_id: t.assignee_id.map(|id| id.to_string()),
+                    created_at: t.created_at.to_rfc3339(),
+                    updated_at: t.updated_at.to_rfc3339(),
+                })
+                .collect();
+
+        let mut note_rows =
+            PgNoteRepository::list_by_workspace_in_tx(tenant.executor(), org_id, workspace_id)
+                .await?;
+        note_rows.sort_by_key(|n| (n.created_at, n.id));
+        let notes = note_rows
+            .into_iter()
+            .map(|n| ExportNote {
+                id: n.id.to_string(),
+                title: n.title,
+                content: n.content,
+                author_id: n.author_id.to_string(),
+                created_at: n.created_at.to_rfc3339(),
+                updated_at: n.updated_at.to_rfc3339(),
+            })
+            .collect();
+
+        let channels = collect_workspace_channels(tenant.executor(), workspace_id).await?;
+        let files = collect_workspace_files(tenant.executor(), org_id, workspace_id).await?;
+
+        let payload = WorkspaceExport {
+            exported_at: chrono::Utc::now().to_rfc3339(),
+            organization_id: org_id.to_string(),
+            workspace: WorkspaceResponse::from(workspace),
+            members,
+            tasks,
+            notes,
+            channels,
+            files,
+        };
+        serde_json::to_string(&payload).map_err(|e| Error::Internal(e.to_string()))
+    }
+    .await;
+
+    let body = finish_tenant_tx(tenant, outcome).await?;
+    let mut response = Response::new(axum::body::Body::from(body));
+    let headers = response.headers_mut();
+    let _ = headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    let filename = format!("attachment; filename=\"flora-workspace-{workspace_id}-export.json\"");
+    let disposition = HeaderValue::from_str(&filename)
+        .map_err(|e| Error::Internal(format!("invalid export filename: {e}")))?;
+    let _ = headers.insert(header::CONTENT_DISPOSITION, disposition);
+    Ok(response)
 }
 
 /// `GET /api/v1/workspaces` — List workspaces in an organization.

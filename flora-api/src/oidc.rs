@@ -4,6 +4,8 @@
 //! JWKS before any user is created or any Flora session is issued. Claim checks
 //! cover signature, `iss`, `aud`, `exp` and `nonce`.
 
+use std::collections::BTreeMap;
+
 use jsonwebtoken::{
     DecodingKey, Validation, decode, decode_header,
     jwk::{AlgorithmParameters, JwkSet},
@@ -25,6 +27,9 @@ pub struct VerifiedOidcIdentity {
     pub email: String,
     /// Display name from the `name` claim, or `"User"` when absent/blank.
     pub name: String,
+    /// Provider organization id from the configured claim, when extracted.
+    /// A selector only: tenant membership in Flora is still required.
+    pub idp_org_id: Option<String>,
 }
 
 /// Claims consumed from a verified OIDC ID token.
@@ -49,6 +54,10 @@ pub struct IdTokenClaims {
     /// Display name, when provided by the provider.
     #[serde(default)]
     pub name: Option<String>,
+    /// Provider-specific claims not consumed above (kept for the configured
+    /// organization claim; also captures standard extras such as `iat`).
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 /// Provider discovery document (`/.well-known/openid-configuration`).
@@ -130,6 +139,28 @@ pub fn verify_id_token(
     )
 }
 
+/// Algoritmo declarado no JWK (`alg`), mapeado para `Algorithm` quando sigável;
+/// chaves de encapsulamento/desconhecidas retornam `None` (sem restrição extra).
+fn declared_jwk_algorithm(jwk: &jsonwebtoken::jwk::Jwk) -> Option<jsonwebtoken::Algorithm> {
+    use jsonwebtoken::Algorithm;
+    use jsonwebtoken::jwk::KeyAlgorithm;
+    Some(match jwk.common.key_algorithm? {
+        KeyAlgorithm::HS256 => Algorithm::HS256,
+        KeyAlgorithm::HS384 => Algorithm::HS384,
+        KeyAlgorithm::HS512 => Algorithm::HS512,
+        KeyAlgorithm::ES256 => Algorithm::ES256,
+        KeyAlgorithm::ES384 => Algorithm::ES384,
+        KeyAlgorithm::RS256 => Algorithm::RS256,
+        KeyAlgorithm::RS384 => Algorithm::RS384,
+        KeyAlgorithm::RS512 => Algorithm::RS512,
+        KeyAlgorithm::PS256 => Algorithm::PS256,
+        KeyAlgorithm::PS384 => Algorithm::PS384,
+        KeyAlgorithm::PS512 => Algorithm::PS512,
+        KeyAlgorithm::EdDSA => Algorithm::EdDSA,
+        _ => return None,
+    })
+}
+
 /// Implementation shared with unit tests, which use an HS256 fixture JWK.
 fn verify_id_token_inner(
     token: &str,
@@ -165,6 +196,17 @@ fn verify_id_token_inner(
     if !algorithm_allowed {
         return Err(Error::OidcProvider(
             "id_token algorithm not allowed".to_owned(),
+        ));
+    }
+
+    // When the JWK declares an intended algorithm, the header must match it:
+    // allowlisted-but-undeclared algorithms (e.g. RS512 against an RS256 key)
+    // are outside the provider contract (holdout WS8 regression pin).
+    if let Some(declared_algorithm) = declared_jwk_algorithm(jwk)
+        && declared_algorithm != header.alg
+    {
+        return Err(Error::OidcProvider(
+            "id_token algorithm does not match JWK alg".to_owned(),
         ));
     }
 
@@ -360,6 +402,25 @@ pub async fn end_session_url(oidc: &OidcConfig, id_token_hint: &str) -> Result<S
     Ok(url.into())
 }
 
+/// Extracts the configured organization claim from verified ID-token claims.
+///
+/// The value is a selector only — callers must still prove tenant
+/// membership. Returns `None` when the claim name is unset/blank, the claim
+/// is absent, is not a string, or is blank after trimming.
+fn extract_idp_org_id(claims: &IdTokenClaims, configured_claim: Option<&str>) -> Option<String> {
+    let name = configured_claim?.trim();
+    if name.is_empty() {
+        return None;
+    }
+    claims
+        .extra
+        .get(name)?
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
 /// Exchanges an authorization `code` at the provider token endpoint, verifies the
 /// returned ID token against Discovery/JWKS, and extracts a normalized identity.
 ///
@@ -457,11 +518,14 @@ pub async fn exchange_code_and_verify_id_token(
         .unwrap_or("User")
         .to_owned();
 
+    let idp_org_id = extract_idp_org_id(&claims, oidc.idp_org_claim_name());
+
     Ok(VerifiedOidcLogin {
         identity: VerifiedOidcIdentity {
             sub: claims.sub,
             email,
             name,
+            idp_org_id,
         },
         id_token: id_token.to_owned(),
     })
@@ -895,5 +959,53 @@ mod tests {
             pairs.get("post_logout_redirect_uri").map(String::as_str),
             Some("https://app.example.test/login")
         );
+    }
+
+    fn claims_with_extra(extra: serde_json::Map<String, serde_json::Value>) -> IdTokenClaims {
+        IdTokenClaims {
+            sub: "u1".to_owned(),
+            iss: "i".to_owned(),
+            aud: "a".to_owned(),
+            exp: 0,
+            nonce: None,
+            email: None,
+            email_verified: None,
+            name: None,
+            extra: extra.into_iter().collect(),
+        }
+    }
+
+    #[test]
+    fn extract_idp_org_id_respects_configuration_and_claim_shape() {
+        let present = claims_with_extra(
+            json!({ "flora_org": " zitadel-org-1 " })
+                .as_object()
+                .expect("object")
+                .clone(),
+        );
+        assert_eq!(
+            extract_idp_org_id(&present, Some("flora_org")),
+            Some("zitadel-org-1".to_owned())
+        );
+        // Disabled in configuration: no claim is ever read.
+        assert_eq!(extract_idp_org_id(&present, None), None);
+        assert_eq!(extract_idp_org_id(&present, Some("  ")), None);
+        // Configured but absent from the token.
+        assert_eq!(extract_idp_org_id(&present, Some("other_claim")), None);
+        // Non-string and blank values never resolve.
+        let numeric = claims_with_extra(
+            json!({ "flora_org": 42 })
+                .as_object()
+                .expect("object")
+                .clone(),
+        );
+        assert_eq!(extract_idp_org_id(&numeric, Some("flora_org")), None);
+        let blank = claims_with_extra(
+            json!({ "flora_org": "  " })
+                .as_object()
+                .expect("object")
+                .clone(),
+        );
+        assert_eq!(extract_idp_org_id(&blank, Some("flora_org")), None);
     }
 }

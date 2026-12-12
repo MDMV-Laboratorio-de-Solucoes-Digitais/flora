@@ -765,3 +765,206 @@ permanecem intactas; apenas acréscimos.
 - **[EV]** PR [#490](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/490) (`dev -> main`, ciclo 140) foi mesclado pelo SWE em `d104310b44` durante este ciclo; a reconciliação de topologia foi aberta como PR [#496](https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/496) (dev era ancestral de main; o merge devolve `main` como ancestral de `dev` e leva esta nota).
 - **[NV]** Promoção `dev -> main` do ciclo 141, deploy automático de produção, efeitos pós-deploy e tag `0.25.2`.
 - Release documental `0.25.1 -> 0.25.2`; itens fechados: `BF-CHAT-01` (paridade de edição/exclusão no chat) e `BF-CHAT-02` (autoria escopada à organização). Backlog remanescente: rate limiting por IP/proxy (topologia), 403-vs-404 cross-org (produto), advisories do ACR 141.
+
+## Estado verificado — 2026-12-10F (ciclo 200: drift README/AGENTS; append-only)
+
+- **`[EV]`** Abertura do ciclo de fechamento operacional do Seed v0.1 (prompt de orquestração v5.1): drenagem do PR #772 `dev→main` (head `492bed37e`) com required checks SUCCESS ao vivo ⇒ fila do SWE, intocado; worktrees `impl/*` preservadas por decisão registrada (conteúdo mergeado via ciclos 191/195/190).
+- **`[EV]`** Sondas de produção em 2026-12-10: `check_endpoints.py` `ok=true` (7 probes 200; 1ª sondagem com web=0 transitório, reexecução + curl = 200). `cargo test --workspace` na sessão anterior: 208 passed/0 failed/169 ignored; Vitest server 153/153; contracts DB `tasks` 13/13, `dms` 24/24, `notes` 3/3 em PG18 fresco.
+- **`[EV]`** Drift documental fechado no ciclo: README sem contagens hardcoded (o defeito recorreu: ciclo 192 gravou "14/145", ciclo 197 elevou pisos a 15/156) + `AGENTS.md` verificada contra fontes executáveis; `check_gate_integrity.py` PASS (15/156) na worktree do ciclo.
+- **`[NV]`** CI remoto/ACR do PR do ciclo 200, merge em `dev` (tríade), atualização de #772 e ações Tier 4: merge de #772 pelo SWE, tag `v0.39.0` + SBOM, passo 2 do ADR-0006 (`flora_app` + `SECURITY DEFINER`), remoção das envs `FLORA_BOOTSTRAP__*` em produção, validação com IdP real e carga 2 vCPU/4 GB. Nenhuma ação `main`/deploy/tag executada por agente.
+
+## Estado verificado — 2026-12-10G (ciclo 201: round-trip HITL D15; append-only)
+
+- **`[EV]`** Abertura: PR #772 `dev→main` MERGED pelo SWE entre os ciclos (`github/main@8386f02b4`); zero PRs abertos; `scripts/deploy/check_endpoints.py` `ok=true` pós-merge (7 probes 200).
+- **`[EV]`** Bug D15 fechado por execução: `scripts/contract/check_hitl_receipt_roundtrip.py` contra os validadores atuais da Autonoma (import somente-leitura) → **11/11 PASS** (verify+ingest do envelope Flora; rejects Tier 4 exatos; canonical/HMAC cruzados com o vetor Rust); `--self-test` PASS; `cargo test -p flora-api hitl_receipt` 3 passed. Nenhum drift Flora→Autonoma; nenhum código de runtime alterado.
+- **`[EV]`** Divergência RT-004b: ingest atual da Autonoma normaliza `next_stage` com `.lower()` e aceita caixa alta (plano de 2026-11-21 esperava rejeição); emissor Flora já rejeita caixa alta — caminho bilateral íntegro. Registrada no bug + INBOX da Autonoma (`INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md`).
+- **`[EV]`** `check_gate_integrity.py` PASS na worktree (15 legs/156 intactos).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 201; wiring do harness no CI (runner sem árvore irmã da Autonoma — oportunidade registrada); reconciliação `main→dev` + próxima promoção são do fluxo §7 pós-merge.
+
+## Estado verificado — 2026-12-10H (ciclo 202: auditoria holdout WS8 + fixes; append-only)
+
+- **`[EV]`** Equivalência impl×dev por diff de arquivos: conteúdo de `impl/flora-holdout@219d1e737` já estava na `dev` via PR #747 (ciclo 190) — arquivos holdout idênticos, exceto `support.rs` (+1 linha adaptada) e `oidc_mock.rs` (evoluído no ciclo 166). Branch preservada intocada (duplicata histórica; razão atualizada no ledger).
+- **`[EV]`** Suíte holdout reexecutada no head `bb6aa8424`: baseline **7 passed/5 FAILED** (login 503 discovery, callback issuer morto, logout coluna `id_token`, refresh pós-remoção 200, RS512 aceito). Pós-fix: plain **6/6**, ignorada PG18 **9/9**, leg auth **29/29** (nova regressão `db_refresh_after_membership_removal_rejected`, piso auth 28→29 lockstep = 157 total), unitários oidc 14 passed, fmt/clippy/oráculo PASS.
+- **`[EV]`** Fixes: refresh recheca membership (401 `SessionExpired`); verifier exige header alg == alg declarado no JWK. Adaptações de teste ao contrato entregue no ciclo 166 (mock discovery, `id_token_hint`, `end_session_url`, path via discovery).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 202; reconciliação/promoção §7 pós-merge; suíte holdout DB segue manual por desenho (3 testes puros recém-designorados rodam no gate normal).
+
+## Estado verificado — 2026-12-11 (ciclo 203: export de workspace spec 190; append-only)
+
+- **`[EV]`** Abertura: PR #780 `dev→main` MERGED pelo SWE (`main=c02b76645`); zero PRs abertos; tags v* = 0. Implementação P1 (export) vencedora do diagnóstico Anexo F (192/3125) sobre carga (108) e OTLP (24).
+- **`[EV]`** `GET /api/v1/workspaces/{id}/export` entregue: membership-gated (precedente `export_tasks`), uma `TenantTx`, JSON completo (workspace/membros/tasks/notas/canais+mensagens/arquivos-metadados) com loops de completude; bytes e DMs excluídos por desenho.
+- **`[EV]`** Contratos DB do leg `workspace` **5/5** em PG18 fresco (2 novos: conteúdo completo p/ membro; 422 cross-org + 403 não-membro); fmt/clippy PASS; oráculo PASS com piso novo (**159** total, workspace 3→5 lockstep nos três lugares).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 203; reconciliação/promoção §7 pós-merge; UI de export fora da v1 (follow-up P1).
+
+## Estado verificado — 2026-12-11J (ciclo 204: botão Exportar workspace na UI; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` OPEN aguardando o SWE (required verdes verificados no ciclo 203); tags v* = 0; drenagem = fila do SWE intocada.
+- **`[EV]`** UI entregue: botão "Exportar workspace" em `/tasks` (downloadBlob + anchor `flora-workspace-<id>-export.json`, espelho de `exportTasks`), i18n pt-BR (`tasks.exportWorkspace`, `tasks.workspaceExported`, `error.exportWorkspace`).
+- **`[EV]`** Gates frontend locais: `bun run check` 0/0, `lint` exit 0, Vitest `server` 153/153, `build` exit 0. E2E headless local **2 passed** (setup + `workspace-export.e2e.ts`): download real com filename/JSON conferidos e captura salva — a 1ª rodada falhou só na asserção do workspace presumido (página prefere `9999…`); teste derivado do filename real. Duas tentativas iniciais travaram no wrapper de fila do cargo local (lock durante `cargo run` do webServer × minter); contorno de venue: pré-build + servidores diretos reusados — ambiente local, não produto.
+- **`[NV]`** CI remoto (frontend-build required roda o arquivo novo só no advisory `e2e-browser`) + ACR do PR; reconciliação/promoção §7 pós-merge.
+
+## Estado verificado — 2026-12-11K (ciclo 205: correção da suíte client de login; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z); zero PRs abertos; tags v* = 0.
+- **`[EV]`** Sonda do projeto `client` (advisory, nunca executado nos ciclos recentes): **9 failed / 6 passed (15)** no checkout compartilhado — 5× strict-mode (`'Entrar'` também casa `'Entrar com SSO'`), 4× botão de primeira configuração nunca aparece. Causa-raiz: o redesenho da página renderiza o setup direto quando `canBootstrap` e deixou o botão num ramo `{:else}` guardado pelo próprio `canBootstrap` (inalcançável); testes seguiam o fluxo antigo de clique.
+- **`[EV]`** Pós-fix na worktree do ciclo: `client` **15/15 passed**, `server` 153/153, `svelte-check` 0/0, lint limpo. Bloco morto removido da página + chaves i18n órfãs (`auth.login.newInstall`, `auth.login.firstSetup`) removidas (0 referências restantes).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 205. Recomendação registrada (decisão SWE, não executada): promover o projeto `client` ao job required `frontend-build` — foi exatamente a ausência de gate que deixou a suíte apodrecer.
+
+## Estado verificado — 2026-12-11L (ciclo 206: suíte client promovida ao gate required; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z); comentário de escalação do ciclo 205 repostado com sucesso após janela de HTTP 504 do GitHub; tags v* = 0.
+- **`[EV]`** Diagnóstico Anexo F: `GATE-206a` (GOVERNANÇA por falso-verde demonstrável, 432/3125) — a suíte client estava vermelha (9/15) com o required `frontend-build` verde, porque só o projeto `server` roda no job.
+- **`[EV]`** Mudança mínima em `.github/workflows/ci.yml` (+7 linhas): steps "Install Chromium (browser tests)" (`bunx playwright install --with-deps chromium`, padrão do job `e2e-browser`) e "Unit tests (client, headless Chromium)" dentro do job required existente, gate-proof preservado como último step; nenhum contexto renomeado.
+- **`[EV]`** Local na worktree: projeto client **15/15 passed**; `check_ci_path_policy.py`, `check_ci_canaries.py` (+`--self-test`), `check_gate_integrity.py` (159 total) e `check_deploy_workflows.py` todos PASS com o diff aplicado.
+- **`[NV]`** Primeira execução do browser mode em runner CI (install do Chromium + suíte no `frontend-build`) — provada pelo CI do PR; flakiness de primeira exposição é o risco aceito e reversível por revert.
+
+## Estado verificado — 2026-12-11M (ciclo 207: cache de browsers do Playwright; append-only)
+
+- **`[EV]`** Abertura: PR #783 `dev→main` MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z — registrado na abertura do ciclo 206 como `f888151e1`/`bef79aa5f` conforme a cadeia de merges da promoção); zerado de PRs abertos; tags v* = 0.
+- **`[EV]`** Diagnóstico Anexo F: `CACHE-207a` (192/3125) executa o advisory registrado na ACR do ciclo 206 — cache de `~/.cache/ms-playwright` com chave única por lockfiles nos jobs `frontend-build` (ci.yml) e `e2e-browser` (rust.yml); steps de install permanecem e são idempotentes.
+- **`[EV]`** Local: guards de CI todos PASS com o diff (`check_ci_path_policy.py`, `check_ci_canaries.py` + self-test, `check_gate_integrity.py` 159, `check_deploy_workflows.py`); YAML dos dois workflows válido; diff = 2 arquivos, +19 linhas.
+- **`[NV]`** Cache hit/save observáveis só nas runs remotas (PR popula; runs seguintes colhem) — registrado assim no evidence.md, sem prometer economia não medida.
+
+## Estado verificado — 2026-12-11N (ciclo 208: triagem dos INBOX abertos; append-only)
+
+- **`[EV]`** Abertura: PR #790 `dev→main` MERGED pelo SWE (`main=05b8a18f9`); PR #793 OPEN aguardando SWE (required verdes verificados no ciclo 207) — fila intocada; tags v* = 0.
+- **`[EV]`** Sondas read-only: `check_endpoints.py` produção **e** staging `ok=true` (7/7 probes 200, 2026-12-11); mirror Forgejo sincronizado (`ls-remote origin` == GitHub em `dev`/`main`).
+- **`[EV]`** `legacy-scan` pinado reexecutado: baseline **1 finding** (`dark-mode-toggle`, `app.html:33`) → fix de sincronização do `<meta name="color-scheme">` (script inicial + `theme.ts`) → **0 findings** (155 arquivos); check 0/0, lint limpo, server 153/153, client 15/15, build ok.
+- **`[EV]`** Triagem completa: INBOX locais (MWG resolvido; repaginação executada exceto agregador Tier 4; correções interagentes resolvidas D15/D11/ADR-0008) com disposições anexadas; 13 INBOX `flora-*` da Autonoma classificados (7 encerrados por evidência/superação, RT-004b e Tier 4s reafirmados ao dono, `must_change_password` como candidato com assess próprio) e delegação consolidada escrita em `MDMV-Autonoma/.specify/memory/INBOX-flora-triagem-208-2026-12-11.md`.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 208; decisões SE dos itens delegados (agregador, ponte terceiro repo, separação de funções SWE, roteamento de harnesses, RLS runtime, confirmações operacionais Coolify).
+
+## Estado verificado — 2026-12-11O (ciclo 209: delta de INBOX + must_change_password spec 191; append-only)
+
+- **`[EV]`** Abertura: PR #793 `dev→main` MERGED pelo SWE (2026-12-11T13:09:40Z); zero PRs abertos; tags v* = 0. Delta de INBOX desde a triagem do ciclo 208: único item novo = `INBOX-soberania-cloudflare-config-2026-12-11.md` (Autonoma) — sintoma reverificado independente (www 308→apex, apex `/calculadora/` 404); dono correto Autonoma/SWE (credencial Cloudflare = Tier 4); recibo escrito no INBOX do repo Soberania Digital e adendo na delegação 208. Nenhuma configuração/deploy executado por agente.
+- **`[EV]`** Spec 191 entregue (backend v1): migration `20261211000001` (default false), flag nascido só no provisionamento por admin, sinal no `password/login`, `POST /auth/change-password` (401 atual errada / 422 nova fraca / troca limpa o flag). Leg auth **30/30** em PG18 fresco (contrato novo do ciclo completo) + rbac **7/7**; clippy/fmt PASS; oráculo PASS com piso novo (**160** total, auth 29→30 lockstep). Incidente de implementação registrado no evidence.md (bind fora de ordem nos INSERTs, corrigido).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 209; UI de troca forçada (follow-up), revogação de sessões antigas pós-troca (limitação v1), decisões SE delegadas (agregador, ponte, separação SWE, harnesses, RLS runtime).
+
+## Estado verificado — 2026-12-11P (ciclo 210: UI de troca forçada de senha, spec 192; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #797 MERGED pelo SWE (2026-12-11T14:23:52Z, `main=eed74650a`); prod `check_endpoints.py ok=true` 7/7 em retry (1ª tentativa teve timeout web transitório); staging com hosts presumidos → API não resolveu (`[NV]`, não afirmado fora do ar). `visual/154-157` (1 commit só de PNGs em docs/visual, sem worktree) classificada preservada desconhecida e intocada; `impl/*` preservadas intocadas.
+- **`[EV]`** Spec 192 entregue (só frontend): `AuthState.hasPendingPasswordChange` persistido; login sinalizado → `/change-password`; página `(auth)/change-password` com validações cliente (policy/mismatch/igual-à-atual) e submit via fetch direto (401 = atual errada, sem `lockSession`); guard no `(app)` desvia com flag ligado. Suítes: server **153/153**, client **24/24** (+9 casos); svelte-check 0/0; lint PASS; build OK; captura real headless `CAPTURE PASS` (fluxo completo até `/select-org`, relogin limpo, senha inicial 401) com PNGs conferidos.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 210; axe dedicado na rota nova; Safari/iOS; troca voluntária em settings (follow-up) e revogação de sessões pré-troca (follow-up backend); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses).
+
+## Estado verificado — 2026-12-11Q (ciclo 211: revogação de sessões na troca de senha, spec 193; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #800 MERGED pelo SWE (2026-12-11T15:54:52Z, `main=0192fbae4`); INBOX da Autonoma sem item novo desde o ciclo 210; `impl/*` + `visual/154-157` preservadas intocadas. Prod `check_endpoints.py ok=true` 7/7 em retry (web_root 0 transitório na 1ª sonda do dia).
+- **`[EV]`** Spec 193 entregue (backend): `POST /auth/change-password` agora revoga todas as sessões do usuário exceto a rotacionadora antes de gravar o novo hash, e a gravação virou CAS sobre o hash verificado (`replace_password_hash` com predicado) — fecha a limitação v1 da spec 191 e o advisory verify→replace da ACR #795. Leg auth **31/31** em PG18 fresco (contrato novo: alheia 401 no refresh, atual 200, exatamente 1 sessão ativa; CAS velho recusado sem gravar); `cargo test --workspace` exit 0; clippy/fmt PASS; oráculo PASS (**161**, auth 30→31 lockstep).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 211; corrida concorrente real sob revogação (mitigação documentada, prova determinística só no repositório); WebSocket sob revogação; troca voluntária em settings (follow-up); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11R (ciclo 212: troca voluntária de senha em settings, spec 194; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #803 MERGED pelo SWE (2026-12-11T16:52:49Z, `main=4d138068f`); prod `check_endpoints.py ok=true` 7/7 na 1ª sonda; INBOX da Autonoma sem item novo; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 194 entregue (só frontend): form da troca forçada extraído para `PasswordChangeForm` compartilhado (página da spec 192 intacta na suíte); `AuthState.authMethod` persistido (`password`/`oidc`/`null` legado); seção "Senha" em settings só para sessões por senha, com confirmação `role="status"` sem navegar e aviso de encerramento das demais sessões. Suítes: server **153/153**, client **29/29** (+5 casos); check/lint PASS; build OK; captura real headless `CAPTURE PASS` com PNGs conferidos (seção visível, campos limpos, confirmação verde).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 212; sessões pré-194 sem a seção até novo login (default seguro); axe dedicado; Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11S (ciclo 213: 401 de sessão expirada no form de senha, spec 195; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #806 MERGED pelo SWE (2026-12-11T17:43:44Z, `main=93b33f926`); prod `check_endpoints.py ok=true` 7/7 em retry (web_root 0 transitório na 1ª sonda); INBOX sem delta; preservadas intocadas.
+- **`[EV]`** Spec 195 entregue (só frontend, fluxo de bug): `PasswordChangeForm` discrimina os dois 401s — handler JSON `invalid_credentials` segue "Senha atual incorreta." (preserved, teste intacto); qualquer outro 401 (rejeição texto puro do extractor) ⇒ logout local + `/login?error=session_expired` com mensagem própria "Sua sessão expirou. Entre novamente.". Suítes: server **153/153**, client **32/32** (+3 casos); check/lint/build PASS; oráculo PASS (161). Fecha o advisory repetido nas ACRs #798/#801/#804.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 213; formato futuro do corpo do extractor (ramo robusto por construção); Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11T (ciclo 214: axe nas rotas de senha, spec 196; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #809 MERGED pelo SWE (2026-12-11T18:28:23Z, `main=a981a3160`); prod `check_endpoints.py ok=true` 7/7 na 1ª sonda; INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 196 entregue (só teste): spec e2e novo `password-routes-a11y.e2e.ts` leva `/change-password` (flag arranjado no storage mintado) e a seção "Senha" de `/settings` (escopo via include do axe) ao gate WCAG 2.2 AA existente — execução local **3 passed** com zero violações nas duas superfícies (anotações `wcag-axe` limpas); nenhuma mudança de produto necessária. Fecha o `[NV]` de a11y herdado dos ciclos 210/212/213. Unit reexecutadas: server **153**, client **32**; check/lint PASS; oráculo PASS (161).
+- **`[NV]`** Resultado remoto do job advisory `e2e-browser` no PR do ciclo 214 + ACR; login público e dark mode das rotas de senha fora do escopo; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11U (ciclo 215: eventos de auditoria de autenticação, spec 197; append-only)
+
+- **`[EV]`** Abertura: #812 OPEN drenado como fila intocada do SWE (required verdes no head; o `e2e-browser` cancelado por timeout de 35m sem step falho já foi corrigido factualmente no PR — medianas recentes ~11m success, 1 outlier isolado, sem tuning de timeout justificado); zero PRs para `dev/`; prod `ok=true` 7/7 em retry (web 0 transitório na 1ª sonda); INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 197 entregue (backend): eventos estruturados `audit password_login_succeeded`/`password_login_failed` (motivo interno sem mudar o 401 uniforme)/`password_change_completed` (revoked_sessions + was_forced) + campo aditivo `revoked_sessions` na resposta da troca. Leg auth **31/31** em PG18 fresco (assert novo no contrato da spec 193; anti-oracle intacto); `cargo test --workspace` exit 0; clippy/fmt PASS; oráculo PASS (**161**, piso intacto).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 215; captura dos eventos em runtime com subscriber real (prova por inspeção + campo contratual); persistência/OTLP e exibição da contagem na UI (follow-ups); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11V (ciclo 216: importação de tarefas em JSON, spec 198; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção combinada #812 MERGED pelo SWE (2026-12-11T20:50:12Z, `main=6706a300b` — ciclos 214+215 em produção); prod `check_endpoints.py ok=true` 7/7 em retry (web 0 transitório na 1ª sonda); INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 198 entregue (backend): `POST /api/v1/tasks/import/json` com a mesma semântica do import CSV (guardas org/membro/workspace/TASK_WRITE, validação por item extraída p/ `validate_import_row` compartilhado, resumo `{imported, skipped, errors}` na mesma `TenantTx`, teto de 10MiB). A pesquisa de campo corrigiu a premissa inicial: o import CSV já existia completo — o ciclo adiciona a entrada JSON sobre o núcleo provado. Leg tasks **14/14** em PG18 fresco (contrato novo + CSV intacto sem tocar asserções); workspace test exit 0; clippy/fmt PASS; oráculo PASS (**162**, tasks 13→14 lockstep).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 216; UI de import em JSON (follow-up); `assignee_id` no payload (paridade atual com CSV); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11W (ciclo 217: UI de importação de tarefas em JSON, spec 199; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #816 MERGED pelo SWE (2026-12-11T21:57:24Z, `main=ef22bc399` — ciclo 216 em produção); prod `check_endpoints.py ok=true` 7/7 na 1ª sonda; INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 199 entregue (só frontend): página de tarefas ganha "Importar JSON" (mesmas condições do CSV), parse client-side tolerante (array puro ou envelope, inválido ⇒ erro pt-BR sem rede), envio ao endpoint da spec 198 e resumo/erros idênticos ao fluxo CSV com reload do board. E2E novo **2 passed** local com screenshot conferido (resumo `1 importada(s), 1 ignorada(s)`, `L2: title is required`, card criado em Em andamento); unit 153/32; check/lint/build PASS.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 217 (job advisory `e2e-browser` executa o spec novo); arquivo >10MiB pela UI; Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11X (ciclo 218: screenshots antes/depois obrigatórios em PRs de UI, spec 200; append-only)
+
+- **`[EV]`** Instrução do operador: screenshots demonstrando as alterações (antes/depois) são **obrigatórios** em PRs que alterem UI/UX/design/engenharia de interface. Auditoria: os PNGs dos ciclos 210/212/217 existiam só em `/tmp/opencode/<ciclo>-shots/` — fora do repo e fora dos PRs (lacuna explicitamente sinalizada pelo operador).
+- **`[EV]`** Spec 200 entregue (evidência/convenção): pares antes/depois versionados em `.specify/validations/{210,212,213,217}-*/captures/` (10 PNGs conferidos visualmente; "antes" novos capturados do app real — login, settings sem seção e header no build pré-217 `9f2b96e81` com auto-seleção real de org), regra permanente registrada no `AGENTS.md` (Frontend) e PR do ciclo com imagens embutidas. Comentários nos PRs #795/#804/#807/#817 após o merge.
+- **`[NV]`** Renderização dos links no GitHub (verificação pós-criação do PR) + CI/ACR do ciclo 218; pendências Tier 4 herdadas inalteradas.
+
+## Estado verificado — 2026-12-12Y (ciclo 219: URLs raw nos embeds de screenshot, spec 201; append-only)
+
+- **`[EV]`** Incidente 404 no #819 diagnosticado por `curl -sI`: URL `blob/<branch>/…` responde `200 text/html` (quebra como `<img>`); `raw.githubusercontent.com/<branch>/…` responde `200 image/png`. Correção ao vivo aplicada e verificada por releitura: 2 embeds no #819, 10 no #820 e comentários dos #795/#804/#807/#817 migrados para raw.
+- **`[EV]`** Spec 201 entregue (só convenção): bullet do `AGENTS.md` emendado para prescrever URLs absolutas raw e proibir o formato blob, com a razão registrada. Nenhum código de produto.
+- **`[NV]`** CI + ACR do PR do ciclo 219; conferência visual final na UI web do GitHub pelo operador/SWE.
+
+## Estado verificado — 2026-12-12Z (ciclo 220: axe do login público e do dark mode, spec 202; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção combinada #819 MERGED pelo SWE (2026-12-12T00:44:19Z, `main=8c155dd39` — ciclos 217+218+219 em produção); prod `check_endpoints.py ok=true` 7/7 em retry (web_root 0 transitório na 1ª sonda pós-merge); INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 202 entregue (só teste): `password-routes-a11y.e2e.ts` ganha auditoria do `/login` público (contexto sem storageState) e das variantes dark da página forçada e da seção Senha (`enableDarkMode` do seed-flow) — execução local **6 passed** com zero violações nas 5 auditorias WCAG 2.2 AA; nenhuma mudança de produto necessária. Fecha os `[NV]` de cobertura dos ciclos 214/218. Unit reexecutadas: 153/32; check/lint PASS.
+- **`[NV]`** CI remoto (job advisory `e2e-browser`) + ACR do PR do ciclo 220; login com `?error=` (mensagem coberta pela suíte client do 213); Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-12AA (ciclo 221: aviso de sessões encerradas na troca de senha, spec 203; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção combinada #819 MERGED pelo SWE (2026-12-12T00:44:19Z, `main=8c155dd39` — ciclos 217+218+219 em produção); prod `check_endpoints.py ok=true` 7/7 na 1ª sonda; delta de INBOX = item tirateima (flake Svelte/Forgejo + logs/rerun) classificado dono correto tirateima+SWE Tier 4, adendo na triagem da Autonoma, nenhuma execução; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 203 entregue (só frontend): `PasswordChangeForm` repassa `revoked_sessions` (parse defensivo, ausente⇒0) ao `onsuccess`; settings exibe "N outra(s) sessão(ões) foi(ram) encerrada(s) para sua segurança." quando >0 e a mensagem simples anterior nos demais casos; página forçada intacta. Unit client **33/33** + server **153**; e2e novo de duas sessões **2 passed** com screenshot antes/depois versionado em `captures/`.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 221; renderização final dos embeds raw na UI web; Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-12AB (ciclo 222: assignee_id no import de tarefas, spec 204; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #827 MERGED pelo SWE (2026-12-12T03:17:20Z, `main=f1bb7e3b7` — ciclo 221 em produção); prod `check_endpoints.py ok=true` 7/7 em retry (web_root 0 transitório pós-merge); delta de INBOX (runner hub-light da dark-factory + rotação de token Cloudflare do site) classificado dono alheio/SWE Tier 4 com adendo na triagem da Autonoma — nenhum dotfile de token lido, nenhuma rotação/config executada; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 204 entregue (backend): import CSV+JSON aceita `assignee_id` opcional sob os mesmos guardas do create (membro da org + `TASK_ASSIGN` p/ outro usuário, deduplicados; falha aborta a importação) com notify best-effort de atribuição; UUID inválido no CSV pula a linha. Leg tasks **14/14** em PG18 fresco (contratos CSV+JSON estendidos, piso intacto); workspace test exit 0; clippy/fmt PASS; oráculo PASS (**162**).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 222; UI para informar o campo (payloads atuais omitem); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas, itens de INBOX de outros donos).
+
+## Estado verificado — 2026-12-12AC (ciclo 223: responsável no import pela UI, spec 205; append-only)
+
+- **`[EV]`** Abertura: zero PRs p/ `dev`; promoção #830 MERGED pelo SWE (2026-12-12T05:37:28Z, `main=eaa36bd10` — ciclo 222 em produção); prod `ok=true` 7/7 pós-deploy; candidato de paridade de export morto na inspeção (o export CSV já emite `assignee_id`); axe `?error=` adiado pelo teto GOV 1/5 (≥225).
+- **`[EV]`** Spec 205 entregue (frontend): seletor "Responsável no import" na página de tarefas reusando `assigneeOptions`; helper puro `withImportAssignee` injeta só nos itens JSON sem a chave (explícito/`null` preservados); CSV intocado; nenhum backend. Unit server **157** (4 casos novos do helper); e2e `workspace-import-json` **3 passed** no stack local real com asserts no banco (injeta a selecionada, preserva `null`); captura depois inspecionada e par antes/depois versionado.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 223; seletor para o import CSV (coluna segue fonte única, por desenho); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas, INBOX de outros donos).
+
+## Estado verificado — 2026-12-12AD (ciclo 224: responsável no import CSV, spec 206; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #833 MERGED pelo SWE (2026-12-12T11:06:45Z, `main=ba31c7927` — ciclo 223 em produção); prod `ok=true` 7/7; tags 0; persistência de auditoria pontuada abaixo do candidato CSV-picker (migração+RLS+endpoint); GOV `?error=` segue vedado pelo teto 1/5 até o 225.
+- **`[EV]`** Spec 206 entregue: campo opcional `assignee_id` no multipart do import CSV (default das linhas sem coluna sob os guardas da spec 204; inválido ⇒ 422 sem criar) + UI anexa o campo quando o seletor da spec 205 está preenchido; JSON intocado. Leg tasks **14/14** (fases novas no fn CSV, piso intacto); workspace/clippy PASS; oráculo PASS (**162**); bun check/lint/unit **157**/build PASS; e2e local **4 passed** com assert no banco e captura depois inspecionada.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 224; persistência de auditoria (ciclo futuro); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas, INBOX de outros donos).
+
+## Estado verificado — 2026-12-12AE (ciclo 225: axe nas variantes ?error= do login, spec 207; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #836 MERGED pelo SWE (2026-12-12T12:46:11Z, `main=13d9a8d4c3` — ciclo 224 em produção); prod `ok=true` 7/7; tags 0; teto GOV 1/5 reabre neste ciclo (último GOV = 220).
+- **`[EV]`** Spec 207 entregue (só teste): caso sessionless novo no spec tardio de axe auditando `/login?error=session_expired` e o fallback SSO com zero violações exigidas; nenhum código de produto muda. E2e local do arquivo **5 passed** (29 audits/sem achados nas variantes); lint/check PASS; oráculo PASS (**162**). Incidente local registrado: fila global do wrapper de cargo travou o mint do setup — escape documentado `CARGO_QUEUE_OFF=1` só no processo local.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 225; mensagens pós-submit do form de login (fora do escopo); persistência de auditoria (candidato futuro); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas, INBOX de outros donos).
+## Estado verificado — 2026-12-12AE (ciclo 226: paginação backward de DMs, spec 208; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #836 MERGED pelo SWE 2026-12-12T12:46:11Z (`main=13d9a8d4c` — ciclo 224 em produção); prod `ok=true` 7/7; tags 0; worktree 225 ativa intocada (spec 207 é dela; este ciclo é a spec 208 na branch própria); `impl/*` + `visual/154-157` preservadas. Candidatos do pacote Seed pontuados: DM-before 720/3125 > IdP→tenant 192 (claim `[NV]`) = carga 192 (host externo `[NV]`) > SECURITY DEFINER prep 90 (flip Tier 4).
+- **`[EV]`** Spec 208 entregue: cursor `before` exclusivo na listagem de DMs (espelho do `after`, 422 inválido/combinado, guard de participante e `TenantTx` idênticos) + botão "Carregar mensagens antigas" com prepend deduplicado e scroll preservado; sem migração. Leg `dms` **25/25** em PG18 fresco (contrato novo de caminhada backward); workspace/clippy/fmt/deny PASS; oráculo PASS (**163**); bun check/lint/unit **158**/build PASS; capturas antes/depois headless pareadas inspecionadas (antes: DM 06 sem botão; depois: botão + DM 01 após clique).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 226; tag/release, flip RLS ADR-0006, envs de bootstrap em produção, fiação IdP→tenant, IdP real e carga 2vCPU/4GB seguem com o SWE (Tier 4)/ciclos futuros.
+
+## Estado verificado — 2026-12-12AF (ciclo 227: fiação IdP→tenant, spec 209; append-only)
+
+- **`[EV]`** Abertura: #839 OPEN/GREEN na fila do SWE (drenagem sem mêscla de `main`); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; candidato IDP-227a 432/3125 eleito (carga 360 preterida — validação segue `[NV]` sem host; GOV vedado pelo teto 1/5).
+- **`[EV]`** Spec 209 entregue: claim de organização do IdP configurável (`FLORA_OIDC__IDP_ORG_CLAIM`, default off) extraída do token verificado; callback resolve tenant somente com membership no DB (seletor ≠ prova) e emite sessão org-scoped com `organization_id`+`next_step=authenticated`; fallback nil byte-idêntico nos demais casos; sem migração. Leg `auth` **34/34** em PG18 fresco (3 contratos novos); workspace 212 passed; clippy/fmt/deny PASS; oráculo PASS (**166**, `auth` 31→34 — a base 31 veio da reconciliação #838); bun check/lint/unit **158**/build PASS.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 227; claim real do IdP em produção (confirmar nome/shape antes de ligar a env); fluxo OIDC em browser; tag `v0.39.0`, flip RLS ADR-0006, envs de bootstrap em produção e carga 2vCPU/4GB seguem escalados ao SWE.
+
+## Estado verificado — 2026-12-12AG (ciclo 228: harness de carga Seed, spec 210; append-only)
+
+- **`[EV]`** Abertura: #843 MERGED pelo SWE 17:40:49Z (227 em produção, probes 200); 0 PRs abertos; preservadas intocadas; LOAD-228a 360/3125 eleito (prep SECURITY DEFINER 96, races do 226 128, auditoria/tupla 72; GOV vedado pelo teto 1/5).
+- **`[EV]`** Spec 210 entregue: harness k6 versionado a partir do desenho 031 (§5.6 + thresholds A1/A2, correções C2) com runner fail-closed (ALLOW_LOAD, recusa de produção, caps RATE/DUR/VUs, token só por env com fingerprint, exit 99 propagado) + runbook com regra `[NV]`; sem toque em produto/gates/CI. Sondas locais verdes: sintaxe (bash -n/node --check), 5 recusas rc=2, stub com wiring completo (args/env/arquivo, token fora do stdout); path-policy PASS; oráculo PASS (**166**).
+- **`[NV]`** Corrida real de carga (host 2vCPU/4GB + gerador off-box) — comando exato no runbook, passo escalado; CI remoto + ACR do PR do ciclo 228; tag `v0.39.0`, flip RLS ADR-0006 e envs de bootstrap em produção seguem com o SWE.
+
+## Estado verificado — 2026-12-12AH (ciclo 229: hardening da claim IdP, spec 211; append-only)
+
+- **`[EV]`** Abertura: #846 MERGED pelo SWE 19:07:25Z (228 em produção); 0 PRs abertos; sessão concorrente `rt004b-flip` sem heartbeat no ledger e paths disjuntos (bugs/d15) — preservada intocada; ADV-229a 200/3125 eleito (races do 226 128, prep SECURITY DEFINER 96, auditoria/tupla 72; GOV vedado até o 230).
+- **`[EV]`** Spec 211 entregue: advisories determinísticos da ACR do 227 fechados — `validate()` rejeita nomes reservados de claim (fail-fast no startup em vez de feature silenciosamente morta), contrato claim-ausente assevera a sessão nil persistida + fase não-mapeada com fallback idêntico, e `login()` limpa `workspaceId` stale. Nenhum comportamento bem-sucedido muda; pisos inalterados. Leg `auth` **34/34** em PG18 fresco; workspace **215** passed (units novas de validate); clippy/fmt/deny PASS; oráculo PASS (**166**); bun check/lint/unit **159**/build PASS.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 229; timing-oracle do resolver (aceito na ACR do 227); tag `v0.39.0`, flip RLS ADR-0006, envs de bootstrap em produção e corrida real de carga seguem escalados ao SWE.
+
+## Estado verificado — 2026-12-12AI (ciclo 230: races catch-up×load-older em DMs, spec 212; append-only)
+
+- **`[EV]`** Abertura: #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sessão concorrente `rt004b` encerrada (commits em `dev`); DM-RACE-230a 128/3125 eleito (prep SECURITY DEFINER 96, auditoria/tupla 72; GOV sem candidato que passe o filtro do Anexo F).
+- **`[EV]`** Spec 212 entregue (1 arquivo, +40/−1): exclusão mútua catch-up×load-older com deferimento + re-disparo único no `finally`, drenagem síncrona pós-`tick()` dos buffers com ressync do preview, e compensação de scroll no banner de erro. Fluxos normais byte-idênticos. Gates: svelte-check 0/0, lint limpo, unit server **159**, build OK; oráculo PASS (**166**, inalterado); path-policy PASS.
+- **`[NV]`** Reprodução das corridas em browser real (timing-dependent — prova estrutural registrada); CI remoto + ACR do PR do ciclo 230; preparação SECURITY DEFINER (ADR-0006), tag `v0.39.0`, envs de bootstrap em produção e corrida real de carga seguem escalados.
+
+## Estado verificado — 2026-12-12AJ (ciclo 231: preparação SECURITY DEFINER p/ ADR-0006, spec 213; append-only)
+
+- **`[EV]`** Abertura: #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; SECDEF-231a 96/3125 eleito (auditoria/tupla 72; GOV sem candidato que passe o filtro).
+- **`[EV]`** Spec 213 entregue: migration com 7 funções `flora_lookup_*` definer (owner dedicado `flora_secdef` BYPASSRLS, `REVOKE PUBLIC`, grants guardados), rewiring dos 6 métodos pool correspondentes + método dedicado de password-auth, seção autoritativa no bootstrap de roles — **sem flip de pool/credencial** (Tier-4 preservado). Contrato novo sob `SET LOCAL ROLE` sem GUC verde; legs `tenant_isolation` **10/10** e `auth` **34/34** em PG18 fresco; clippy/fmt/workspace verdes; oráculo PASS (**167**, `tenant_isolation` 9→10).
+- **`[NV]`** CI remoto + ACR do PR do ciclo 231; ordenação migration↔bootstrap em instalação de produção (mitigada por guardas + seção autoritativa); escritas pool seguem bloqueadoras do flip (ciclo próprio); tag `v0.39.0`, envs de bootstrap em produção e corrida real de carga seguem escalados.

@@ -103,6 +103,15 @@ pub struct PasswordLoginRequest {
     pub password: String,
 }
 
+/// Request body for rotating the local password (spec 191).
+#[derive(Debug, Deserialize)]
+pub struct ChangePasswordRequest {
+    /// Current local password, proven before rotation.
+    pub current_password: String,
+    /// New local password (same policy as provisioning).
+    pub new_password: String,
+}
+
 /// Request body for selecting an organization context.
 #[derive(Debug, Deserialize)]
 pub struct SelectOrganizationRequest {
@@ -139,6 +148,7 @@ pub fn create_auth_router() -> Router<AppState> {
         .route("/logout", post(logout))
         .route("/refresh", post(refresh))
         .route("/select-organization", post(select_organization))
+        .route("/change-password", post(change_password))
 }
 
 /// `GET /auth/login` — Returns the OIDC authorization URL for redirect.
@@ -274,45 +284,9 @@ async fn callback(
     let sub = identity.sub;
     let email = identity.email;
     let name = identity.name;
+    let idp_org_id = identity.idp_org_id;
 
-    // Create or resolve user in PostgreSQL. Identity binds on provider subject (024),
-    // rejecting email collisions against an existing account bound to a different subject.
-    let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let user = if let Some(existing) = user_repo.find_by_oidc_subject(&sub).await? {
-        tracing::info!(user_id = %existing.id, oidc_subject = %sub, "Existing user logged in via OIDC");
-        existing
-    } else if let Some(existing) = user_repo.find_by_email(&email).await? {
-        match existing.oidc_subject.as_deref() {
-            Some(bound_sub) if bound_sub == sub => {}
-            Some(_) => return Err(Error::Unauthorized),
-            None => {
-                let bound = user_repo
-                    .set_oidc_subject_if_absent(existing.id, &sub, chrono::Utc::now())
-                    .await?;
-                if !bound {
-                    return Err(Error::Unauthorized);
-                }
-            }
-        }
-        tracing::info!(user_id = %existing.id, email = %email, oidc_subject = %sub, "Existing user matched by email via OIDC");
-        existing
-    } else {
-        let mut new_user = User::new(&email, &name);
-        new_user.oidc_subject = Some(sub.clone());
-        // G1: the UNIQUE index may reject a concurrent first login for the same
-        // subject; re-read the winner instead of failing the request.
-        match user_repo.create(new_user).await {
-            Ok(created_user) => {
-                tracing::info!(user_id = %created_user.id, email = %email, oidc_subject = %sub, "New user registered via OIDC");
-                created_user
-            }
-            Err(Error::DuplicateEntry(_)) => user_repo
-                .find_by_oidc_subject(&sub)
-                .await?
-                .ok_or(Error::Unauthorized)?,
-            Err(error) => return Err(error),
-        }
-    };
+    let user = resolve_oidc_user(&state, &sub, &email, &name).await?;
 
     if !user.is_active {
         return Err(Error::Unauthorized);
@@ -323,8 +297,20 @@ async fn callback(
     let jti = Uuid::now_v7().to_string();
     let ttl = state.config.app.session_ttl_secs;
 
-    // For callback, we use a placeholder org until the user picks one.
-    let org_id = Uuid::nil();
+    // IdP→tenant pre-resolution (spec 209): a mapped org only counts with DB
+    // membership; anything else keeps the pre-selection nil session below.
+    let mut org_id = Uuid::nil();
+    if let Some(idp_org) = idp_org_id.as_deref()
+        && let Some(resolved) =
+            crate::tenant::resolve_idp_tenant_org(&state, user.id, idp_org).await?
+    {
+        org_id = resolved;
+        tracing::info!(
+            user_id = %user.id,
+            organization_id = %org_id,
+            "OIDC login resolved mapped tenant organization"
+        );
+    }
 
     let now = chrono::Utc::now();
     let expires_at = now + chrono::Duration::seconds(ttl.cast_signed());
@@ -349,15 +335,126 @@ async fn callback(
     let jwt = encode_token(&flora_claims, &state.config.app.jwt_secret);
 
     let secure = state.config.app.base_url.starts_with("https://");
+    let mut body = serde_json::json!({
+        "session_token": jwt,
+        "expires_in": ttl,
+        "user_id": user.id.to_string(),
+        "next_step": if org_id.is_nil() {
+            "select_or_create_organization"
+        } else {
+            "authenticated"
+        }
+    });
+    if !org_id.is_nil() {
+        body["organization_id"] = serde_json::json!(org_id.to_string());
+    }
     Ok((
         [(header::SET_COOKIE, cleared_state_cookie(secure))],
-        Json(serde_json::json!({
-            "session_token": jwt,
-            "expires_in": ttl,
-            "user_id": user.id.to_string(),
-            "next_step": "select_or_create_organization"
-        })),
+        Json(body),
     ))
+}
+
+/// Creates or resolves the PostgreSQL user for a verified OIDC identity.
+///
+/// Identity binds on provider subject (024), rejecting email collisions
+/// against an existing account bound to a different subject.
+///
+/// # Errors
+///
+/// Returns `Unauthorized` for subject conflicts and propagates repository errors.
+async fn resolve_oidc_user(state: &AppState, sub: &str, email: &str, name: &str) -> Result<User> {
+    let user_repo = PgUserRepository::new((*state.db_pool).clone());
+    if let Some(existing) = user_repo.find_by_oidc_subject(sub).await? {
+        tracing::info!(user_id = %existing.id, oidc_subject = %sub, "Existing user logged in via OIDC");
+        return Ok(existing);
+    }
+    if let Some(existing) = user_repo.find_by_email(email).await? {
+        match existing.oidc_subject.as_deref() {
+            Some(bound_sub) if bound_sub == sub => {}
+            Some(_) => return Err(Error::Unauthorized),
+            None => {
+                let bound = user_repo
+                    .set_oidc_subject_if_absent(existing.id, sub, chrono::Utc::now())
+                    .await?;
+                if !bound {
+                    return Err(Error::Unauthorized);
+                }
+            }
+        }
+        tracing::info!(user_id = %existing.id, email = %email, oidc_subject = %sub, "Existing user matched by email via OIDC");
+        return Ok(existing);
+    }
+    let mut new_user = User::new(email, name);
+    new_user.oidc_subject = Some(sub.to_owned());
+    // G1: the UNIQUE index may reject a concurrent first login for the same
+    // subject; re-read the winner instead of failing the request.
+    match user_repo.create(new_user).await {
+        Ok(created_user) => {
+            tracing::info!(user_id = %created_user.id, email = %email, oidc_subject = %sub, "New user registered via OIDC");
+            Ok(created_user)
+        }
+        Err(Error::DuplicateEntry(_)) => user_repo
+            .find_by_oidc_subject(sub)
+            .await?
+            .ok_or(Error::Unauthorized),
+        Err(error) => Err(error),
+    }
+}
+
+/// `POST /auth/change-password` — Rotates the authenticated user's local password.
+///
+/// Requires a verified session. The current password must match the stored
+/// hash (dummy-verified, so unknown/OIDC-only accounts get the same 401) and
+/// the new password must satisfy the shared policy. On success every other
+/// session of the user is revoked first (spec 193), then the hash is
+/// replaced with a compare-and-swap on the verified hash and
+/// `must_change_password` cleared atomically (spec 191). The current session
+/// stays valid — the caller just proved possession of the old credential.
+async fn change_password(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Result<Json<serde_json::Value>> {
+    PasswordService::validate_password(&req.new_password, "new_password")?;
+    let user_repo = PgUserRepository::new((*state.db_pool).clone());
+    let user = user_repo.find_by_id(auth.user_id).await?;
+    let stored_hash = user
+        .as_ref()
+        .and_then(|found| found.password_hash.as_deref());
+    let current_ok = PasswordService::shared().verify_or_dummy(&req.current_password, stored_hash);
+    if !current_ok || user.is_none() || stored_hash.is_none() {
+        return Err(Error::InvalidCredentials);
+    }
+    let user = user.ok_or(Error::InvalidCredentials)?;
+    let was_forced = user.must_change_password;
+    let expected_hash = user
+        .password_hash
+        .as_deref()
+        .ok_or(Error::InvalidCredentials)?;
+    // Revoke every other session before rotating: if this fails, nothing has
+    // changed yet; if the CAS below loses a concurrent rotation race, the
+    // other sessions are already dead and this session can retry (spec 193).
+    let session_repo = PgSessionRepository::new((*state.db_pool).clone());
+    let revoked_count = session_repo
+        .revoke_all_for_user_except_jti(user.id, &auth.claims.jti)
+        .await?;
+    let new_hash = PasswordService::shared().hash(&req.new_password)?;
+    let updated = user_repo
+        .replace_password_hash(user.id, expected_hash, &new_hash, chrono::Utc::now())
+        .await?;
+    if !updated {
+        return Err(Error::InvalidCredentials);
+    }
+    tracing::info!(
+        user_id = %user.id,
+        revoked_sessions = revoked_count,
+        was_forced,
+        "audit password_change_completed"
+    );
+    Ok(Json(serde_json::json!({
+        "must_change_password": false,
+        "revoked_sessions": revoked_count
+    })))
 }
 
 /// `POST /auth/logout` — Revokes the current session and returns the RP-initiated
@@ -419,6 +516,20 @@ async fn refresh(
 
     if !current.is_active || current.expires_at <= chrono::Utc::now() {
         return Err(Error::SessionExpired);
+    }
+
+    // Session-derived authority derives from the verified membership, not
+    // from a still-valid session alone: a removed member must not mint a
+    // fresh token via refresh (holdout WS8 contract). Nil-org sessions
+    // (pre-select-organization) skip this check; select-organization
+    // enforces membership when binding the org.
+    if !current.organization_id.is_nil() {
+        let membership = PgMembershipRepository::new((*state.db_pool).clone())
+            .find_by_user_and_organization(current.user_id, current.organization_id)
+            .await?;
+        if membership.is_none() {
+            return Err(Error::SessionExpired);
+        }
     }
 
     // G3: rotate the jti. The previous jti is kept as refresh_token_id (rotation
@@ -577,13 +688,28 @@ async fn password_login(
     let user = if email == "*" && state.config.bootstrap.wildcard_active() {
         flora_core::services::find_wildcard_admin(state.db_pool.as_ref()).await?
     } else {
-        user_repo.find_by_email(&email).await?
+        user_repo.find_for_password_auth_by_email(&email).await?
     };
     let stored_hash = user
         .as_ref()
         .and_then(|found| found.password_hash.as_deref());
     let password_ok = PasswordService::shared().verify_or_dummy(&req.password, stored_hash);
-    if !password_ok || user.as_ref().is_none_or(|found| !found.is_active) {
+    // Motivo interno para auditoria (spec 197): a resposta segue o 401 uniforme.
+    let reject_reason = if user.is_none() {
+        Some("unknown_user")
+    } else if user.as_ref().is_none_or(|found| !found.is_active) {
+        Some("inactive_user")
+    } else if !password_ok {
+        Some(if stored_hash.is_none() {
+            "no_password_hash"
+        } else {
+            "wrong_password"
+        })
+    } else {
+        None
+    };
+    if let Some(reason) = reject_reason {
+        tracing::info!(reason, "audit password_login_failed");
         return Err(Error::InvalidCredentials);
     }
     let user = user.ok_or(Error::InvalidCredentials)?;
@@ -591,6 +717,7 @@ async fn password_login(
         && state.config.bootstrap.wildcard_active()
         && !flora_core::services::try_consume_wildcard(state.db_pool.as_ref(), user.id).await?
     {
+        tracing::info!(user_id = %user.id, reason = "wildcard_consumed", "audit password_login_failed");
         return Err(Error::InvalidCredentials);
     }
 
@@ -616,12 +743,18 @@ async fn password_login(
     };
     let _session = session_repo.create(session).await?;
 
+    tracing::info!(
+        user_id = %user.id,
+        must_change_password = user.must_change_password,
+        "audit password_login_succeeded"
+    );
     let claims = FloraClaims::new(user.id, jti, Uuid::nil(), &user.email, ttl);
     let jwt = encode_token(&claims, &state.config.app.jwt_secret);
     Ok(Json(serde_json::json!({
         "session_token": jwt,
         "expires_in": ttl,
         "user_id": user.id.to_string(),
+        "must_change_password": user.must_change_password,
         "next_step": "select_or_create_organization"
     })))
 }

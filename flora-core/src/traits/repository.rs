@@ -22,6 +22,12 @@ pub trait UserRepository: Send + Sync + std::fmt::Debug {
     /// Find a user by OIDC subject.
     async fn find_by_oidc_subject(&self, subject: &str) -> crate::Result<Option<User>>;
 
+    /// Find a user (including password hash) for local password authentication.
+    ///
+    /// Only the password-login path may call this; OIDC/bootstrap paths use
+    /// the hash-free `find_by_email` (spec 213).
+    async fn find_for_password_auth_by_email(&self, email: &str) -> crate::Result<Option<User>>;
+
     /// Find a user by ID.
     async fn find_by_id(&self, id: Uuid) -> crate::Result<Option<User>>;
 
@@ -44,6 +50,20 @@ pub trait UserRepository: Send + Sync + std::fmt::Debug {
     async fn set_password_hash_if_absent(
         &self,
         id: Uuid,
+        password_hash: &str,
+        updated_at: DateTime<Utc>,
+    ) -> crate::Result<bool>;
+
+    /// Replaces the local password hash and clears `must_change_password`,
+    /// but only when the stored hash still equals `expected_current_hash`
+    /// (compare-and-swap against a concurrent rotation, spec 193).
+    ///
+    /// Returns `true` when a row was updated; `false` when the user is
+    /// unknown or the stored hash no longer matches the expected one.
+    async fn replace_password_hash(
+        &self,
+        id: Uuid,
+        expected_current_hash: &str,
         password_hash: &str,
         updated_at: DateTime<Utc>,
     ) -> crate::Result<bool>;
@@ -513,6 +533,15 @@ pub trait SessionRepository: Send + Sync + std::fmt::Debug {
 
     /// Revoke all sessions for a user.
     async fn revoke_all_for_user(&self, user_id: Uuid) -> crate::Result<()>;
+
+    /// Revoke every active session of a user except the one with `except_jti`.
+    ///
+    /// Returns how many sessions were revoked (spec 193).
+    async fn revoke_all_for_user_except_jti(
+        &self,
+        user_id: Uuid,
+        except_jti: &str,
+    ) -> crate::Result<u64>;
 
     /// Revoke all sessions for a user scoped to a single organization.
     async fn revoke_for_user_and_organization(

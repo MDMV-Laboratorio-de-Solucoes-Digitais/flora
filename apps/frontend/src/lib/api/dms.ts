@@ -130,10 +130,16 @@ export async function openDm(userId: string): Promise<DmOpenedConversation> {
 	return toDmOpenedConversation(response);
 }
 
-export async function listDmMessages(id: string, after?: string, limit = 50): Promise<DmMessage[]> {
+export async function listDmMessages(
+	id: string,
+	after?: string,
+	limit = 50,
+	before?: string
+): Promise<DmMessage[]> {
 	const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
 	const parameters = new URLSearchParams({ limit: String(safeLimit) });
 	if (after) parameters.set('after', after);
+	if (before) parameters.set('before', before);
 	const response = await ApiClient.request<{ messages: ApiDmMessage[] }>(
 		`/api/v1/dms/${encodeURIComponent(id)}/messages?${parameters.toString()}`
 	);

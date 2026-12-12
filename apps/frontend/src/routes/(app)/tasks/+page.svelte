@@ -16,6 +16,7 @@
 		taskDeleteEndpoint
 	} from '$lib/components/tasks/status-patch.svelte';
 	import { tasksEndpoint } from '$lib/components/tasks/tasks-query';
+	import { withImportAssignee } from '$lib/components/tasks/import-assignee';
 	import type { BoardAssigneeOption, BoardTask } from '$lib/components/tasks/types';
 	import { apiErrorMessage, format, t } from '$lib/i18n';
 
@@ -30,6 +31,7 @@
 	let assigneeOptions = $state<BoardAssigneeOption[]>([]);
 	let selectedWorkspaceId = $state<string>('');
 	let selectedAssigneeFilter = $state<string>('');
+	let importAssigneeId = $state<string>('');
 	let title = $state('');
 	let description = $state('');
 	let shouldAssignToMe = $state(true);
@@ -40,6 +42,7 @@
 	let successMessage = $state('');
 	let isImporting = $state(false);
 	let importInput = $state<HTMLInputElement>();
+	let importJsonInput = $state<HTMLInputElement>();
 
 	function currentUserId(): string | null {
 		const id = authState.user?.id;
@@ -247,6 +250,28 @@
 		}
 	}
 
+	async function exportWorkspace() {
+		if (!selectedWorkspaceId) return;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			const blob = await ApiClient.downloadBlob(
+				`/api/v1/workspaces/${encodeURIComponent(selectedWorkspaceId)}/export`
+			);
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement('a');
+			anchor.href = url;
+			anchor.download = `flora-workspace-${selectedWorkspaceId}-export.json`;
+			document.body.append(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 0);
+			successMessage = t['tasks.workspaceExported'];
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.exportWorkspace');
+		}
+	}
+
 	async function importTasks(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -259,11 +284,62 @@
 			const body = new FormData();
 			body.append('workspace_id', selectedWorkspaceId);
 			body.append('file', file, file.name);
+			if (importAssigneeId) body.append('assignee_id', importAssigneeId);
 			const summary = await ApiClient.request<{
 				imported: number;
 				skipped: number;
 				errors: Array<{ line: number; message: string }>;
 			}>('/api/v1/tasks/import', { method: 'POST', body });
+			successMessage = format('tasks.imported', {
+				imported: summary.imported,
+				skipped: summary.skipped
+			});
+			if (summary.errors.length > 0) {
+				errorMessage = summary.errors
+					.slice(0, 3)
+					.map((entry) => `L${entry.line}: ${entry.message}`)
+					.join(' · ');
+			}
+			await loadTasks();
+		} catch (error_) {
+			errorMessage = apiErrorMessage(error_, 'error.importTasks');
+		} finally {
+			isImporting = false;
+		}
+	}
+
+	async function importTasksJson(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !selectedWorkspaceId) return;
+		isImporting = true;
+		errorMessage = '';
+		successMessage = '';
+		try {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(await file.text()) as unknown;
+			} catch {
+				errorMessage = t['error.importTasksJsonInvalid'];
+				return;
+			}
+			const items = Array.isArray(parsed) ? parsed : (parsed as { tasks?: unknown } | null)?.tasks;
+			if (!Array.isArray(items)) {
+				errorMessage = t['error.importTasksJsonInvalid'];
+				return;
+			}
+			const summary = await ApiClient.request<{
+				imported: number;
+				skipped: number;
+				errors: Array<{ line: number; message: string }>;
+			}>('/api/v1/tasks/import/json', {
+				method: 'POST',
+				body: JSON.stringify({
+					workspace_id: selectedWorkspaceId,
+					tasks: withImportAssignee(items, importAssigneeId)
+				})
+			});
 			successMessage = format('tasks.imported', {
 				imported: summary.imported,
 				skipped: summary.skipped
@@ -337,11 +413,33 @@
 			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}
 				>{t['tasks.export']}</Button
 			>
+			<Button
+				variant="outline"
+				onclick={exportWorkspace}
+				disabled={isLoading || !selectedWorkspaceId}>{t['tasks.exportWorkspace']}</Button
+			>
 			{#if canWriteTasks}
+				<Label for="task-import-assignee" class="text-xs">{t['tasks.importAssignee']}</Label>
+				<select
+					id="task-import-assignee"
+					class="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+					bind:value={importAssigneeId}
+					disabled={isImporting || !selectedWorkspaceId}
+				>
+					<option value="">{t['tasks.importAssigneeNone']}</option>
+					{#each assigneeOptions as option (option.id)}
+						<option value={option.id}>{option.label}</option>
+					{/each}
+				</select>
 				<Button
 					variant="outline"
 					onclick={() => importInput?.click()}
 					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
+				>
+				<Button
+					variant="outline"
+					onclick={() => importJsonInput?.click()}
+					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.importJson']}</Button
 				>
 			{/if}
 			<input
@@ -351,6 +449,14 @@
 				class="sr-only"
 				aria-label={t['tasks.import']}
 				onchange={importTasks}
+			/>
+			<input
+				bind:this={importJsonInput}
+				type="file"
+				accept=".json,application/json"
+				class="sr-only"
+				aria-label={t['tasks.importJson']}
+				onchange={importTasksJson}
 			/>
 			<Button variant="outline" onclick={refresh} disabled={isLoading}>{t['tasks.refresh']}</Button>
 		</div>

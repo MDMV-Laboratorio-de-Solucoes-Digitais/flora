@@ -24,6 +24,9 @@ pub struct User {
     /// Last time the local password was set or rotated.
     #[serde(skip_serializing)]
     pub password_updated_at: Option<DateTime<Utc>>,
+    /// True when an administrator provisioned this local account with a known
+    /// initial password and the user must rotate it (spec 191).
+    pub must_change_password: bool,
     /// Display name (from OIDC profile or manual).
     pub display_name: String,
     /// Avatar URL (from OIDC or uploaded).
@@ -55,6 +58,7 @@ impl User {
             updated_at: now,
             password_hash: None,
             password_updated_at: None,
+            must_change_password: false,
         }
     }
 

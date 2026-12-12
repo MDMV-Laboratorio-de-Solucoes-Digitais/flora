@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { applyDmMessageBuffers, fetchDmCatchUp, mergeDmMessages } from '$lib/utils/dmMessages';
+	import {
+		applyDmMessageBuffers,
+		fetchDmCatchUp,
+		mergeDmMessages,
+		prependDmMessages
+	} from '$lib/utils/dmMessages';
 	import { goto } from '$app/navigation';
 	import {
 		listDms,
@@ -37,6 +42,10 @@
 	let draft = $state('');
 	let isLoading = $state(true);
 	let isLoadingMessages = $state(false);
+	let hasOlderMessages = $state(false);
+	let isLoadingOlder = $state(false);
+	let olderSeq = 0;
+	let catchUpDeferredFor = '';
 	let isOpening = $state(false);
 	let isSending = $state(false);
 	let pendingAttachment = $state<File | null>(null);
@@ -244,10 +253,15 @@
 
 	async function didLoadMessages(id: string): Promise<boolean> {
 		const request = ++messageRequest;
+		olderSeq += 1;
+		isLoadingOlder = false;
+		// A fresh load supersedes any deferred catch-up: this load is the resync.
+		catchUpDeferredFor = '';
 		messageError = '';
 		pendingDmUpdates = new SvelteMap();
 		pendingDmDeletes = new SvelteSet();
 		messages = [];
+		hasOlderMessages = false;
 		if (!id) {
 			isLoadingMessages = false;
 			return false;
@@ -256,6 +270,7 @@
 		try {
 			const result = await listDmMessages(id);
 			if (request !== messageRequest) return false;
+			hasOlderMessages = result.length >= DM_PAGE_SIZE;
 			const pendingForConversation = messages.filter((item) => item.conversationId === id);
 			const merged = mergeDmMessages(
 				result,
@@ -291,6 +306,89 @@
 		}
 	}
 
+	const DM_PAGE_SIZE = 50;
+
+	// Applies buffered realtime updates/deletes to the visible list and
+	// resyncs the conversation preview when anything was applied.
+	function drainPendingBuffers(conversationId: string) {
+		if (pendingDmUpdates.size === 0 && pendingDmDeletes.size === 0) return;
+		messages = applyDmMessageBuffers(messages, pendingDmUpdates, pendingDmDeletes);
+		pendingDmUpdates.clear();
+		pendingDmDeletes.clear();
+		const last = messages.at(-1) ?? null;
+		conversations = conversations.map((conversation) =>
+			conversation.id === conversationId
+				? {
+						...conversation,
+						lastMessagePreview: last?.content ?? null,
+						lastMessageAt: last?.updatedAt ?? null,
+						updatedAt: last?.updatedAt ?? conversation.updatedAt
+					}
+				: conversation
+		);
+	}
+
+	async function loadOlderMessages() {
+		const conversationId = selectedConversationId;
+		const first = messages[0];
+		if (!conversationId || !first || isLoadingOlder || !hasOlderMessages) return;
+		// Dedicated token: `messageRequest` is bumped by sends and fresh loads,
+		// which must not strand `isLoadingOlder` in its finally guard.
+		const request = ++olderSeq;
+		isLoadingOlder = true;
+		messageActionError = '';
+		try {
+			const older = await listDmMessages(conversationId, undefined, DM_PAGE_SIZE, first.id);
+			if (request !== olderSeq || selectedConversationId !== conversationId) return;
+			// Capture scroll after the await, immediately before the prepend,
+			// so in-flight appends/edits don't skew the restoration delta.
+			const panel = messagesPanel;
+			const previousScrollHeight = panel?.scrollHeight ?? 0;
+			const previousScrollTop = panel?.scrollTop ?? 0;
+			const prepended = applyDmMessageBuffers(
+				prependDmMessages(messages, older),
+				pendingDmUpdates,
+				pendingDmDeletes
+			);
+			pendingDmUpdates.clear();
+			pendingDmDeletes.clear();
+			messages = prepended;
+			hasOlderMessages = older.length >= DM_PAGE_SIZE;
+			await tick();
+			if (panel && selectedConversationId === conversationId) {
+				panel.scrollTop = panel.scrollHeight - previousScrollHeight + previousScrollTop;
+			}
+			// Drain anything buffered during the await tick() window. The
+			// token/selection recheck matches the scroll restore above; the
+			// drain itself is synchronous, so no handler can interleave
+			// after it before the finally below runs.
+			if (request === olderSeq && selectedConversationId === conversationId) {
+				drainPendingBuffers(conversationId);
+			}
+		} catch (error) {
+			if (request !== olderSeq || selectedConversationId !== conversationId) return;
+			const panel = messagesPanel;
+			const previousScrollHeight = panel?.scrollHeight ?? 0;
+			const previousScrollTop = panel?.scrollTop ?? 0;
+			messageActionError = apiErrorMessage(error, 'dms.loadOlderError');
+			await tick();
+			if (panel && selectedConversationId === conversationId) {
+				panel.scrollTop = previousScrollTop + (panel.scrollHeight - previousScrollHeight);
+			}
+			if (request === olderSeq && selectedConversationId === conversationId) {
+				drainPendingBuffers(conversationId);
+			}
+		} finally {
+			if (request === olderSeq) {
+				isLoadingOlder = false;
+				if (catchUpDeferredFor === conversationId && selectedConversationId === conversationId) {
+					catchUpDeferredFor = '';
+					void catchUpConversation(conversationId);
+				}
+			}
+		}
+	}
+
 	// Monotonic guard: a REST snapshot must never overwrite a newer live
 	// presence event (or a newer snapshot) that resolved while it was in flight.
 	let presenceRequestSeq = 0;
@@ -317,6 +415,7 @@
 	function setSelectedConversation(nextId: string) {
 		if (nextId === selectedConversationId) return;
 		selectedConversationId = nextId;
+		catchUpDeferredFor = '';
 		pendingAttachment = null;
 		peerOnline = null;
 		draft = '';
@@ -393,7 +492,7 @@
 		if (selectedConversationId !== conversationId) return;
 		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
 		const message = toDmMessage(payload);
-		if (isLoadingMessages) {
+		if (isLoadingMessages || isLoadingOlder) {
 			pendingDmUpdates.set(message.id, message);
 			return;
 		}
@@ -417,7 +516,7 @@
 		if (selectedConversationId !== conversationId) return;
 		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
 		const message = toDmMessage(payload);
-		if (isLoadingMessages) {
+		if (isLoadingMessages || isLoadingOlder) {
 			pendingDmDeletes.add(message.id);
 			return;
 		}
@@ -460,6 +559,12 @@
 
 	async function catchUpConversation(conversationId: string) {
 		if (!conversationId || selectedConversationId !== conversationId) return;
+		if (isLoadingOlder) {
+			// A load-older prepend is in flight: defer instead of racing the
+			// shared buffers (its finally re-triggers this catch-up once).
+			catchUpDeferredFor = conversationId;
+			return;
+		}
 		const lastId = messages.at(-1)?.id;
 		if (!lastId || isLoadingMessages) return;
 		isLoadingMessages = true;
@@ -796,6 +901,20 @@
 					{:else if messages.length === 0}
 						<p class="text-sm text-muted-foreground">{t['dms.noMessages']}</p>
 					{:else}
+						{#if hasOlderMessages}
+							<div class="mb-3 flex justify-center">
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onclick={() => void loadOlderMessages()}
+									aria-disabled={isLoadingOlder}
+									aria-busy={isLoadingOlder}
+								>
+									{isLoadingOlder ? t['dms.loadingOlder'] : t['dms.loadOlder']}
+								</Button>
+							</div>
+						{/if}
 						<div class="space-y-3">
 							{#each messages as message (message.id)}
 								<article class="rounded-md border bg-card px-3 py-2" data-message-id={message.id}>

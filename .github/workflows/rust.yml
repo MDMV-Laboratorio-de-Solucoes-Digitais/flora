@@ -270,21 +270,21 @@ jobs:
             echo "$label: passed=$passed floor=$floor"
             [ "$passed" -ge "$floor" ]
           }
-          run_leg auth          contract::auth::db_          28
+          run_leg auth          contract::auth::db_          34
           run_leg messaging     contract::messaging::db_      14
-          run_leg dms           contract::dms::db_            24
+          run_leg dms           contract::dms::db_            25
           run_leg websocket     contract::websocket::db_      12
           run_leg search        contract::search::db_         9
           run_leg notifications contract::notifications::db_  6
           run_leg files         contract::files::db_          9
-          run_leg tasks         contract::tasks::db::db_      13
-          run_leg workspace     contract::workspace::db::db_  3
+          run_leg tasks         contract::tasks::db::db_      14
+          run_leg workspace     contract::workspace::db::db_  5
           run_leg rbac          contract::rbac::db::db_     7
           run_leg bootstrap     contract::bootstrap::tests::db_ 13
           run_leg notes         contract::notes::db::db_     3
           run_leg hitl          contract::hitl::db::db_      3
           run_leg ratelimit     contract::ratelimit::db_     3
-          run_leg tenant_isolation contract::tenant_isolation::db::db_ 9
+          run_leg tenant_isolation contract::tenant_isolation::db::db_ 10
       # Last step: a failing leg above means no proof is published. Fork PRs get
       # a read-only token; deploy proof is only consumed on dev/main pushes.
       - name: Publish gate proof (gate-proof/<tree>/db-tests)
@@ -421,6 +421,15 @@ jobs:
         run: |
           cargo build -p flora-api
           cargo clippy -p flora-core --bin flora-mint-session --features dev-mint -- -D warnings
+      # 207: cache the browser download itself (same key as ci.yml frontend-build);
+      # the install step below stays idempotent and only downloads missing parts.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('apps/frontend/bun.lock', 'apps/frontend/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Install Chromium
         run: npx playwright install chromium --with-deps
         working-directory: apps/frontend

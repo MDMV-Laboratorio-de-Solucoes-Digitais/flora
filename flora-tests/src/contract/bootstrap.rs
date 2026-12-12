@@ -361,7 +361,7 @@ mod tests {
         let _state = AppState::new(pool.clone(), config.clone()).await?;
         let repo = PgUserRepository::new(pool.clone());
         let first_hash = repo
-            .find_by_email(email)
+            .find_for_password_auth_by_email(email)
             .await?
             .and_then(|found| found.password_hash)
             .ok_or_else(|| anyhow::anyhow!("startup password was not applied"))?;
@@ -374,7 +374,7 @@ mod tests {
         second_startup.bootstrap.admin_password = Some("SenhaNova@12345".to_owned());
         let _state = AppState::new(pool.clone(), second_startup.clone()).await?;
         let overwritten = repo
-            .find_by_email(email)
+            .find_for_password_auth_by_email(email)
             .await?
             .and_then(|found| found.password_hash)
             .ok_or_else(|| anyhow::anyhow!("stored password hash disappeared"))?;
@@ -387,7 +387,7 @@ mod tests {
         // is raised.
         let _state = AppState::new(pool.clone(), second_startup).await?;
         let repeated = repo
-            .find_by_email(email)
+            .find_for_password_auth_by_email(email)
             .await?
             .and_then(|found| found.password_hash)
             .ok_or_else(|| anyhow::anyhow!("stored password hash disappeared"))?;
@@ -398,7 +398,7 @@ mod tests {
         missing_user.bootstrap.admin_email = Some("ninguem@exemplo.test".to_owned());
         let _state = AppState::new(pool.clone(), missing_user).await?;
         let untouched = repo
-            .find_by_email(email)
+            .find_for_password_auth_by_email(email)
             .await?
             .and_then(|found| found.password_hash)
             .ok_or_else(|| anyhow::anyhow!("stored password hash disappeared"))?;

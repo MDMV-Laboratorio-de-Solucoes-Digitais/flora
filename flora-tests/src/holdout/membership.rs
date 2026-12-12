@@ -17,7 +17,7 @@ use super::support::{db_state, request_json, seed_tenant};
 /// Removing the membership must invalidate session-derived authority: refresh
 /// must not mint a fresh token for a non-member.
 #[tokio::test]
-#[ignore = "holdout + requires Postgres: refresh only checks the session row, not membership"]
+#[ignore = "holdout + requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
 async fn holdout_membership_removed_refresh_rejected() -> anyhow::Result<()> {
     let (state, config) = db_state().await?;
     let tenant = seed_tenant(&state, &config, "member-removed", &[]).await?;

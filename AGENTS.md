@@ -1,243 +1,121 @@
-# Flora — agent notes
+# Repository Guidelines
 
-AGPL-3.0-or-later corporate suite: Rust/Axum API on PostgreSQL 18 + canonical
-SvelteKit 3 / Svelte 5 frontend in `apps/frontend`. Read
-`.specify/memory/constitution.md` first (it outranks this file) and
-`apps/frontend/AGENTS.md` for frontend-only rules. Executable config/scripts
-win over prose — e.g. `README.md` DB-leg counts are stale; trust
-`.github/workflows/rust.yml` + `scripts/ci/check_gate_integrity.py`.
+Flora is an AGPL-3.0-or-later, self-hostable corporate suite: Rust/Axum on PostgreSQL 18 plus one canonical SvelteKit 3 / Svelte 5 frontend in `apps/frontend`. Target: lean single-VPS "Seed" scaling to Sprout → Grove → Forest on the same stack. UI copy is pt-BR (`apps/frontend/src/lib/i18n/pt-BR.ts`); English only for technical terms (OIDC, JWT, API, slug).
 
-## Shape of the system
+Run commands from the repo root (frontend from `apps/frontend`). Workspace-root `src/main.rs` is a `"Hello, world!"` placeholder — the real API entry point is `flora-api/src/main.rs`.
 
-- Workspace (edition 2024, resolver 3, Rust 1.98.1): `flora-core` (config,
-  pool/migrations, errors, models, `Pg*Repository`, traits, services, storage,
-  JWT/PKCE, tenant RLS tx), `flora-api` (HTTP, extractors, tenant guards, OIDC,
-  realtime hub, `AppState` DI, HITL adapter), `flora-messaging` (optional
-  Valkey), `flora-search` (optional Meilisearch), `flora-tests`.
-- Root `src/main.rs` is a placeholder (`Hello, world!`). Real entry:
-  `flora-api/src/main.rs` — tracing → `Config::load()+validate()` →
-  `create_pool()` → runtime-role RLS check → `run_migrations()` →
-  `AppState::new()` → bind/`axum::serve(...into_make_service_with_connect_info)`.
-- Auth is **per-handler via extractors, not router middleware**. Every new
-  protected handler must take `AuthExtractor`/`OrgContext`/`UserContext`, call
-  `require_org()`/`require_member_org()`, and pass `tenant::ensure_*_in_org(_in_tx)`
-  guards before using any client-supplied id.
-- Routes are not 1:1 with modules: `org.rs`→`/api/v1/organizations`,
-  `rbac.rs`→`/api/v1/roles`, `bootstrap.rs` mounted at `/api/v1`,
-  `websocket.rs` serves both `/ws` and `/api/v1/ws`. Unauthenticated:
-  `/health` (Playwright waits on this bare path), `/health/{ready,live}`,
-  `/metrics`, `/llms.txt`, `GET /api/v1/bootstrap/status`;
-  auth entrypoints are login/password-login/callback/logout/refresh/
-  select-organization (refresh still validates the current session).
-  `POST /api/v1/bootstrap` is the one-shot first-seed endpoint.
+## Architecture traps
 
-## Tenant & auth traps (highest risk)
+Workspace crates (edition 2024, resolver 3, Rust 1.98.1 pinned in `Cargo.toml`/`rust.yml`/`Dockerfile`, no `rust-toolchain` file):
 
-- Organization authority is the **verified DB session** (`jti` rechecked per
-  request against Postgres), never a header. `X-Organization-ID` is CORS-allowed
-  but not an authorization input. JWT signature/expiry alone is never sufficient.
-- `x-workspace-id` is a lenient selector (invalid UUID silently ignored) that
-  must still pass `ensure_workspace_in_org`; that guard fails closed as
-  `Error::Validation` (**422**, not 403) and must not leak cross-org existence.
-- Membership must be proven in DB before a tenant GUC is set
-  (`ensure_session_member` / `*_in_tx` variants). `organizations.idp_org_id`
-  (unique, nullable) is only a selector mapping IdP org → tenant: schema and
-  repository are ready, OIDC-callback wiring is not — never treat it as proof.
-- RLS is enabled **and forced** on 14 tenant tables with RESTRICTIVE
-  `flora_tenant_isolation` policies on the transaction-local
-  `app.current_organization_id` GUC (fail-closed `NULLIF(...,'')::uuid`).
-  `flora-core/src/rls.rs` (`begin_tenant`/`TenantTx`, `set_config(...,true)`)
-  is the only sanctioned GUC writer — never set it session-scoped or by hand.
-- Runtime still connects as superuser/`BYPASSRLS` until the ADR-0006 switch to
-  `flora_app` (`NOBYPASSRLS`, `scripts/db/bootstrap_tenant_roles.sql`); startup
-  fails closed otherwise. So application-level `WHERE organization_id = ?`
-  remains the primary filter today; RLS is defense-in-depth, not a substitute.
-- Identity: OIDC PKCE S256 + verified ID token/JWKS + DB sessions. Argon2id
-  password login is a gated bootstrap/recovery fallback
-  (`FLORA_OIDC__LOCAL_PASSWORD_LOGIN_ENABLED`), not the normal path.
-- Bootstrap recovery wildcard `FLORA_BOOTSTRAP__ADMIN_EMAIL=*`: one-shot
-  (DB-consumed), targets earliest Admin/Owner in a non-system org, and expired
-  **2026-11-29** (ADR-0007, date-enforced in config validation — after that
-  date `*` is rejected at startup; use an exact e-mail). Remove both
-  bootstrap env vars after recovery. Code wins over `.env.example` here.
+- `flora-core` — config, SQLx pool/migrations, errors, models, `Pg*Repository`, trait seams, services, storage, JWT/PKCE helpers, tenant RLS transaction (`rls.rs`).
+- `flora-api` — HTTP surface, auth extractors, tenant guards, OIDC, realtime hub, `AppState` DI, HITL adapter.
+- `flora-messaging` / `flora-search` — optional Valkey / Meilisearch capabilities (Meilisearch dormant in Seed; search answers from Postgres FTS).
+- `flora-tests` — DB contracts + non-DB integration tests + local Ed25519 OIDC mock.
+- Root `flora` — placeholder binary only.
 
-## Config
+**Startup** (`flora-api/src/main.rs`): `tracing_subscriber` → `Config::load()` + `validate()` → `create_pool()` → `ensure_runtime_role_bypasses_rls()` (**fails closed** if the pool role would be subject to FORCE RLS; see ADR-0006 below) → `run_migrations()` (`sqlx::migrate!("./src/migrations/sql")`) → `AppState::new()` → `TcpListener::bind()` → `axum::serve(..., into_make_service_with_connect_info::<SocketAddr>())`.
 
-- Exactly 8 Figment sections (`app hitl bootstrap database oidc storage search
-  messaging`); env prefix `FLORA_`, nesting via `__`
-  (`FLORA_DATABASE__POSTGRES_URL`). Only defaults + environment are merged.
-- **No `.env` auto-loading** (module docstring claiming `.env`/YAML is stale):
-  export vars into the process environment. Some defaults also read legacy flat
-  vars (`DATABASE_URL`, `VALKEY_URL`, `MEILISEARCH_*`, `ZITADEL_*`,
-  `FLORA_JWT_SECRET`, `STORAGE_*`) — DB tests need both `FLORA_DATABASE__POSTGRES_URL`
-  and `DATABASE_URL` set to the same PG18 URL.
-- CORS origins must be exact `scheme://host[:port]`; `*` is rejected at
-  validation, credentials disabled. `FLORA_HITL__HMAC_SECRET` ≥32 chars when set;
-  empty disables HITL. Unknown env keys are ignored.
+**Request path**: handlers take `State<AppState>` + `AuthExtractor`, call `auth.require_org()` and `tenant::ensure_*_in_org()` / `*_in_tx` guards, then use an `Arc<XService>` or a `PgXRepository` built from `state.db_pool`; SQLx results are `flora_core::Result<T>` mapped via `.map_err(Error::from_sqlx)`. Auth is **per-handler via extractors, not router middleware** — every new protected handler must add it.
 
-## Seed profile: Postgres is authoritative
+**Routes are not 1:1 with modules**: `org.rs` → `/api/v1/organizations`, `rbac.rs` → `/api/v1/roles`, `bootstrap.rs` mounted at `/api/v1` serves `/bootstrap` + `/bootstrap/status`, `websocket.rs` serves both `/ws` and `/api/v1/ws`. Unauthenticated: `/health`, `/health/ready` (DB `SELECT 1`, 503 on failure), `/health/live`, `/metrics`, `/llms.txt`, `GET /api/v1/auth/login`, `POST /api/v1/auth/password/login`, `GET /api/v1/auth/callback`, `POST /api/v1/auth/refresh`, `GET /api/v1/bootstrap/status`. `POST /api/v1/bootstrap` is the one-shot first-seed endpoint.
 
-- Seed = Flora + PostgreSQL only. Valkey, Meilisearch, PGMQ, RustFS, OTLP are
-  profile-gated Sprout/Grove options (ADR-0001) — never make Seed boot depend on them.
-- `/api/v1/search` always answers from Postgres FTS (`source:"postgres"`,
-  limit default 20 cap 50, empty query → empty); Meilisearch is dormant with no
-  indexing hooks — enabling it changes nothing authoritative.
-- Notifications, hub publish, and Valkey publish are best-effort and must never
-  fail the primary write; the in-process hub (`HUB_CAPACITY=256`) losing events
-  is recovered via REST. Search/messaging init degrades with warnings.
-- Realtime `/ws`: `Origin` checked against the exact `FLORA_APP__CORS_ORIGINS`
-  allowlist **before** auth (missing origin allowed; `null`/unparseable/unlisted
-  denied); Bearer header first, then `?token=`; nil org rejected; DB session
-  revalidated periodically and on messages.
-- Rate limiting: one in-process limiter per node, sharing atomic Valkey
-  `INCR+EXPIRE` counters when Valkey is connected (100 ms timeout, 5 s cooldown),
-  else in-memory sliding window. Client IP trusts forwarding headers only when
-  `FLORA_APP__TRUSTED_PROXY_HOPS` counts the proxies in front (default 0).
+**Tenant authority**
 
-## Commands (repo root unless noted)
+- Organization comes from the verified DB session (`jti` rechecked per request), never a trusted header. `require_org()` returns the session org; path/body org ids are compared against it before becoming a tenant GUC. `OrgContext`/WS also prove membership.
+- `x-workspace-id` is a lenient selector (invalid UUID ignored) but must still pass `ensure_workspace_in_org`; a missing/cross-org workspace fails as `Error::Validation` (**422, not 403**). `X-Organization-ID` is CORS-allowed for legacy compat only — **not an authorization input**.
+- `organizations.idp_org_id` (UNIQUE partial index, nullable) maps IdP org → Flora tenant; it is a selector, not proof. When `FLORA_OIDC__IDP_ORG_CLAIM` names the ID-token claim, a verified claim resolving to a mapped org **with DB membership** issues an org-scoped session directly at callback (spec 209); absent/unmapped/non-member keeps the nil pre-selection session.
+- RLS is enabled **and forced** on 14 tenant tables: a permissive `flora_authenticated_access USING (true)` base ANDed with RESTRICTIVE `flora_tenant_isolation` keyed on the transaction-local GUC `app.current_organization_id` (`NULLIF(current_setting(..., true), '')::uuid`, fail-closed). `flora-core/src/rls.rs` (`begin_tenant`/`TenantTx`, `set_config(..., true)` as first statement) is the **only sanctioned GUC writer**. App role `flora_app` is `NOBYPASSRLS` (`scripts/db/bootstrap_tenant_roles.sql`, password from vault, never versioned).
+- The runtime pool still connects as superuser until the ADR-0006 switch, so application `WHERE organization_id = ?` remains the primary filter; the startup role check above fails closed against a NOBYPASSRLS owner that FORCE would blind.
+
+**Identity**: OIDC PKCE S256 + verified ID token/JWKS + DB-backed sessions; JWT signature/expiry alone is never sufficient. Local Argon2id password login is a bootstrap/recovery fallback. `FLORA_BOOTSTRAP__ADMIN_EMAIL` + `__ADMIN_PASSWORD` together overwrite that admin's password hash on **every** startup — remove both after recovery. The `*` wildcard selector **expired 2026-11-29 (ADR-0007) and is now rejected in config validation**; use an exact admin email.
+
+**Realtime / search / side effects**
+
+- `/ws`: `Origin` checked against the exact `FLORA_APP__CORS_ORIGINS` allowlist before auth (missing origin allowed; `null`/unparseable/unlisted denied). `Authorization: Bearer` wins over `?token=`; nil org rejected; DB session revalidated periodically and on messages. In-process `broadcast` hub (`HUB_CAPACITY = 256`) is best-effort — lagging clients recover via REST.
+- `/api/v1/search` always answers from Postgres FTS (`source: "postgres"`); membership is checked inside the tenant transaction, query trimmed, empty query → empty results, `limit` default 20 capped at 50.
+- Notifications, hub publish, and Valkey publish are best-effort and must never fail the primary write; search/messaging init degrades with warnings.
+
+**Errors** (`flora-core/src/error.rs` is canonical): body `{"error": ..., "message": ...}` plus `field` on validation and `size`/`max` on file-too-large. `Error::from_sqlx` maps `23505` → `DuplicateEntry` (409), `23503` → `Database` (500), `RowNotFound` → `Database`. `ServiceUnavailable` renders a **sanitized** 503 (internal detail never leaks). Cross-org workspace selector → 422 (above); duplicate/invalid input → 409; missing org/workspace context → 400.
+
+**Config**: exactly eight Figment sections — `app`, `hitl`, `bootstrap`, `database`, `oidc`, `storage`, `search`, `messaging`; env prefix `FLORA_`, nesting via `__` (e.g. `FLORA_DATABASE__POSTGRES_URL`). Only defaults + environment are merged — the `config/mod.rs` docstring claiming `.env`/YAML loading is stale. Unknown keys are ignored. CORS entries must be exact `scheme://host[:port]`; `*` rejected, credentials disabled. `FLORA_HITL__HMAC_SECRET` ≥32 chars when set; empty disables HITL. Client IP trusts forwarding headers only when `FLORA_APP__TRUSTED_PROXY_HOPS` counts the proxies in front (default 0 = peer-only, fail-closed).
+
+**Rate limiting**: one in-process `RateLimiterState` per node — with Valkey it shares atomic `INCR`+`EXPIRE` counters (`ratelimit:*`) behind a 100 ms timeout and 5 s cooldown, else an in-memory sliding window pruned at `IN_MEMORY_PRUNE_THRESHOLD` (live buckets never evicted).
+
+**Frontend**: runtime config resolves `globalThis.__FLORA_CONFIG__.apiBaseUrl` → `VITE_API_URL` → `http://localhost:3000` (`apps/frontend/src/lib/api/client.ts`); `docker-entrypoint.sh` regenerates `config.js` at container start — never assume a baked static config. UI errors go through `backendErrorMessage()`/`apiErrorMessage()` from `$lib/i18n`; never surface raw backend strings.
+
+## Commands
+
+Rust gate, in CI order (`.github/workflows/rust.yml` `rust-build`):
 
 ```bash
-# Rust gate — exact CI order in rust-build. Before fmt it runs
-# check_ci_path_policy.py, check_ci_canaries.py and check_ci_canaries.py
-# --self-test; the gate-proof status is published only as the last step:
+python3 scripts/ci/check_ci_path_policy.py
+python3 scripts/ci/check_ci_canaries.py && python3 scripts/ci/check_ci_canaries.py --self-test
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check bans licenses sources
 cargo build --workspace && cargo test --workspace
-python3 scripts/ci/check_gate_integrity.py             # authoritative merge oracle
-python3 scripts/ci/check_deploy_workflows.py
-python3 scripts/ci/check_deploy_workflows.py --self-test
-cargo run -p flora-api
-
-docker compose up -d                                    # Postgres 18 only (default)
-docker compose --profile realtime up -d                 # + Valkey
-docker compose --profile search up -d                   # + Meilisearch
-# No app services in Compose — run the API with cargo, the web via apps/frontend.
+python3 scripts/ci/check_gate_integrity.py            # authoritative merge-gate oracle
+python3 scripts/ci/check_gate_integrity.py --remote   # local-only extra: live branch protection (needs gh + network); CI runs without the flag
+python3 scripts/ci/check_deploy_workflows.py && python3 scripts/ci/check_deploy_workflows.py --self-test
+cargo run -p flora-api                                # local dev only, not a CI step
 ```
 
-DB contracts (PostgreSQL 18 required — init migration uses `uuidv7()`):
+DB contracts need PostgreSQL 18 (`uuidv7()` in the init migration) and **both** env vars; a zero-match filtered `cargo test` still exits 0, hence the floors below:
 
 ```bash
+docker compose up -d postgres                          # default profile: Postgres 18 only
+docker compose --profile realtime up -d                # + Valkey (required by the ratelimit leg)
+docker compose --profile search up -d                  # + Meilisearch
 export FLORA_DATABASE__POSTGRES_URL='postgres://postgres:postgres@127.0.0.1:5432/flora'
 export DATABASE_URL="$FLORA_DATABASE__POSTGRES_URL"
 cargo test -p flora-tests 'contract::tasks::db::db_' -- --ignored --test-threads=1
-# ratelimit leg additionally needs VALKEY_URL + a Valkey service (as in CI db-tests).
 ```
 
-Frontend (from `apps/frontend`; CI uses Bun frozen, Docker uses npm — see below).
-The required `frontend-build` job in `.github/workflows/ci.yml` runs exactly
-`check → lint → test:unit --project server → build`:
+Load validation (spec 210): `scripts/load/README.md` — fail-closed k6 harness; real 2 vCPU/4 GB runs require an off-box generator and stay `[NV]` until executed on a Seed-class host.
+
+Frontend (from `apps/frontend`; read its `AGENTS.md` for browser baseline, Bun-vs-npm lockfiles, pinned `modern-web-guidance` skill, telemetry opt-out):
 
 ```bash
-bun install --frozen-lockfile
-bun run check && bun run lint
-bun run test:unit -- --run --project server   # only required Vitest project
-bun run test:unit -- --run --project server tests/unit/jwt.test.ts  # single unit file
+bun install --frozen-lockfile && bun run check && bun run lint
+bun run test:unit -- --run --project server   # only required CI project
 bun run build
-bun run test:e2e                              # Playwright; needs PG + psql (below)
-bun run test:e2e -- tests/e2e/seed-flow.e2e.ts  # single spec (boots API + web itself)
+bun run test:e2e
 ```
+
+## Conventions
+
+- **Rust**: `thiserror::Error` in libraries, `anyhow` at process boundaries / `AppState::new`; always `Result<T, E>`. IDs via `Uuid::now_v7()`, lowercase emails. Workspace lints deny `unsafe_code`, `missing_docs`, `unwrap_used`, `expect_used`, `panic`, `todo`, fully `pedantic`, and `allow_attributes` — use narrow `#[expect(clippy::lint, reason = "...")]`, never bare `#[allow]`. No `rustfmt.toml`/`clippy.toml`. Migrations are append-only; a schema change also needs matching model, repository, contracts, and gate floors.
+- **DI/layers**: `AppState` exposes concrete `Arc<XService>` fields plus optional capabilities (`search_service`, `messaging_service`, `valkey`, `oidc_transactions`, `realtime_hub`); trait objects are locals inside `AppState::new` (returns `anyhow::Result<Self>`). `Pg<Domain>Repository` implements `<Domain>Repository`; services are `<Domain>Service`; routes expose `create_<domain>_router()`.
+- **Frontend**: Svelte 5 runes forced by `vite.config.ts` — no `export let`, no `on:click`; use runes, `onclick`, `cn()` from `$lib/utils`, `@lucide/svelte`, strict TS props/returns. Strings via `t['chave']`. **PRs that change UI/UX/design/interface must embed before/after screenshots in the PR body** (operator rule, cycle 218): capture from the real running app (pre-change build for "before" when the surface is new), version the PNGs under `.specify/validations/<slug>/captures/`, and embed them in the PR body via absolute raw URLs (`https://raw.githubusercontent.com/<owner>/<repo>/<head-branch>/<path>`) — never `blob/<branch>/…` URLs, which serve HTML and render as broken images (404s observed in #819, fixed in cycle 219); local-only `/tmp` evidence does not count.
+- **SDD/Git**: assessment → research → `decision.md` (`Veredito: go`, R1) → `specs/NNN-slug/{spec,plan,tasks,checklist,analyze,converge}.md` → implement → `.specify/validations/NNN-slug/validate.md` (R4) → `.specify/releases/NNN-slug/release.md` (R7). Bugs: `.specify/bugs/<slug>/{assessment,fix,test}.md`; decisions: `docs/adr/000N-slug.md`. Conventional Commits (usually pt-BR), explicit `git add <file>` (never `.`/`-A`), one file per commit, no force-push; branches `feature/NNN-slug` or `username/task-description`.
+- **Governance**: green required checks allow autonomous merge to `dev` (ADR-0003), oracle = `check_gate_integrity.py`. `dev→main`, releases/tags, protection/CODEOWNERS, secrets, and deploy credentials stay human/SE-gated. Never weaken a gate, floor, timeout, or protection to get green. Evidence is dated append-only: `[EV]` observed, `[NV]` not validated (remote/CI/prod), `[INF]` inference; corrections are new entries, never rewrites.
 
 ## Testing traps
 
-- `cargo test --workspace` does **not** run the 15 ignored DB contract modules
-  in `flora-tests/src/contract/` (9 non-DB integration modules do run), and a
-  zero-match filtered run still exits 0 — hence the floors. Adding/removing an
-  ignored test requires updating the `run_leg` floors in `.github/workflows/rust.yml`
-  **and** `FLOORS` in `scripts/ci/check_gate_integrity.py` together; let that
-  script's dynamic `--ignored --list` count be the oracle (15 legs, 156 total today).
-  `flora-tests/src/holdout/` is different: `#[cfg(test)]`, 15 tests, not
-  `#[ignore]`d and not a `FLOORS` leg — don't add it to the DB floors.
-- Editing `rust.yml` path filters or advisory `if:` conditions also requires
-  syncing the versioned `shared` set in `scripts/ci/ci-path-policy.json` and
-  passing `check_ci_path_policy.py` + `check_ci_canaries.py --self-test`
-  (both run before fmt in `rust-build`). Required jobs must never gain a
-  `changes` gate, a job/step `if:` (only PR-only `dependency-review` may have
-  one), or `continue-on-error` — the canaries and gate oracle fail on exactly
-  that; advisory jobs (`e2e-browser`, `supply-chain-vet`) are the only
-  path-gated ones.
-- DB contracts share the env DB with unique fixtures (`Uuid::now_v7()`, random
-  emails/slugs/jtis); bootstrap contracts create/drop a fresh temp DB per test.
-- Frontend: Vitest `expect.requireAssertions` is on; `server` (node) is the
-  required CI project, `client` (headless Chromium) is advisory. Playwright
-  (`tests/e2e/*.e2e.ts`): `seed.setup.ts` applies `dev-seed.sql` +
-  `scripts/dev-smoke-session.sql` via `psql` and mints auth with the
-  `dev-mint`-gated `flora-core/src/bin/flora-mint-session.rs` CLI
-  (`cargo build -p flora-core --bin flora-mint-session --features dev-mint`;
-  `playwright/global-setup.ts` builds it, `seed.setup.ts` runs it), validated
-  against `GET /api/v1/organizations`. `playwright.config.ts` boots the API via
-  `cargo run -q -p flora-api` and the web via **`npm` run build/preview**
-  (not Bun) on `127.0.0.1:4173`. Keep `retries: 0, workers: 1` —
-  `select-organization` revokes the injected `jti` and rotates the session.
-  `seed-flow.e2e.ts` runs axe WCAG 2.2 AA and fails on any finding. E2E CI is advisory.
-- No root `verify.sh`, root lefthook, or nextest config in this repo (only
-  `apps/frontend/lefthook.yml` — a single svelte-check pre-commit hook, inert
-  unless lefthook is installed); no coverage threshold.
+- **Gate floors are dynamic**: the oracle runs `cargo test -p flora-tests -- --ignored --list` and matches each `run_leg <label> <filter> <floor>` in `rust.yml` against `FLOORS` in `scripts/ci/check_gate_integrity.py` (currently 15 legs / 162 contracts — re-derive, don't trust a copied number). Adding/removing an ignored test requires updating `rust.yml`, `FLOORS`, and the expected count, or the oracle fails.
+- **DB contracts** (`flora-tests/src/contract/*.rs`, 15 modules): `#[ignore = "requires Postgres; ..."]`, run `--ignored --test-threads=1` with both env vars set. Most share the env DB with unique fixtures (`Uuid::now_v7()`, random emails/slugs/jtis); bootstrap contracts create/drop a fresh temporary database per test.
+- **Non-DB integration** (9 modules: `cross_story, files, messaging, notifications, rbac, registration, search, tasks, workspace`) run under plain `cargo test`.
+- **Required CI checks**: `frontend-build` (`ci.yml`), `rust-build`, `db-tests`, `dependency-review` (PR-only) in `rust.yml`. Advisory: `e2e-browser`, `supply-chain-vet` (cargo-vet), OSV scan, branch-protection audit. The four Coolify deploy workflows are branch-guarded and fail closed on missing webhooks (`workflow_dispatch` is the manual backup); `mirror-to-forgejo.yml` is not required.
+- **Frontend tests**: Vitest `server` project (node) is the only required one (`expect.requireAssertions: true`); `client` (headless Chromium) is advisory. Playwright E2E (`tests/e2e/*.e2e.ts`) applies `dev-seed.sql` + `scripts/dev-smoke-session.sql`, mints auth with `flora-mint-session --features dev-mint`, validates against `GET /api/v1/organizations`; `retries: 0`, `workers: 1`, `forbidOnly` in CI because `select-organization` revokes the injected `jti`. Its web server runs `npm run build/preview` internally even under Bun. `seed-flow.e2e.ts` runs axe WCAG 2.2 AA and fails on any finding.
+- No coverage threshold exists. Green local checks never prove remote/CI/deploy status — record remote state as `[NV]`.
 
-## Code conventions (non-default parts)
+## Pointers (non-obvious files)
 
-- Lints are workspace-denied (see root `Cargo.toml`): `unsafe_code`,
-  `missing_docs`, `unwrap_used`, `expect_used`, `panic`, `todo`,
-  `allow_attributes`, clippy `all`+`pedantic` deny / `nursery` warn. Use narrow
-  `#[expect(clippy::lint, reason = "...")]` (test modules scope `expect_used`
-  the same way); never a bare `#[allow]`. No `rustfmt.toml`/`clippy.toml`.
-- Libraries use `thiserror`, process boundaries/`AppState::new` use `anyhow`;
-  always `Result<T,E>`. IDs via `Uuid::now_v7()`, emails lowercased, SQLx calls
-  end `.bind(...).await.map_err(Error::from_sqlx)`.
-- Errors: canonical `flora_core::Error` → `{"error","message"}` (+`field` on
-  validation, `size`/`max` on file-too-large). Read `flora-core/src/error.rs`
-  for the status mapping instead of inventing codes (`from_sqlx`: 23505→duplicate,
-  23503/RowNotFound→database).
-- Migrations are append-only; a schema change also needs matching model,
-  repository, DB contracts, and gate floors. Tenant writes go through
-  `begin_tenant`/`TenantTx` (`*_in_tx` repository methods share the connection/GUC).
-- Layers: `Pg<Domain>Repository` implements `<Domain>Repository`; services are
-  `<Domain>Service` exposed as concrete `Arc<XService>` on `AppState` (trait
-  objects stay local to `AppState::new`); routes expose `create_<domain>_router()`.
-- Frontend: Svelte 5 runes are forced by `apps/frontend/vite.config.ts` — no
-  `export let`/`on:click`; use `onclick`, `cn()` from `$lib/utils`,
-  `@lucide/svelte`, strict TS props/returns. UI copy is pt-BR via `t['chave']`
-  (`$lib/i18n/pt-BR.ts`, English only for technical terms); surface errors via
-  `backendErrorMessage()`/`apiErrorMessage()` from `$lib/i18n`, never raw backend text.
+- `.specify/memory/constitution.md`, `docs/adr/0003-*.md` — governance and the merge rule.
+- `scripts/ci/check_gate_integrity.py`, `scripts/ci/check_deploy_workflows.py`, `scripts/deploy/check_endpoints.py` — merge-gate oracle, deploy-contract guard, read-only live preflight.
+- `flora-core/src/{error,config/mod,rls}.rs`, `flora-core/src/migrations/sql/20240818000001_init_schema.sql`, `.../20261206000500_tenant_isolation_rls.sql`, `.../20261210000001_notes_tenant_isolation.sql` — errors, config, tenant GUC, PG18 `uuidv7()` schema, FORCE RLS (incl. the later notes table).
+- `flora-api/src/{main,routes/mod,extractors/auth,tenant,state/app_state,realtime}.rs` — startup chain, route map, session authority, BOLA guards, DI wiring, hub.
+- `apps/frontend/{vite.config.ts,docker-entrypoint.sh,playwright.config.ts,playwright/global-setup.ts,src/lib/api/client.ts}` + `apps/frontend/AGENTS.md` — runes/Vitest config, runtime `config.js` generation, E2E servers/session minting, API origin resolution; MWG pin and lockfile rules.
+- Release tags `vX.Y.Z` assert via `cargo metadata` that all crates (inheriting the workspace version) share one version; the release workflow SBOMs and drafts. No root `verify.sh`, nextest, or coverage tool. `deny.toml` + `supply-chain/` hold the crates.io-only, license-allowlisted policy; both `bun.lock` and `package-lock.json` must stay in sync when frontend deps change.
 
-## Toolchain & runtime quirks
+## Consolidação 2026-12-12 (herança do checkout `dev@492bed37e0`)
 
-- Rust 1.98.1 / edition 2024 / resolver 3, pinned redundantly in root
-  `Cargo.toml` (`package.rust-version`), CI, and `Dockerfile`; there is **no**
-  `rust-toolchain` file. All six manifests use `version.workspace = true` —
-  bump only `workspace.package.version`; the release workflow asserts lockstep.
-- Frontend: Bun in CI (`oven-sh/setup-bun`, floating `latest`,
-  `bun install --frozen-lockfile`) but `npm ci` on `node:22-alpine` in Docker
-  (`engine-strict=true`); `engines.node >=22.20.0`. Both `bun.lock` and
-  `package-lock.json` are tracked — regenerate both from the same `package.json`
-  on any dependency change. SvelteKit config lives in `vite.config.ts`
-  (no `svelte.config.*`). Read `apps/frontend/AGENTS.md` for the
-  `baseline widely available` browser floor and the vendored
-  `modern-web-guidance` skill pin/telemetry rules — never use `@latest` forms.
-- Runtime config is injected, not baked: `apps/frontend/docker-entrypoint.sh`
-  renders `config.js` (both build locations) from `FLORA_API_BASE_URL` at
-  container start, drops stale `.br/.gz` variants, and patches the adapter-node
-  asset table in the same process before importing `build/index.js`. Client
-  resolution: `globalThis.__FLORA_CONFIG__.apiBaseUrl` → `VITE_API_URL` → `http://localhost:3000`.
-- Supply chain: `cargo deny check bans licenses sources` per `deny.toml`
-  (crates.io only); `cargo-vet` data in `supply-chain/` is an advisory CI gate.
-- Required checks: `frontend-build`, `rust-build`, `db-tests`, `dependency-review`
-  (PR-only). Advisory: `e2e-browser`, `supply-chain-vet`. The four Coolify deploy
-  workflows are branch-guarded, fail-closed on missing webhooks, and require an
-  exact gate-proof step — run `check_deploy_workflows.py` before editing them.
+Preserved from the local session that was consolidated into this tree (each item re-verified against the merged code):
 
-## Git, SDD, evidence
-
-- TDD + Spec-Driven Development per `.specify/memory/constitution.md`:
-  intake → research → `decision.md` (`Veredito: go`) → `specs/NNN-slug/` →
-  implement → `.specify/validations/NNN-slug/validate.md` → release record.
-  Bugs: `.specify/bugs/<slug>/`; decisions: `docs/adr/000N-slug.md`.
-- Conventional Commits (usually pt-BR), **one file per commit**, explicit
-  `git add <file>` (never `.`/`-A`), no force-push; branch `username/task-description`.
-- Green required checks + gate oracle = autonomous merge to `dev` allowed
-  (ADR-0003). `dev→main` promotion, releases/tags, branch protection, secrets,
-  and deploy credentials stay human/SE-gated. Never weaken a gate, floor,
-  timeout, or protection to get green.
-- Evidence is append-only and dated: `[EV]` observed, `[NV]` not validated
-  (remote/CI/production), `[INF]` inference. Corrections are new entries, never
-  rewrites. A green local run never proves remote state — record it `[NV]`.
+- `flora-tests/src/holdout/` is `#[cfg(test)]`, not `#[ignore]`d and not a `FLOORS` leg — don't add it to the DB floors.
+- Editing `rust.yml` path filters or advisory `if:` conditions also requires syncing the versioned `shared` set in `scripts/ci/ci-path-policy.json`; required jobs must never gain a `changes` gate, an extra job/step `if:` (only PR-only `dependency-review` may have one), or `continue-on-error` — the canaries fail on exactly that.
+- Focused tests: `bun run test:unit -- --run --project server tests/unit/jwt.test.ts` (single file) and `bun run test:e2e -- tests/e2e/seed-flow.e2e.ts` (single spec; Playwright boots API + web itself).
+- Session minter lives at `flora-core/src/bin/flora-mint-session.rs` (`--features dev-mint`); `apps/frontend/playwright/global-setup.ts` builds it and `seed.setup.ts` runs it.
+- No root lefthook: only `apps/frontend/lefthook.yml` (single svelte-check pre-commit hook, inert unless lefthook is installed).
+- At consolidation time the `FLOORS` dict in `check_gate_integrity.py` summed **167**, not the 162 copied above — the dynamic oracle wins; always re-derive.

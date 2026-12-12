@@ -119,6 +119,29 @@ impl PgMessageRepository {
         Ok(messages)
     }
 
+    /// Lists every active message of one channel for export, without pagination.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn list_all_for_export_in_tx(
+        executor: &mut PgConnection,
+        channel_id: Uuid,
+    ) -> Result<Vec<Message>> {
+        let messages = sqlx::query_as::<_, Message>(
+            "SELECT id, channel_id, organization_id, sender_id, content, thread_id,
+                    is_edited, is_deleted, created_at, updated_at
+             FROM messages
+             WHERE channel_id = $1 AND is_deleted = false
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(channel_id)
+        .fetch_all(&mut *executor)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(messages)
+    }
+
     /// Creates a message through an already tenant-bound transaction executor.
     ///
     /// # Errors

@@ -11,8 +11,10 @@ use uuid::Uuid;
 
 use flora_core::error::{Error, Result};
 use flora_core::models::Permission;
-use flora_core::repositories::{PgMembershipRepository, PgRoleRepository, PgWorkspaceRepository};
-use flora_core::traits::{MembershipRepository, WorkspaceRepository};
+use flora_core::repositories::{
+    PgMembershipRepository, PgOrganizationRepository, PgRoleRepository, PgWorkspaceRepository,
+};
+use flora_core::traits::{MembershipRepository, OrganizationRepository, WorkspaceRepository};
 
 use crate::state::AppState;
 
@@ -43,6 +45,37 @@ pub async fn ensure_session_member(state: &AppState, org_id: Uuid, user_id: Uuid
         ));
     }
     Ok(())
+}
+
+/// Resolve a verified identity-provider organization id to a Flora tenant.
+///
+/// The provider org id is a *selector*, never proof: it only resolves when an
+/// organization maps it (`organizations.idp_org_id`) **and** a membership row
+/// proves the user belongs to that organization. Unmapped, blank, and
+/// non-member cases all return `None` without disclosing which condition
+/// failed, so the caller falls back to a pre-selection session.
+///
+/// # Errors
+///
+/// Returns the database error when either lookup itself fails.
+pub async fn resolve_idp_tenant_org(
+    state: &AppState,
+    user_id: Uuid,
+    idp_org_id: &str,
+) -> Result<Option<Uuid>> {
+    let idp_org_id = idp_org_id.trim();
+    if idp_org_id.is_empty() {
+        return Ok(None);
+    }
+    let org_repo = PgOrganizationRepository::new((*state.db_pool).clone());
+    let Some(org) = org_repo.find_by_idp_org_id(idp_org_id).await? else {
+        return Ok(None);
+    };
+    let membership_repo = PgMembershipRepository::new((*state.db_pool).clone());
+    let membership = membership_repo
+        .find_by_user_and_organization(user_id, org.id)
+        .await?;
+    Ok(membership.is_some().then_some(org.id))
 }
 
 /// Ensure `workspace_id` belongs to `org_id` (the session-verified organization).

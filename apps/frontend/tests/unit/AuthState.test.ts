@@ -28,6 +28,17 @@ describe('AuthState', () => {
 		expect(state.isSessionLocked).toBe(false);
 	});
 
+	it('should clear workspace on fresh login', () => {
+		const state = new AuthState();
+		state.login('token123', { name: 'Luis' }, 'org-1');
+		state.setWorkspace('ws-old');
+
+		state.login('token456', { name: 'Luis' }, 'org-2');
+
+		expect(state.workspaceId).toBeNull();
+		expect(state.organizationId).toBe('org-2');
+	});
+
 	it('should set organization, rotate token, clear workspace and invalidated flags', () => {
 		const state = new AuthState();
 		state.login('pre-token', { id: 'u1' }, null);

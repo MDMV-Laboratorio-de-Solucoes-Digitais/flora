@@ -126,17 +126,17 @@ pub struct TaskResponse {
     pub created_at: String,
 }
 
-/// One skipped CSV row and why it was skipped.
+/// One skipped import row/item and why it was skipped.
 #[derive(Debug, Serialize)]
 pub struct TaskImportError {
-    /// 1-based CSV record number (the header is record 1); a quoted newline
-    /// inside a field does not advance it.
+    /// 1-based position: CSV record number (the header is record 1; a quoted
+    /// newline inside a field does not advance it) or JSON item index.
     pub line: usize,
     /// Human-readable reason.
     pub message: String,
 }
 
-/// Result of a CSV import.
+/// Result of a task import (CSV or JSON).
 #[derive(Debug, Serialize)]
 pub struct TaskImportSummary {
     /// Rows created.
@@ -151,6 +151,11 @@ pub struct TaskImportSummary {
 pub fn create_tasks_router() -> Router<AppState> {
     Router::new()
         .route("/export", get(export_tasks))
+        .route(
+            "/import/json",
+            // Same in-memory cap as the CSV import (spec 198).
+            post(import_tasks_json).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
+        )
         .route(
             "/import",
             // The CSV is parsed in memory; cap the request far above the axum
@@ -687,11 +692,76 @@ async fn export_tasks(
     Ok(response)
 }
 
+/// One validated import row/item, ready to create (shared by CSV and JSON).
+struct ValidatedImportRow {
+    title: String,
+    description: Option<String>,
+    status: TaskStatus,
+    assignee_id: Option<Uuid>,
+}
+
+/// Validates one import row/item. `title` and `description` arrive already
+/// trimmed (and formula-restored for CSV); `status_raw` is the trimmed raw
+/// status or `None`. Error strings match the original CSV import messages.
+fn validate_import_row(
+    title: &str,
+    description: Option<String>,
+    status_raw: Option<&str>,
+    assignee_id: Option<Uuid>,
+) -> std::result::Result<ValidatedImportRow, String> {
+    if title.is_empty() {
+        return Err("title is required".to_string());
+    }
+    if title.chars().count() > 255 {
+        return Err("title exceeds 255 characters".to_string());
+    }
+    if description
+        .as_deref()
+        .is_some_and(|value| value.chars().count() > 5000)
+    {
+        return Err("description exceeds 5000 characters".to_string());
+    }
+    let status = match status_raw {
+        Some(raw) => TaskStatus::from_str(raw)?,
+        None => TaskStatus::Todo,
+    };
+    Ok(ValidatedImportRow {
+        title: title.to_string(),
+        description,
+        status,
+        assignee_id,
+    })
+}
+
+/// One item of a JSON task import request (spec 198).
+#[derive(Debug, Deserialize)]
+pub struct ImportTaskItem {
+    /// The task title.
+    pub title: String,
+    /// Optional task description.
+    pub description: Option<String>,
+    /// Optional status (`PascalCase` name, as in CSV; default `Todo`).
+    pub status: Option<String>,
+    /// Optional assignee user ID (org member; import guards apply, spec 204).
+    pub assignee_id: Option<Uuid>,
+}
+
+/// JSON task import request body (spec 198).
+#[derive(Debug, Deserialize)]
+pub struct ImportTasksJsonRequest {
+    /// Target workspace (validated against the session organization).
+    pub workspace_id: Uuid,
+    /// Items to import with the same per-item semantics as the CSV import.
+    pub tasks: Vec<ImportTaskItem>,
+}
+
 /// `POST /api/v1/tasks/import` — Creates tasks from a multipart CSV file.
 ///
 /// Required form fields: `workspace_id` and `file`. The CSV header must contain
-/// `title`; `description` and `status` are optional. Invalid rows are reported
-/// per line and do not abort the valid ones.
+/// `title`; `description` and `status` are optional. An optional `assignee_id`
+/// form field defaults the assignee of rows without one (spec 206, mirroring
+/// the JSON import picker). Invalid rows are reported per line and do not
+/// abort the valid ones.
 #[expect(
     clippy::too_many_lines,
     reason = "multipart parsing, per-row validation and the tenant write share one error path"
@@ -708,6 +778,7 @@ async fn import_tasks(
     let user_id = auth.user_id;
 
     let mut workspace_id = None;
+    let mut form_assignee_id = None;
     let mut file_bytes = None;
     while let Some(field) = multipart
         .next_field()
@@ -727,6 +798,17 @@ async fn import_tasks(
                     Some(Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
                         field: "workspace_id".to_string(),
                         message: "workspace_id must be a valid UUID".to_string(),
+                    })?);
+            }
+            Some("assignee_id") => {
+                let text = field.text().await.map_err(|e| Error::Validation {
+                    field: "assignee_id".to_string(),
+                    message: format!("invalid assignee_id: {e}"),
+                })?;
+                form_assignee_id =
+                    Some(Uuid::parse_str(text.trim()).map_err(|_| Error::Validation {
+                        field: "assignee_id".to_string(),
+                        message: "assignee_id must be a valid UUID".to_string(),
                     })?);
             }
             Some("file") => {
@@ -787,72 +869,218 @@ async fn import_tasks(
         })?;
         let description_index = column("description");
         let status_index = column("status");
+        let assignee_index = column("assignee_id");
 
         let mut summary = TaskImportSummary {
             imported: 0,
             skipped: 0,
             errors: Vec::new(),
         };
+        let mut checked_assignees: std::collections::HashSet<Uuid> =
+            std::collections::HashSet::new();
         for (offset, row) in records.iter().enumerate().skip(1) {
             let line = offset + 1;
             if row.iter().all(|value| value.trim().is_empty()) {
                 continue;
             }
-            let title =
-                csv::restore_formula(row.get(title_index).map_or("", String::as_str)).trim();
-            if title.is_empty() {
-                summary.skipped += 1;
-                summary.errors.push(TaskImportError {
-                    line,
-                    message: "title is required".to_string(),
-                });
-                continue;
-            }
-            if title.chars().count() > 255 {
-                summary.skipped += 1;
-                summary.errors.push(TaskImportError {
-                    line,
-                    message: "title exceeds 255 characters".to_string(),
-                });
-                continue;
-            }
+            let title = csv::restore_formula(row.get(title_index).map_or("", String::as_str));
             let description = description_index
                 .and_then(|index| row.get(index))
                 .map(|value| csv::restore_formula(value))
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(ToString::to_string);
-            if description
-                .as_deref()
-                .is_some_and(|value| value.chars().count() > 5000)
-            {
-                summary.skipped += 1;
-                summary.errors.push(TaskImportError {
-                    line,
-                    message: "description exceeds 5000 characters".to_string(),
-                });
-                continue;
-            }
-            let status = match status_index
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty());
+            let status_raw = status_index
                 .and_then(|index| row.get(index))
                 .map(|value| value.trim())
-                .filter(|value| !value.is_empty())
-            {
-                Some(raw) => match TaskStatus::from_str(raw) {
-                    Ok(status) => status,
+                .filter(|value| !value.is_empty());
+            let assignee_raw = assignee_index
+                .and_then(|index| row.get(index))
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty());
+            let mut assignee_id = None;
+            if let Some(raw) = assignee_raw {
+                if let Ok(parsed) = Uuid::parse_str(raw) {
+                    assignee_id = Some(parsed);
+                } else {
+                    summary.skipped += 1;
+                    summary.errors.push(TaskImportError {
+                        line,
+                        message: format!("invalid assignee_id: {raw}"),
+                    });
+                    continue;
+                }
+            }
+            // Rows without a column assignee fall back to the form field
+            // (spec 206); an explicit cell value always wins.
+            let assignee_id = assignee_id.or(form_assignee_id);
+            let validated =
+                match validate_import_row(title.trim(), description, status_raw, assignee_id) {
+                    Ok(validated) => validated,
                     Err(message) => {
                         summary.skipped += 1;
                         summary.errors.push(TaskImportError { line, message });
                         continue;
                     }
-                },
-                None => TaskStatus::Todo,
+                };
+
+            // Assignee guards mirror create_task (spec 204): org membership
+            // always; task:assign permission when assigning to someone else.
+            // A guard failure is an authorization error, aborting the import.
+            if let Some(assignee_id) = validated.assignee_id
+                && checked_assignees.insert(assignee_id)
+            {
+                ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+                if assignee_id != user_id {
+                    ensure_any_permission_in_tx(
+                        &state,
+                        tenant.executor(),
+                        org_id,
+                        user_id,
+                        TASK_ASSIGN_PERMISSIONS,
+                    )
+                    .await?;
+                }
+            }
+
+            let mut task = Task::new(workspace_id, org_id, user_id, &validated.title);
+            task.description = validated.description;
+            task.status = validated.status;
+            task.assignee_id = validated.assignee_id;
+            let _ = PgTaskRepository::create_in_tx(tenant.executor(), &task).await?;
+            if let Some(assignee_id) = task.assignee_id
+                && let Err(e) = maybe_notify_task_assignment_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    None,
+                    Some(assignee_id),
+                    user_id,
+                    task.id,
+                )
+                .await
+            {
+                tracing::warn!(
+                    error = %e,
+                    task_id = %task.id,
+                    assignee_id = %assignee_id,
+                    "Failed to create task assignment notification"
+                );
+            }
+            summary.imported += 1;
+        }
+        Ok(Json(summary))
+    }
+    .await;
+
+    finish_tenant_tx(tenant, outcome).await
+}
+
+/// `POST /api/v1/tasks/import/json` — Creates tasks from a JSON body (spec 198).
+///
+/// Same guards and per-item semantics as the CSV import: invalid items are
+/// skipped and reported in the summary; valid ones are created in the same
+/// tenant transaction. Unlike CSV, titles are NOT formula-restored (the
+/// `'=...` escape is a spreadsheet concern, not a JSON one).
+async fn import_tasks_json(
+    State(state): State<AppState>,
+    auth: AuthExtractor,
+    Json(req): Json<ImportTasksJsonRequest>,
+) -> Result<Json<TaskImportSummary>> {
+    let org_id = auth.require_org().map_err(|(_s, m)| Error::Validation {
+        field: "organization_id".to_string(),
+        message: m,
+    })?;
+    let user_id = auth.user_id;
+    let workspace_id = req.workspace_id;
+
+    let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
+    let outcome = async {
+        require_member_in_tx(tenant.executor(), user_id, org_id).await?;
+        ensure_workspace_in_org_in_tx(&state, tenant.executor(), org_id, workspace_id).await?;
+        ensure_any_permission_in_tx(
+            &state,
+            tenant.executor(),
+            org_id,
+            user_id,
+            TASK_WRITE_PERMISSIONS,
+        )
+        .await?;
+
+        let mut summary = TaskImportSummary {
+            imported: 0,
+            skipped: 0,
+            errors: Vec::new(),
+        };
+        let mut checked_assignees: std::collections::HashSet<Uuid> =
+            std::collections::HashSet::new();
+        for (offset, item) in req.tasks.iter().enumerate() {
+            let line = offset + 1;
+            let description = item
+                .description
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(ToString::to_string);
+            let status_raw = item
+                .status
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let validated = match validate_import_row(
+                item.title.trim(),
+                description,
+                status_raw,
+                item.assignee_id,
+            ) {
+                Ok(validated) => validated,
+                Err(message) => {
+                    summary.skipped += 1;
+                    summary.errors.push(TaskImportError { line, message });
+                    continue;
+                }
             };
 
-            let mut task = Task::new(workspace_id, org_id, user_id, title);
-            task.description = description;
-            task.status = status;
+            // Assignee guards mirror create_task (spec 204): org membership
+            // always; task:assign permission when assigning to someone else.
+            // A guard failure is an authorization error, aborting the import.
+            if let Some(assignee_id) = validated.assignee_id
+                && checked_assignees.insert(assignee_id)
+            {
+                ensure_user_in_org_in_tx(&state, tenant.executor(), org_id, assignee_id).await?;
+                if assignee_id != user_id {
+                    ensure_any_permission_in_tx(
+                        &state,
+                        tenant.executor(),
+                        org_id,
+                        user_id,
+                        TASK_ASSIGN_PERMISSIONS,
+                    )
+                    .await?;
+                }
+            }
+
+            let mut task = Task::new(workspace_id, org_id, user_id, &validated.title);
+            task.description = validated.description;
+            task.status = validated.status;
+            task.assignee_id = validated.assignee_id;
             let _ = PgTaskRepository::create_in_tx(tenant.executor(), &task).await?;
+            if let Some(assignee_id) = task.assignee_id
+                && let Err(e) = maybe_notify_task_assignment_in_tx(
+                    tenant.executor(),
+                    org_id,
+                    None,
+                    Some(assignee_id),
+                    user_id,
+                    task.id,
+                )
+                .await
+            {
+                tracing::warn!(
+                    error = %e,
+                    task_id = %task.id,
+                    assignee_id = %assignee_id,
+                    "Failed to create task assignment notification"
+                );
+            }
             summary.imported += 1;
         }
         Ok(Json(summary))

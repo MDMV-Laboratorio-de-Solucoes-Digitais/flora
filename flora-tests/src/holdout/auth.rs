@@ -26,9 +26,10 @@ fn no_db_state(config: &Config) -> anyhow::Result<flora_api::state::AppState> {
 /// `/auth/login` must bind the one-time `state` to the browser via an
 /// HttpOnly/SameSite cookie; returning `state` only in JSON enables login CSRF.
 #[tokio::test]
-#[ignore = "holdout: login returns state in JSON without a browser-binding cookie"]
 async fn holdout_auth_login_binds_state_to_http_only_cookie() -> anyhow::Result<()> {
-    let config = Config::default();
+    let idp = MockOidcIdpServer::start("flora@holdout.test", "holdout-secret").await?;
+    let mut config = Config::default();
+    idp.issuer_url().clone_into(&mut config.oidc.issuer_url);
     let state = no_db_state(&config)?;
     let router = Router::new()
         .nest("/auth", create_auth_router())
@@ -71,10 +72,10 @@ async fn holdout_auth_login_binds_state_to_http_only_cookie() -> anyhow::Result<
 /// A callback whose `state` was not issued to this browser (no cookie) must be
 /// rejected before any code exchange.
 #[tokio::test]
-#[ignore = "holdout: callback consumes state without checking a browser cookie"]
 async fn holdout_auth_callback_requires_state_cookie() -> anyhow::Result<()> {
+    let idp = MockOidcIdpServer::start("flora@holdout.test", "holdout-secret").await?;
     let mut config = Config::default();
-    "http://127.0.0.1:1".clone_into(&mut config.oidc.issuer_url);
+    idp.issuer_url().clone_into(&mut config.oidc.issuer_url);
     let state = no_db_state(&config)?;
     let router = Router::new()
         .nest("/auth", create_auth_router())
@@ -112,7 +113,7 @@ async fn holdout_auth_callback_requires_state_cookie() -> anyhow::Result<()> {
 
 /// Refresh must rotate the session identity and reject replay of the old token.
 #[tokio::test]
-#[ignore = "holdout: refresh reissues the same jti and never detects reuse"]
+#[ignore = "holdout + requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
 async fn holdout_auth_refresh_rotates_jti_and_rejects_reuse() -> anyhow::Result<()> {
     let (state, config) = db_state().await?;
     let tenant = seed_tenant(&state, &config, "refresh", &[]).await?;
@@ -157,7 +158,7 @@ async fn holdout_auth_refresh_rotates_jti_and_rejects_reuse() -> anyhow::Result<
 /// Logout must be RP-initiated: the response must point at the OP's
 /// `end_session_endpoint` with the `id_token_hint` stored for the session.
 #[tokio::test]
-#[ignore = "holdout: logout revokes only the local jti and has no id_token to hint"]
+#[ignore = "holdout + requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
 async fn holdout_auth_logout_returns_federated_end_session_url() -> anyhow::Result<()> {
     let idp = MockOidcIdpServer::start("flora@holdout.test", "holdout-secret").await?;
     let (state, base_config) = db_state().await?;
@@ -169,18 +170,18 @@ async fn holdout_auth_logout_returns_federated_end_session_url() -> anyhow::Resu
     let has_id_token_column: bool = sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM information_schema.columns
-            WHERE table_name = 'sessions' AND column_name = 'id_token'
+            WHERE table_name = 'sessions' AND column_name = 'id_token_hint'
         )",
     )
     .fetch_one(&*state.db_pool)
     .await?;
     anyhow::ensure!(
         has_id_token_column,
-        "sessions must persist the provider id_token for federated logout"
+        "sessions must persist the provider id_token_hint for federated logout"
     );
 
     let id_token = "holdout.id.token";
-    let _ = sqlx::query("UPDATE sessions SET id_token = $1 WHERE jti = $2")
+    let _ = sqlx::query("UPDATE sessions SET id_token_hint = $1 WHERE jti = $2")
         .bind(id_token)
         .bind(&tenant.jti)
         .execute(&*state.db_pool)
@@ -196,16 +197,16 @@ async fn holdout_auth_logout_returns_federated_end_session_url() -> anyhow::Resu
         status == StatusCode::OK,
         "federated logout must return the OP logout URL, got {status}"
     );
-    let logout_url = body["logout_url"]
+    let logout_url = body["end_session_url"]
         .as_str()
-        .ok_or_else(|| anyhow::anyhow!("logout response missing logout_url"))?;
+        .ok_or_else(|| anyhow::anyhow!("logout response missing end_session_url"))?;
     anyhow::ensure!(
-        logout_url.contains("/oauth/v2/logout"),
-        "logout_url must target the discovery end_session_endpoint, got {logout_url}"
+        logout_url.contains("/end_session"),
+        "end_session_url must target the discovery end_session_endpoint, got {logout_url}"
     );
     anyhow::ensure!(
         logout_url.contains(id_token),
-        "logout_url must carry id_token_hint, got {logout_url}"
+        "end_session_url must carry id_token_hint, got {logout_url}"
     );
     Ok(())
 }

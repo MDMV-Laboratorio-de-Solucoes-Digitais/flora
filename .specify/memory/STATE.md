@@ -1,3 +1,494 @@
+# STATE — sessão 2026-12-12AJ (ciclo 231 — prep SECURITY DEFINER p/ ADR-0006, spec 213)
+
+**Atualizado:** 2026-12-12T21:44Z · **session_title:** `Flora - preparação SECURITY DEFINER p/ RLS (ciclo 231)` · **session_id:** `orch-20261212T2144-231-secdef-prep` · **Alvo:** worktree `231-secdef-prep` (base `github/dev@98f642b56b`, spec 213)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SECDEF-231a` (IMPLEMENTAÇÃO-prep) — migration com 7 funções `SECURITY DEFINER` (role dedicado `flora_secdef` BYPASSRLS) para os lookups pré-tenant + rewiring dos métodos pool + contrato sob `SET LOCAL ROLE` sem GUC; flip de pool segue Tier-4/SWE. Pontuação: 4 × 3 × 2 × 2 × 2 = **96/3125**.
+- **Consumidor nomeado:** SE/operador executando o passo 2 do ADR-0006 (flip para `flora_app`), hoje bloqueado por esses lookups.
+- **Comando de prova:** legs `tenant_isolation` (10) + `auth` (34) verdes em PG18 fresco; workspace/clippy; oráculo PASS (167).
+- **DoD:** spec 213 assess `go`; contrato prova funções sob role sem GUC (direto=0 linhas, owner definer, negação sem grant); tríade no PR.
+- **Abertura:** #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sem sessões concorrentes (rt004b encerrada); preservadas intocadas.
+- **Fora por placar/teto:** auditoria persistida 72; cursor tupla 72; GOV sem candidato que passe o filtro (agregador/cargo-vet = Tier-4/SE).
+
+---
+
+# STATE — sessão 2026-12-12AI (ciclo 230 — races catch-up×load-older em DMs, spec 212)
+
+**Atualizado:** 2026-12-12T20:27Z · **session_title:** `Flora - races catch-up×load-older em DMs (ciclo 230)` · **session_id:** `orch-20261212T2025-230-dm-race-hardening` · **Alvo:** worktree `230-dm-race-hardening` (base `github/dev@98f642b56b`, spec 212)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `DM-RACE-230a` (CORREÇÃO) — exclusão mútua catch-up×load-older com deferimento+re-disparo, drenagem pós-tick dos buffers com ressync de preview, e compensação de scroll no banner de erro. Pontuação: 2 × 4 × 1 × 4 × 4 = **128/3125**.
+- **Consumidor nomeado:** usuário de DM que reconecta o WS (catch-up) enquanto carrega mensagens antigas.
+- **Comando de prova:** bun check/lint/unit server/build verdes + inspeção estrutural das janelas fechadas (races são timing-dependent; prova automatizada de corrida real fica `[NV]`); oráculo intacto (sem diff Rust).
+- **DoD:** spec 212 assess `go`; tríade no PR; screenshots N/A justificado (fluxo normal inalterado; correção é de timing).
+- **Abertura:** #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sessão `rt004b` encerrada (commits em `dev`); preservadas intocadas.
+- **Fora por placar/teto:** prep SECURITY DEFINER 96; auditoria 72; cursor tupla 72; GOV sem candidato que passe o filtro (agregador/cargo-vet = Tier-4/SE).
+
+---
+
+# STATE — sessão 2026-12-12AH (ciclo 229 — hardening da claim IdP, spec 211)
+
+**Atualizado:** 2026-12-12T19:08Z · **session_title:** `Flora - hardening da claim IdP (ciclo 229)` · **session_id:** `orch-20261212T1907-229-idp-claim-hardening` · **Alvo:** worktree `229-idp-claim-hardening` (base `github/dev@3643cb9f92`, spec 211)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `ADV-229a` (CORREÇÃO) — fecha os 4 advisories determinísticos da ACR do 227: assert da sessão no contrato claim-ausente, contrato da fase não-mapeada, rejeição de nomes reservados de claim no `validate()`, e `login()` limpa `workspaceId`. Pontuação: 2 × 5 × 1 × 5 × 4 = **200/3125**.
+- **Consumidor nomeado:** operador habilitando `FLORA_OIDC__IDP_ORG_CLAIM` (misconfig falha no startup) e qualquer usuário trocando de sessão/org.
+- **Comando de prova:** units de config novas + leg `auth` 34/34 em PG18 fresco + unit `AuthState` no projeto `server`; clippy/workspace; oráculo PASS (166, pisos inalterados).
+- **DoD:** spec 211 assess `go`; tríade no PR; nenhum comportamento bem-sucedido muda.
+- **Abertura:** #846 MERGED pelo SWE 19:07:25Z (228 em produção); 0 PRs abertos; sessão concorrente `rt004b-flip` sem heartbeat no ledger e paths disjuntos (bugs/d15) — preservada intocada; `impl/*` preservadas.
+- **Fora por placar/teto:** races catch-up×load-older 128; prep SECURITY DEFINER 96; auditoria 72; cursor tupla 72; GOV vedado até o ciclo 230 (último GOV=225).
+
+---
+
+# STATE — sessão 2026-12-12AG (ciclo 228 — harness de carga Seed, spec 210)
+
+**Atualizado:** 2026-12-12T17:50Z · **session_title:** `Flora - harness de carga Seed (ciclo 228)` · **session_id:** `orch-20261212T1749-228-seed-load-harness` · **Alvo:** worktree `228-seed-load-harness` (base `github/dev@f345e2164d`, spec 210)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `LOAD-228a` (IMPLEMENTAÇÃO) — harness k6 executável extraído do desenho 031 (§5.6 + thresholds A1/A2) com runner fail-closed (ALLOW_LOAD, recusa de produção, caps, token só por env) + runbook; corrida real `[NV]` escalada. Pontuação: 3 × 3 × 2 × 4 × 5 = **360/3125**.
+- **Consumidor nomeado:** SWE/operador executando a validação 2 vCPU/4 GB do pacote "Fechar o Seed".
+- **Comando de prova:** sondas locais das recusas + corrida com k6-stub (args/env/arquivo); `bash -n`/`node --check`; path-policy + oráculo verdes; execução real só com host 2/4 + gerador off-box (comando no runbook).
+- **DoD:** script+runner+runbook versionados; recusas provadas; tríade no PR; screenshots N/A (sem superfície de usuário).
+- **Abertura:** #843 MERGED pelo SWE 17:40:49Z (227 em produção, probes 200); 0 PRs abertos; `main`/`dev` divergiram em `f345e2164d` (reconciliação cabe ao fechamento); preservadas intocadas.
+- **Fora por placar/teto:** prep SECURITY DEFINER 96 (risco alto, flip Tier 4); races catch-up×load-older 128; auditoria 72; cursor tupla 72; GOV vedado (último 225).
+
+---
+
+# STATE — sessão 2026-12-12AF (ciclo 227 — fiação IdP→tenant, spec 209)
+
+**Atualizado:** 2026-12-12T16:27Z · **session_title:** `Flora - fiação IdP→tenant (ciclo 227)` · **session_id:** `orch-20261212T1627-227-idp-tenant` · **Alvo:** worktree `227-idp-tenant` (base `github/dev@726a3d7273`, spec 209)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IDP-227a` (IMPLEMENTAÇÃO) — claim de organização configurável no ID token verificado (default off); callback resolve `idp_org_id`→tenant somente com membership no DB e emite sessão já org-scoped; fallback nil idêntico ao atual. Pontuação: 4 × 3 × 4 × 3 × 3 = **432/3125**.
+- **Consumidor nomeado:** usuário de IdP externo (ex.: Zitadel) com org já mapeada em Flora — login direto na org, sem tela de seleção.
+- **Comando de prova:** leg `auth` 34/34 em PG18 fresco (3 contratos novos: mapeado+membro resolve, sem membership ⇒ nil, claim ausente ⇒ nil) + units do extractor; clippy/workspace; frontend check/lint/unit/build; oráculo PASS (166).
+- **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
+- **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
+- **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** legs tenant_isolation 10/10 + auth 34/34 em PG18 fresco (contrato secdef verde: sem GUC diretos=0, funções resolvem, owner conferido); clippy/workspace/oráculo 167 verdes. Incidentes: SELECT * nas SETOF (ordem física) + GRANT SELECT ao definer nos 3 lugares. Aguardando PR→tríade (CI no head exato + ACR).
+- **Fechamento local [EV]:** frontend completo verde (check 0/0, lint, unit 159, build), oráculo 166 + path-policy PASS (diff só frontend). Screenshots N/A justificado (correção é de timing sob concorrência). Aguardando PR→tríade (CI no head exato + ACR).
+- **Fechamento local [EV]:** leg auth 34/34 (contrato estendido verde), workspace 215 passed (units de validate novas), clippy RC=0, oráculo 166 inalterado, frontend 159 + check/lint/build. Incidente: tmpfs /tmp a 100% durante a escrita dos artefatos (liberado por sessão concorrente) — rodada refeita limpa, sem evidência de rodada abortada. Aguardando PR→tríade (CI no head exato + ACR).
+- **Fechamento local [EV]:** sondas verdes (recusas rc=2 ×5, stub rc=0 com arquivo/envs, exit 99 propagado, token fora do stdout), sintaxe OK, path-policy PASS, oráculo PASS (166). Nenhum Rust/frontend tocado. Aguardando PR→tríade (CI no head exato + ACR).
+- **Fechamento local [EV]:** leg auth 34/34 (77s, PG18 fresco), clippy RC=0 após extração verbatim de `resolve_oidc_user`, workspace 212 passed, oráculo 166, frontend 158 + check/lint/build. Premissa corrigida: pisos auth já eram 31 em HEAD (reconciliação #838) — lockstep 31→34. Screenshots N/A justificado (sem superfície visual; consequência provada por contrato). Aguardando PR→tríade (CI no head exato + ACR).
+
+---
+
+# STATE — sessão 2026-12-12AE (ciclo 226 — paginação backward de DMs, spec 208)
+
+**Atualizado:** 2026-12-12T13:44Z · **session_title:** `Flora - paginação backward de DMs (ciclo 226)` · **session_id:** `orch-20261212T1340-seed-closure` · **Alvo:** worktree `226-dm-before` (base `github/dev@3609a901a4`, spec 208)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `DM-226a` (IMPLEMENTAÇÃO) — cursor `before` espelhando `after` na listagem de DMs + botão "carregar antigas" com scroll preservado. Pontuação: 3 × 5 × 3 × 4 × 4 = **720/3125** (maior autônomo do pacote Seed).
+- **Consumidor nomeado:** membro da org em DM com >50 mensagens (hoje o histórico além das últimas 50 é inalcançável pela UI `[EV]` `github/dev`).
+- **Comando de prova:** leg `dms` 25/25 em PG18 fresco (contrato novo de caminhada backward + 422s + 403); fmt/clippy/workspace; frontend check/lint/unit/build; gate oracle PASS (163).
+- **DoD:** spec 208 assess `go`; tríade no PR (CI verde no head exato, evidência, ACR); capturas antes/depois headless.
+- **Abertura:** 0 PRs; drenagem vazia; 225 ativo intocado (spec 207 dela; esta é 208); impl/*+visual preservadas. Tier 4 do pacote Seed (tag, flip RLS, envs prod, IdP real) escalado ao SWE — nunca simulado.
+- **Fora por placar:** IdP→tenant 192 (claim `[NV]`), carga 192 (host externo `[NV]`), SECURITY DEFINER prep 90 (risco/ADR-0006), auditoria persistida 144.
+- **Fechamento local [EV]:** leg dms 25/25 (2 rodadas), clippy RC=0 após fixes de doc/helper, workspace 211 passed, oráculo 163, frontend 158 + check/lint/build; capturas pareadas headless inspecionadas (base vs head, MD5/marcadores conferidos). Aguardando PR→tríade (CI no head exato + ACR).
+
+---
+
+# STATE — sessão 2026-12-12AE (ciclo 225 — axe nas variantes ?error= do login, spec 207)
+
+**Atualizado:** 2026-12-12T12:50-14:00 · **session_title:** `flora - axe nas variantes de erro do login (ciclo 225)` · **session_id:** `orch-20261212T1250-225-axe-login-error` · **Alvo:** worktree `225-axe-login-error` (base `github/dev@3609a901a`, spec 207)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `GOV-225a` (GOVERNANÇA) — fecha a lacuna de cobertura nomeada nos ciclos 220/223: as mensagens `/login?error=` (spec 213) nunca foram auditadas; caso sessionless novo no spec tardio de axe existente. Pontuação: 3 × 5 × 2 × 4 × 5 = **600/3125**. Teto 1 GOV/5 respeitado (último GOV = ciclo 220; distância 5).
+- **Consumidor nomeado:** a alegação WCAG 2.2 AA zero-violations das rotas de senha/login (specs 196/202) e quem depende dela (CI advisory e2e-browser).
+- **Comando de prova:** e2e local do arquivo **5 passed** (setup + 4 casos; as duas variantes com "sem achados"); lint/check PASS; oráculo PASS (162).
+- **DoD:** spec 207 assess `go`; tríade no PR.
+- **Abertura:** zero PRs; #836 MERGED pelo SWE (12:46:11Z, `main=13d9a8d4c3` — ciclo 224 em produção); prod `ok=true` 7/7 [EV]; tags 0; preservadas intocadas; sessão paralela do ciclo 226 com paths disjuntos no ledger. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-12AD (ciclo 224 — responsável no import CSV, spec 206)
+
+**Atualizado:** 2026-12-12T11:08-12:00 · **session_title:** `flora - responsável no import CSV pela UI (ciclo 224)` · **session_id:** `orch-20261212T1108-224-import-csv-assignee` · **Alvo:** worktree `224-import-csv-assignee` (base `github/dev@ad3660398`, spec 206)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CSV-224a` (IMPLEMENTAÇÃO) — fecha a assimetria JSON×CSV da spec 205: campo opcional `assignee_id` no multipart do import CSV (default das linhas sem coluna, guardas/notify da spec 204 herdados) + UI anexa o seletor existente ao FormData. Pontuação: 3 × 5 × 2 × 4 × 4 = **480/3125**.
+- **Consumidor nomeado:** quem importa CSV pela tela sem a coluna (planilha simples) e precisa atribuir em lote.
+- **Comando de prova:** leg tasks **14/14** (fases novas: form persiste, inválido 422 sem criar); workspace/clippy/oráculo PASS (162); bun check/lint/unit 157/build PASS; e2e local 4 passed com assert no banco + captura depois inspecionada.
+- **DoD:** spec 206 assess `go`; tríade no PR; screenshots antes/depois.
+- **Fora por placar/teto:** persistência de auditoria 144/3125 (migração+RLS+endpoint+churn de piso — ciclo futuro); GOV axe `?error=` vedado pelo teto 1/5 até o 225.
+- **Abertura:** zero PRs; #833 MERGED pelo SWE (11:06:45Z, `main=ba31c7927` — ciclo 223 em produção); prod `ok=true` 7/7 [EV]; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-12AC (ciclo 223 — responsável no import pela UI, spec 205)
+
+**Atualizado:** 2026-12-12T05:06-06:30 · **session_title:** `flora - responsável no import pela UI (ciclo 223)` · **session_id:** `orch-20261212T0506-223-import-assignee-ui` · **Alvo:** worktree `223-import-assignee-ui` (base `github/dev@e7c4d8837`, spec 205)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMP-223a` (IMPLEMENTAÇÃO) — fecha o `[NV]` "UI para informar o campo" da spec 204: seletor de responsável no import JSON da página de tarefas reusando `assigneeOptions`/`fetchOrganizationMembers`; helper puro injeta só onde falta a chave. Pontuação: 3 × 4 × 3 × 4 × 4 = **576/3125** (maior da abertura).
+- **Consumidor nomeado:** quem importa tarefas pela tela (superfície do ciclo 217) e precisa atribuir em lote sem editar o arquivo JSON.
+- **Comando de prova:** unit server **157** (helper 4 casos) + e2e `workspace-import-json` **3 passed** no stack local real (asserts no banco: injeta Alice, preserva `null` explícito) + captura depois inspecionada; oráculo 162 intacto.
+- **DoD:** spec 205 assess `go`; tríade no PR; screenshots antes/depois versionados.
+- **Mortos na inspeção:** paridade de export (o CSV já emite `assignee_id` [EV]); axe `?error=` é GOV — teto 1/5 (último GOV=220) adia para ≥225; OTLP/streaming com placares menores.
+- **Abertura:** zero PRs p/ `dev`; #830 MERGED pelo SWE entre ciclos (05:37:28Z, `main=eaa36bd10` — ciclo 222 em produção); prod `ok=true` 7/7 pós-deploy [EV]; delta de INBOX já dispositionado; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-12AB (ciclo 222 — assignee_id no import de tarefas, spec 204)
+
+**Atualizado:** 2026-12-12T03:18-04:00 · **session_title:** `flora - assignee_id no import de tarefas (ciclo 222)` · **session_id:** `orch-20261212T0318-222-import-assignee` · **Alvo:** worktree `222-import-assignee` (base `github/dev@ead96c25c`, spec 204)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `ASSIGNEE-222a` (IMPLEMENTAÇÃO) — fecha o follow-up da spec 198: campo `assignee_id` opcional no import CSV+JSON com os guardas do create (org + TASK_ASSIGN deduplicados) e notify best-effort. Pontuação: 3 × 4 × 2 × 3 × 3 = **216/3125**.
+- **Consumidor nomeado:** quem importa tarefas em bulk preservando o responsável (paridade com o create unitário).
+- **Comando de prova:** leg `tasks` **14/14** em PG18 fresco (asserts estendidos nos dois formatos; piso intacto em 14/162); workspace test exit 0; clippy/fmt/oráculo PASS.
+- **DoD:** spec 204 com assess `go`; contrato nos dois formatos; tríade no PR.
+- **Abertura:** zero PRs abertos; #827 MERGED pelo SWE entre ciclos (2026-12-12T03:17:20Z, `main=f1bb7e3b7` — ciclo 221 em produção); prod `ok=true` 7/7 [EV] em retry (web_root 0 transitório pós-merge na 1ª sonda); delta de INBOX (hub-light + rotação Cloudflare) classificado dono alheio/SWE Tier 4 com adendo na triagem, sem leitura de cofre; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-12AA (ciclo 221 — aviso de sessões encerradas na troca de senha, spec 203)
+
+**Atualizado:** 2026-12-12T01:59-04:00 · **session_title:** `flora - aviso de sessões encerradas na troca de senha (ciclo 221)` · **session_id:** `orch-20261212T0159-221-revoked-notice-ui` · **Alvo:** worktree `221-revoked-notice-ui` (base `github/dev@ead96c25c`, spec 203)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `REVOKEDUI-221a` (IMPLEMENTAÇÃO) — exibir `revoked_sessions` (spec 197) no sucesso da troca em settings: form repassa a contagem ao `onsuccess`, settings formata a mensagem com o N; forçada ignora o argumento. Pontuação: 2 × 5 × 1 × 4 × 5 = **200/3125**. Derrotados: import com `assignee_id` (96 — paridade só do payload, sem consumidor novo), persistência de auditoria (infra maior, sem demanda de consulta provada).
+- **Consumidor nomeado:** usuário que troca a senha com outras sessões vivas (vê o efeito de segurança da spec 193).
+- **Comando de prova:** unit client **33/33** (com/sem contagem) + server 153; e2e novo **2 passed** com aviso real de revoked=1 e screenshot antes/depois versionado.
+- **DoD:** spec 203 com assess `go`; contrato intacto; tríade no PR com imagens embutidas (regra 218/219).
+- **Abertura:** zero PRs abertos; #819 MERGED pelo SWE entre ciclos (2026-12-12T00:44:19Z, `main=8c155dd39`); prod `ok=true` 7/7 [EV] na 1ª sonda; delta de INBOX (tirateima flake/logs) classificado dono alheio/SWE Tier 4 com adendo na triagem da Autonoma; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-12Z (ciclo 220 — axe do login público e do dark mode, spec 202)
+
+**Atualizado:** 2026-12-12T00:46-04:00 · **session_title:** `flora - axe do login público e do dark mode (ciclo 220)` · **session_id:** `orch-20261212T0046-220-login-dark-axe` · **Alvo:** worktree `220-login-dark-axe` (base `github/dev@73ea0be95`, spec 202)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `AXE2-220a` (GOVERNANÇA, falso-negativo demonstrável) — estender `password-routes-a11y.e2e.ts` com login público (contexto sem sessão) e variantes dark (forçada + seção Senha) via `enableDarkMode` do seed-flow. Pontuação: 2 × 5 × 2 × 4 × 5 = **400/3125**. Teto GOV ok (último GOV no ciclo 214).
+- **Consumidor nomeado:** o gate de a11y do projeto (padrão zero-achados) sobre as últimas superfícies de auth/tema fora dele.
+- **Comando de prova:** `bun run test:e2e -- password-routes-a11y` local **6 passed** com 5 anotações `wcag-axe` limpas; unit 153/32 reexecutados.
+- **DoD:** spec 202 com assess `go`; zero violações nas 5 auditorias; tríade no PR.
+- **Abertura:** zero PRs abertos; #819 MERGED pelo SWE entre ciclos (2026-12-12T00:44:19Z, `main=8c155dd39` — pacote 217+218+219 em produção); prod `ok=true` 7/7 [EV] em retry (web_root 0 transitório na 1ª sonda pós-merge); INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-12Y (ciclo 219 — URLs raw obrigatórias nos embeds de screenshot, spec 201)
+
+**Atualizado:** 2026-12-12T00:24-04:00 · **session_title:** `flora - URLs raw obrigatórias nos embeds de screenshot (ciclo 219)` · **session_id:** `orch-20261212T0024-219-raw-screenshot-urls` · **Alvo:** worktree `219-raw-screenshot-urls` (base `github/dev@9660de684`, spec 201)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Incidente:** embeds `blob/<branch>/…` no #819 retornaram 404 como imagem — o servidor entrega `text/html` para blob e `image/png` para `raw.githubusercontent.com` (verificado por `curl -sI` nos dois formatos [EV]).
+- **Correção ao vivo já aplicada:** URLs migradas para raw no #819 (2), #820 (10) e comentários #795/#804/#807/#817 — todas `200 image/png` nas amostras.
+- **Este ciclo:** emendar o bullet do ciclo 218 no `AGENTS.md` para prescrever a forma raw e proibir blob, registrando a razão. Candidato `RAW-219a` CORREÇÃO, 3 × 5 × 3 × 5 × 5 = **1125/3125** (impacto pela visibilidade do defeito no PR de promoção; confiança total — diagnóstico por curl).
+
+---
+
+# STATE — sessão 2026-12-11X (ciclo 218 — screenshots antes/depois obrigatórios em PRs de UI, spec 200)
+
+**Atualizado:** 2026-12-11T23:42-04:00 · **session_title:** `flora - screenshots antes/depois nos PRs de UI (ciclo 218)` · **session_id:** `orch-20261211T2342-218-pr-screenshots` · **Alvo:** worktree `218-pr-screenshots` (base `github/dev@66083c96d`, spec 200)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SHOTS-218a` (CORREÇÃO de processo/evidência, instrução direta do operador) — versionar pares antes/depois dos ciclos de UI 210/212/213/217 em `validations/<slug>/captures/`, embutir no PR e registrar a regra obrigatória no AGENTS.md. Pontuação: 3 × 5 × 3 × 4 × 5 = **900/3125**.
+- **Consumidor nomeado:** revisor/SWE conferindo mudanças visuais a partir do PR (hoje as capturas vivem só em `/tmp`).
+- **Comando de prova:** script de captura Playwright (build atual + pré-217) com asserts de presença/ausência das superfícies; PNGs conferidos visualmente; comentários pós-merge nos PRs antigos.
+- **DoD:** spec 200 com assess `go`; 10 PNGs versionados; regra no AGENTS.md; tríade no PR.
+- **Abertura:** #819 OPEN na fila do SWE (drenado intocado; `dev` já contém a `main` via #818); ledger 217 `done`+escalação; preservadas intocadas.
+
+---
+
+# STATE — sessão 2026-12-11W (ciclo 217 — UI de importação de tarefas em JSON, spec 199)
+
+**Atualizado:** 2026-12-11T21:58-04:00 · **session_title:** `flora - UI de importação de tarefas em JSON (ciclo 217)` · **session_id:** `orch-20261211T2158-217-tasks-import-ui` · **Alvo:** worktree `217-tasks-import-ui` (base `github/dev@9f2b96e81`, spec 199)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMPORTUI-217a` (IMPLEMENTAÇÃO) — fecha o follow-up nomeado da spec 198: botão/input/handler "Importar JSON" na página de tarefas espelhando o fluxo CSV (resumo + erros por item + reload), com e2e real de importação parcial. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125**.
+- **Consumidor nomeado:** usuário comum importando tarefas de um arquivo JSON sem cliente HTTP.
+- **Comando de prova:** e2e novo **2 passed** local (resumo pt-BR + `L2` + card no board, screenshot conferido); unit 153/32; check/lint/build PASS.
+- **DoD:** spec 199 com assess `go`; fluxo feliz provado no browser contra o endpoint real; tríade no PR.
+- **Abertura:** zero PRs abertos; #816 MERGED pelo SWE entre ciclos (2026-12-11T21:57:24Z, `main=ef22bc399` — ciclo 216 em produção); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11V (ciclo 216 — importação de tarefas em JSON, spec 198)
+
+**Atualizado:** 2026-12-11T20:52-04:00 · **session_title:** `flora - importação de tarefas via JSON (ciclo 216)` · **session_id:** `orch-20261211T2052-216-tasks-import` · **Alvo:** worktree `216-tasks-import` (base `github/dev@c98030e8f`, spec 198)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMPORT-216a` (IMPLEMENTAÇÃO) — `POST /tasks/import/json` espelhando a semântica do import CSV existente (validação extraída p/ `validate_import_row` compartilhado, mesmos guardas/tx/resumo). Pontuação: 3 × 3 × 3 × 2 × 3 = **162/3125** (re-pontuado após a pesquisa revelar o CSV pronto). Derrotados: axe login/dark (GOV bloqueado pelo teto após o 214), export streaming (54), tuning de timeout do e2e (1 outlier em medianas ~11m).
+- **Consumidor nomeado:** clientes de API/scripts que criam tarefas em bulk sem montar multipart CSV.
+- **Comando de prova:** leg `tasks` **14/14** em PG18 fresco (novo JSON + CSV intacto); workspace test exit 0; clippy/fmt/oráculo PASS (**162**, piso tasks 13→14).
+- **DoD:** spec 198 com assess `go`; contrato nos dois formatos; tríade no PR. UI de import = follow-up registrado.
+- **Abertura:** zero PRs abertos; #812 MERGED pelo SWE entre ciclos (2026-12-11T20:50:12Z, `main=6706a300b`, promoção combinada 214+215 no ar); prod `ok=true` 7/7 [EV] em retry; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11U (ciclo 215 — eventos de auditoria de autenticação, spec 197)
+
+**Atualizado:** 2026-12-11T20:12-04:00 · **session_title:** `flora - auditoria de eventos de autenticação (ciclo 215)` · **session_id:** `orch-20261211T2012-215-auth-audit` · **Alvo:** worktree `215-auth-audit` (base `github/dev@86bcb2b99`, spec 197)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `AUDIT-215a` (IMPLEMENTAÇÃO) — eventos estruturados de auditoria no login por senha (sucesso + motivo interno da falha, resposta 401 inalterada) e na troca de senha (contagem de revogadas + `was_forced`), com campo aditivo `revoked_sessions`. Pontuação: 3 × 5 × 2 × 5 × 5 = **750/3125**. Derrotados: import JSON (162 — ciclo próprio), axe login/dark (GOV bloqueado pelo teto após o 214), tuning de timeout do e2e (1 cancelamento isolado em medianas ~11m; sem base e adjacente a enfraquecimento proibido).
+- **Consumidor nomeado:** operador/SE diagnosticando eventos de segurança de conta (matéria-prima p/ o OTLP futuro do ROADMAP).
+- **Comando de prova:** leg `auth` **31/31** em PG18 fresco com assert novo `revoked_sessions == 1`; workspace test exit 0; clippy/fmt/oráculo PASS (**161**, piso intacto).
+- **DoD:** spec 197 com assess `go`; contrato estendido; tríade no PR. Persistência/OTLP e UI da contagem = follow-ups registrados.
+- **Abertura:** #812 OPEN drenado como fila do SWE intocada (required verdes no head; advisory e2e cancelado por timeout sem step falho — nota factual já postada no PR); zero PRs para `dev/`; prod `ok=true` 7/7 [EV] em retry; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge (a `main` pode avançar com o merge do #812 pelo SWE entre ciclos).
+
+---
+
+# STATE — sessão 2026-12-11T (ciclo 214 — axe nas rotas de senha, spec 196)
+
+**Atualizado:** 2026-12-11T18:30-04:00 · **session_title:** `flora - axe nas rotas de senha (ciclo 214)` · **session_id:** `orch-20261211T1830-214-password-axe` · **Alvo:** worktree `214-password-axe` (base `github/dev@a6b9eb620`, spec 196)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `AXE-214a` (GOVERNANÇA por falso-negativo demonstrável) — spec e2e novo levando `/change-password` e a seção Senha ao gate de axe WCAG 2.2 AA existente (o seed-flow audita settings, mas com `authMethod` ausente a seção nunca aparece; a forçada nunca é visitada). Pontuação: 3 × 4 × 2 × 3 × 5 = **360/3125**. Teto GOV ok (último GOV nos ciclos 206/207).
+- **Consumidor nomeado:** o gate de a11y do projeto (padrão zero-achados do seed-flow) e os usuários das rotas de senha.
+- **Comando de prova:** `bun run test:e2e -- password-routes-a11y` local **3 passed** com as duas anotações `wcag-axe` limpas; unit 153/32 reexecutados.
+- **DoD:** spec 196 com assess `go`; zero violações nas duas superfícies; tríade no PR.
+- **Abertura:** zero PRs abertos; #809 MERGED pelo SWE entre ciclos (2026-12-11T18:28:23Z, `main=a981a3160`); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11S (ciclo 213 — 401 de sessão expirada no form de senha, spec 195)
+
+**Atualizado:** 2026-12-11T17:45-04:00 · **session_title:** `flora - 401 de sessão expirada no form de senha (ciclo 213)` · **session_id:** `orch-20261211T1745-213-session-expired-ux` · **Alvo:** worktree `213-session-expired-ux` (base `github/dev@e42ff6052`, spec 195)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `EXPIRED-213a` (CORREÇÃO, fluxo de bug com preserved declarado) — discriminar no `PasswordChangeForm` o 401 do extractor (sessão inválida, texto puro) do 401 do handler (`invalid_credentials`): sessão ⇒ logout local + `/login?error=session_expired` com mensagem própria. Pontuação: 3 × 4 × 2 × 4 × 4 = **384/3125**. Derrotado: axe dedicado às rotas de senha (288).
+- **Consumidor nomeado:** usuário com sessão expirada/revogada no meio do form (inclusive revogada pela troca em outra sessão — spec 193).
+- **Comando de prova:** suítes frontend verdes server 153/153 + client **32/32** (regressão da credencial intacta + 3 casos novos); oráculo PASS (161).
+- **DoD:** spec 195 com assess `go`; dois formatos de 401 lidos no código; tríade no PR.
+- **Abertura:** zero PRs abertos; #806 MERGED pelo SWE entre ciclos (2026-12-11T17:43:44Z, `main=93b33f926`); prod `ok=true` 7/7 [EV] em retry (timeout web transitório na 1ª sonda); INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11R (ciclo 212 — troca voluntária de senha em settings, spec 194)
+
+**Atualizado:** 2026-12-11T16:53-04:00 · **session_title:** `flora - troca voluntária de senha em settings (ciclo 212)` · **session_id:** `orch-20261211T1653-212-settings-password` · **Alvo:** worktree `212-settings-password` (base `github/dev@b5447a612`, spec 194)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SETTINGS-212a` (IMPLEMENTAÇÃO) — fecha o follow-up de troca voluntária (specs 191/192): seção "Senha" em settings para sessões por senha, reusando o form da 192 extraído como `PasswordChangeForm`; `AuthState` persiste o método de login. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125** (derrotado por dependência nos ciclos 210/211; agora destravado pelas specs 192+193).
+- **Consumidor nomeado:** qualquer usuário com senha local que queira rotacionar por iniciativa própria.
+- **Comando de prova:** suítes frontend verdes + captura real `CAPTURE PASS` (login sinalizado → forçada → org → settings → voluntária → confirmação); server 153/153, client 29/29.
+- **DoD:** spec 194 com assess `go`; extração sem regressão na página forçada; seção só p/ método `password`; tríade no PR.
+- **Abertura:** zero PRs abertos; #803 MERGED pelo SWE entre ciclos (2026-12-11T16:52:49Z, `main=4d138068f`); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11Q (ciclo 211 — revogação de sessões na troca de senha, spec 193)
+
+**Atualizado:** 2026-12-11T15:55-04:00 · **session_title:** `flora - revogação de sessões na troca de senha (ciclo 211)` · **session_id:** `orch-20261211T1555-211-session-revocation` · **Alvo:** worktree `211-session-revocation` (base `github/dev@d464b18b2`, spec 193)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `REVOK-211a` (IMPLEMENTAÇÃO) — fecha a limitação v1 da spec 191 e o advisory verify→replace da ACR #795: revogar as demais sessões antes de rotacionar + CAS no `replace_password_hash`. Pontuação: 3 × 4 × 2 × 4 × 4 = **384/3125** (placar do ciclo 210). Derrotado: troca voluntária em settings (288).
+- **Consumidor nomeado:** usuários que rotacionam a credencial (sessões pré-troca — inclusive as do admin provisionador — morrem na troca).
+- **Comando de prova:** leg `auth` **31/31** em PG18 fresco (contrato novo: alheia 401 no refresh, atual 200, 1 ativa; CAS direto); workspace test exit 0; clippy/fmt/oráculo PASS (**161** total).
+- **DoD:** spec 193 com assess `go`; contrato cobrindo revogação+CAS; piso lockstep; tríade no PR.
+- **Abertura:** zero PRs abertos; #800 MERGED pelo SWE entre ciclos (2026-12-11T15:54:52Z, `main=0192fbae4`); prod `ok=true` 7/7 [EV] em retry (timeout web transitório na 1ª sonda); INBOX sem delta desde o 210; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11P (ciclo 210 — UI de troca forçada de senha, spec 192)
+
+**Atualizado:** 2026-12-11T14:44-04:00 · **session_title:** `flora - troca forçada de senha no frontend (ciclo 210)` · **session_id:** `orch-20261211T1444-210-forced-password-ui` · **Alvo:** worktree `210-forced-password-ui` (base `github/dev@7b13fa0a4`, spec 192)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `UI-210a` (IMPLEMENTAÇÃO) — fecha o follow-up nomeado da spec 191/#795: UI de troca forçada no browser consumindo o flag `must_change_password` (página `/change-password`, guard no `(app)`, flag persistido no `AuthState`). Pontuação: 4 × 4 × 3 × 3 × 4 = **576/3125**. Derrotado: revogação de sessões pós-rotação (3 × 4 × 2 × 4 × 4 = 384 — só importa depois que a UI faz rotacionar).
+- **Consumidor nomeado:** usuários locais provisionados por admins no navegador (sem UI, o controle da spec 191 era inerte no browser).
+- **Comando de prova:** suítes frontend verdes + captura real headless `CAPTURE PASS` (bootstrap → provisiona → login → troca → `/select-org`); server 153/153, client 24/24.
+- **DoD:** spec 192 com assess `go`; testes client no job required; captura real registrada; tríade no PR. Troca voluntária em settings e revogação de sessões = follow-ups registrados.
+- **Abertura:** zero PRs abertos; #797 MERGED pelo SWE entre ciclos (2026-12-11T14:23:52Z, `main=eed74650a`, tree `d1788726e` == dev); prod sondada `ok=true` 7/7 [EV] (smoke pós-#797, retry após timeout transitório); staging API em `[NV]` (host presumido não resolve); `visual/154-157` (1 commit de PNGs, sem worktree) preservada desconhecida; `impl/*` preservados intocados. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11O (ciclo 209 — delta de INBOX + must_change_password spec 191)
+
+**Atualizado:** 2026-12-11T13:15-04:00 · **session_title:** `flora - triagem delta INBOX + must_change_password (ciclo 209)` · **session_id:** `orch-20261211T1315-209-inbox-delta-mustchange` · **Alvo:** worktree `209-must-change-password` (base `github/dev@065b53f20`, spec 191)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `MUSTCHANGE-209a` (IMPLEMENTAÇÃO) — fecha o DEFER-1 do INBOX lights-out (qualificação 137): flag `must_change_password` backend v1 (migration + provisionamento por admin + sinal no login + `POST /auth/change-password`). Pontuação: 3 × 4 × 3 × 2 × 4 = **288/3125**. O delta de INBOX (item soberania/cloudflare) é Tier 4 de outro dono — processado por verificação + recibo no INBOX do repo dono, sem execução.
+- **Consumidor nomeado:** usuários locais provisionados por admins + admins que provisionam (credencial inicial deixa de ser permanente).
+- **Comando de prova:** leg `auth` **30/30** em PG18 fresco (contrato novo do ciclo completo); rbac 7/7; clippy/fmt/oráculo PASS (**160** total).
+- **DoD:** spec 191 com assess `go`; contrato cobrindo sinal→401→422→troca→limpo; piso lockstep; tríade no PR. UI de troca forçada = follow-up registrado.
+- **Abertura:** #793 MERGED pelo SWE entre os ciclos (#793 mergeado pelo SWE em 2026-12-11T13:09:40Z; `main` atual `d9865faeb`); zero PRs abertos ao abrir; tags=0. Reconciliação cabe ao §7 pós-merge se aplicável.
+
+---
+
+# STATE — sessão 2026-12-11N (ciclo 208 — triagem dos INBOX abertos)
+
+**Atualizado:** 2026-12-11T12:40-04:00 · **session_title:** `flora - triagem dos INBOX abertos (ciclo 208)` · **session_id:** `orch-20261211T1240-208-inbox-triage` · **Alvo:** worktree `208-inbox-triage` (base `github/dev@b71a1006f`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `TRIAGE-208a` (CORREÇÃO por evidência) — processar sob autorização do operador os 3 INBOX do Flora + 13 `INBOX-flora-*` da Autonoma: classificar cada necessidade como resolvida (com prova), delegada ao INBOX do agente dono (Autonoma/SWE) ou candidata local futura; e corrigir o que a reexecução do `legacy-scan` pinado achou. Pontuação: 3 × 5 × 4 × 3 × 4 = **720/3125** (carga: 108; streaming: 54; import: 48).
+- **Consumidor nomeado:** Autonoma/SWE (delegação consolidada com next_action por item) + operadores futuros do Flora (disposições anexadas aos INBOX locais).
+- **Comando de prova:** endpoints prod+staging `ok=true` [EV]; legacy-scan 1→**0 findings** pós-fix; suítes frontend verdes (server 153, client 15).
+- **DoD:** disposições append-only nos INBOX locais + arquivo de delegação na Autonoma + fix de sincronização do meta `color-scheme`; tríade no PR. Itens Tier 4 apenas reencaminhados com estado verificado — nenhum executado por agente.
+- **Abertura:** #790 MERGED pelo SWE (`main=05b8a18f9`); #793 OPEN aguardando SWE (required verdes no ciclo 207) — drenado como fila intocada; tags=0.
+
+---
+
+# STATE — sessão 2026-12-11M (ciclo 207 — cache de browsers do Playwright no CI)
+
+**Atualizado:** 2026-12-11T11:50-04:00 · **session_title:** `flora - cache de browsers do Playwright no CI (ciclo 207)` · **session_id:** `orch-20261211T1150-207-browser-cache` · **Alvo:** worktree `207-browser-cache` (base `github/dev@00655398d`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CACHE-207a` (GOVERNANÇA-otimização) — `actions/cache` de `~/.cache/ms-playwright` com chave idêntica (lockfiles) nos dois jobs que instalam Chromium. Pontuação: 2 × 4 × 2 × 4 × 3 = **192/3125**. Derrotados: carga sob caps (108, fidelidade de venue), streaming do export (54, sem demanda provada), import JSON (48, esforço/risco altos). Exceção declarada ao teto de governança: segundo GOV consecutivo (206 foi elevação por falso-verde demonstrável; este executa advisory registrada daquela ACR, com efeito mensurável em CI — não é ciclo-nota).
+- **Consumidor nomeado:** todas as runs futuras dos jobs `frontend-build` (required, todo PR/push) e `e2e-browser` — tempo de download do browser eliminado em cache hit.
+- **Comando de prova:** guards locais PASS com o diff; prova remota = CI do PR (save) + run seguinte com hit no log.
+- **DoD:** diff mínimo (+19 linhas, 2 workflows); nenhum contexto/piso tocado; tríade no PR.
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`); zero PRs abertos; tags=0. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11L (ciclo 206 — suíte client promovida ao gate required)
+
+**Atualizado:** 2026-12-11T11:10-04:00 · **session_title:** `flora - promover suite client ao gate required (ciclo 206)` · **session_id:** `orch-20261211T1110-206-client-required-gate` · **Alvo:** worktree `206-client-required-gate` (base `github/dev@c2484b8ec`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `GATE-206a` (GOVERNANÇA — falso-verde demonstrável, elegível pelo Anexo F) — executar o projeto Vitest `client` dentro do job required existente `frontend-build` (steps novos de install Chromium + test), sem trocar nome de contexto/proteção. Pontuação: 4 × 4 × 3 × 3 × 3 = **432/3125**. Derrotados: carga 2vCPU sob caps (108, fidelidade de venue baixa), import JSON (48, esforço/risco altos), streaming do export (54, sem demanda provada).
+- **Consumidor nomeado:** o próprio gate required `frontend-build` (e todo PR futuro) — fecha a superfície de falso-verde que deixou a suíte client apodrecer 9 testes sem sinal.
+- **Comando de prova:** suíte client local **15/15**; path-policy/canaries/oráculo/deploy PASS com o diff; prova definitiva = `frontend-build` verde no CI do PR com os steps novos.
+- **DoD:** diff mínimo só em `ci.yml` (+7 linhas); nenhum contexto renomeado; gate-proof segue último step; tríade no PR.
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`); comentário de escalação do ciclo 205 repostado com sucesso após 504 transitório do GitHub; tags=0. Teto de governança: exceção justificada (único GOV desde o ciclo 200, com falso-verde demonstrado).
+
+---
+
+# STATE — sessão 2026-12-11K (ciclo 205 — correção da suíte client de login)
+
+**Atualizado:** 2026-12-11T10:30-04:00 · **session_title:** `flora - correcao da suite client de login (ciclo 205)` · **session_id:** `orch-20261211T1030-205-login-client-fixes` · **Alvo:** worktree `205-login-client-fixes` (base `github/dev@2a913e525`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `CLIENT-205a` (CORREÇÃO) — projeto Vitest `client` estava vermelho sem nenhum gate required executá-lo (sonda local: 9/15 falhando no `login-error.svelte.spec.ts`). Pontuação: 3 × 5 × 3 × 3 × 4 = **540/3125** (carga 2vCPU: 108, venue infiel; import JSON: 48, esforço/risco altos).
+- **Consumidor nomeado:** desenvolvedores/agentes que confiam na suíte de componentes em browser real — hoje ela mente por abandono silencioso.
+- **Comando de prova:** `bun run test:unit -- --run --project client` → **15/15 passed**; check 0/0; lint limpo; server 153/153.
+- **DoD:** suíte client verde por execução + bloco morto do botão firstSetup removido (ramo inalcançável pós-redesenho) + chaves i18n órfãs removidas; promoção do projeto a required fica recomendação registrada ao SWE (fora do escopo).
+- **Abertura:** #783 MERGED pelo SWE (`main=bef79aa5f`, 2026-12-11T10:09:57Z); zero PRs abertos; tags=0. Reconciliação cabe ao §7 pós-merge se aplicável.
+
+---
+
+# STATE — sessão 2026-12-11J (ciclo 204 — botão Exportar workspace na UI)
+
+**Atualizado:** 2026-12-11T02:30-04:00 · **session_title:** `flora - botao de exportar workspace na UI (ciclo 204)` · **session_id:** `orch-20261211T0230-204-workspace-export-ui` · **Alvo:** worktree `204-workspace-export-ui` (base `github/dev@c5d2000dd`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `UI-204a` (IMPLEMENTAÇÃO) — botão "Exportar workspace" na página de tarefas consumindo o endpoint da spec 190 (entregue no ciclo 203), espelhando `exportTasks()`. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125** (carga 2vCPU: 108, fidelidade de venue baixa; import JSON: 48, escopo/integridade maiores).
+- **Consumidor nomeado:** usuários da UI web (membros exportam o workspace pela página de tarefas, sem API manual).
+- **Comando de prova:** e2e Playwright headless `workspace-export.e2e.ts` **PASS** (download real + JSON conferido + captura salva); `bun run check/lint/test:unit(server)/build` verdes.
+- **DoD:** botão funcional com download real provado por e2e; i18n pt-BR; nenhum backend/gate alterado; tríade no PR.
+- **Abertura:** #783 `dev→main` OPEN aguardando SWE (required verdes no ciclo 203) — fila do SWE intocada; tags=0. Reconciliação cabe ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-11I (ciclo 203 — export de workspace spec 190)
+
+**Atualizado:** 2026-12-11T01:15-04:00 · **session_title:** `flora - exportacao de workspace P1 (ciclo 203)` · **session_id:** `orch-20261211T0115-203-workspace-export` · **Alvo:** worktree `203-workspace-export` (base `github/dev@042f30e64`, spec 190 via create-new-feature)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**; IMPLEMENTAÇÃO (break da sequência GOV/CORREÇÃO dos ciclos 200/201/202 no teto de governança).
+- **Candidato:** `EXPORT-203a` (IMPLEMENTAÇÃO, P1 do OBJETIVO) — `GET /workspaces/{id}/export` JSON completo, membership-gated pelo precedente do export de tarefas. Pontuação: 4 × 4 × 2 × 2 × 3 = **192/3125** (carga 2vCPU: 108 com fidelidade de venue baixa; OTLP: 24, desenho/receiver pendentes).
+- **Consumidor nomeado:** admins/membros da org via API (scripts), fora dos artefatos do ciclo.
+- **Comando de prova:** leg `workspace` **5/5** em PG18 fresco (2 contratos novos); fmt/clippy PASS; oráculo PASS (**159** total, workspace 3→5 lockstep).
+- **DoD:** endpoint + contratos (membro completo; não-membro 403; cross-org 422) + piso lockstep + tríade no PR; UI/streaming como follow-ups registrados fora da v1.
+- **Abertura:** #780 MERGED pelo SWE (`main=c02b76645`); zero PRs abertos; tags=0. Reconciliação `main→dev` caberá ao §7 pós-merge.
+
+---
+
+# STATE — sessão 2026-12-10H (ciclo 202 — auditoria holdout WS8 + fixes)
+
+**Atualizado:** 2026-12-10T23:35-04:00 · **session_title:** `flora - drenagem do holdout IAM/multi-tenancy (ciclo 202)` · **session_id:** `orch-20261210T2335-202-holdout-drain` · **Alvo:** worktree `202-holdout-drain` (base `github/dev@bb6aa8424`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**; herança precede feature nova (§F).
+- **Candidato:** `HOLDOUT-202a` (CORREÇÃO) — drenar/valida a suíte holdout preservada (`impl/flora-holdout`, triage 189): auditoria provou conteúdo já mergeado via #747 (diff zero exceto `support.rs` +1 linha e mock evoluído); o incremento real vira a **execução** da suíte no head atual, que achou 5 falhas reais. Pontuação original estimada 108/3125 (3×3×2×2×3) — a auditoria elevou confiança/fechamento ao virar correção com regressão contratual.
+- **Consumidor nomeado:** verificação independente de release (holdout derivada dos contratos do portfólio, não da implementação).
+- **Comando de prova:** suíte holdout PG18 **9/9** + plain **6/6**; leg auth **29/29**; gate oráculo PASS (**157** total após bump 28→29).
+- **DoD:** 2 fixes de código (refresh recheca membership → 401; verifier exige header alg == JWK alg declarado), regressão contratual com piso lockstep, adaptações de teste ao contrato entregue (166), branch preservada intacta com razão atualizada no ledger; tríade no PR.
+- **Abertura:** #777 MERGED pelo SWE (main `79910bb15`), zero PRs abertos, tags=0; reconciliação `main→dev` caberá ao §7 pós-merge deste ciclo.
+
+---
+
+# STATE — sessão 2026-12-10G (ciclo 201 — round-trip HITL D15 Flora→Autonoma)
+
+**Atualizado:** 2026-12-10T22:20-04:00 · **session_title:** `flora - proximo incremento 80/20 (ciclo 201)` · **session_id:** `orch-20261210T2220-201-hitl-roundtrip` · **Alvo:** worktree `201-hitl-roundtrip` (base `github/dev@7eccd6a86`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**; teto de governança respeitado (ciclo 200 foi GOVERNANÇA/docs — este é CORREÇÃO com consumidor executável).
+- **Candidato:** `D15-201a` (CORREÇÃO) — executar a verificação round-trip do contrato HITL (RT-001…009) contra os validadores atuais da Autonoma, nunca executada desde o plano de 2026-11-21. Pontuação: impacto 4 × confiança 4 × fechamento 4 × esforço⁻¹ 3 × risco⁻¹ 4 = **768/3125**. Derrotados: drenagem do holdout preservado (54/3125, rebase pesado — ciclo próprio), import/export P1 (96/3125, feature nova em ciclo único).
+- **Consumidor nomeado:** `ingest_flora_hitl_receipt` da MDMV-Autonoma — executa de fato no harness (import somente-leitura), fora dos artefatos do ciclo.
+- **Comando de prova:** `python3 scripts/contract/check_hitl_receipt_roundtrip.py` → **16/16 PASS** (2026-12-10; contagem inicial 11/11 da rodada 1 da ACR, sincronizada na rodada 2); `--self-test` PASS; `cargo test -p flora-api hitl_receipt` 3 passed; gate PASS 15/156.
+- **DoD:** harness no repo + bug D15 atualizado (proposta→aplicada/verificada) + divergência RT-004b registrada nos dois lados (bug test.md + INBOX `INBOX-flora-hitl-rt004b-next-stage-case-2026-12-10.md` na Autonoma); nenhum código Flora alterado (sem drift encontrado); tríade no PR antes do merge em `dev`.
+- **Abertura:** PR #772 `dev→main` MERGED pelo SWE entre os ciclos (`github/main@8386f02b4`); zero PRs abertos na abertura; probes de produção `ok=true` pós-merge; `main` não-ancestral de `dev` (reconciliação cabe ao próximo ciclo de promoção, §7).
+
+---
+
+# STATE — sessão 2026-12-10F (ciclo 200 — fechamento operacional Seed: drift README/AGENTS)
+
+**Atualizado:** 2026-12-10T21:45-04:00 · **session_title:** `flora - fechamento operacional Seed v0.1 (ciclo 200)` · **session_id:** `orch-20261210T2145-seed200-readme-drift` · **Alvo:** worktree `200-readme-drift` (base `github/dev@492bed37e`)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**. Exceção de governança justificada: corrige falso-verde documental demonstrável (contagens hardcoded erradas pela 2ª vez).
+- **Candidato:** `DOC-200a` (GOVERNANÇA) — README sem números hardcoded de legs/contratos (fonte = oráculo `check_gate_integrity.py`) + adoção da `AGENTS.md` verificada herdada da sessão anterior. Pontuação: impacto 2 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **750/3125**.
+- **Consumidor nomeado:** leitores do README/AGENTS (SWE, operadores, agentes futuros) — contagem errada vira decisão errada de gate/release.
+- **Comando de prova:** `check_gate_integrity.py` PASS (15/156) na worktree; paths do AGENTS 36/36; `check_endpoints.py` ok=true (7×200) em 2026-12-10.
+- **DoD:** diff só docs/artefatos; tríade no PR (CI head exato + roteiro + ACR); merge em `dev` só com tríade; Tier 4 (tag `v0.39.0`, ADR-0006 passo 2, envs bootstrap, IdP real, carga 2vCPU/4GB) escalado no pacote do PR #772 — nunca executado pelo agente.
+- **Drenagem na abertura:** #772 `dev→main` GREEN (required) ⇒ fila do SWE, intocado; `impl/flora-{rp-hardening,tenant-rls,holdout}` preservadas (conteúdo já mergeado via 191/195/190); `origin/dev` Forgejo defasado (`57d8c6644`), base = `github/dev`.
+
+---
+
 # STATE — sessão 2026-12-10E (ciclo 199 — endurance dos canários CI)
 
 **Atualizado:** 2026-12-10T16:40-04:00 · **session_title:** `Flora - 199 endurance canarios CI` · **session_id:** `orch-20261210T2035Z-199-ci-canary-hardening` · **Alvo:** worktree `199-ci-canary`

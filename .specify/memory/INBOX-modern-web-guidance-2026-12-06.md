@@ -29,3 +29,13 @@ Não afrouxar o gate axe/WCAG 2.2 AA. Não usar `@latest`. Não commitar segredo
 - `engines.node` + `browserslist` + alvo no `AGENTS.md`.
 - Inconsistência de package manager resolvida ou documentada.
 - `app.html` com `color-scheme`; gate verde; scan reexecutado.
+
+## Disposição — ciclo 208 (2026-12-11, append-only)
+
+Processado sob autorização do operador para triagem dos INBOX. Estado verificado no código/CI atuais:
+
+1. **Pin + telemetria** — RESOLVIDO: skill vendorizada em `.agents/skills/modern-web-guidance/` + `skills-lock.json` na raiz; telemetria desligada no job `frontend-build` (`ci.yml`) e documentada em `apps/frontend/AGENTS.md` (ciclo 165).
+2. **Baseline/runtime** — RESOLVIDO: `engines.node >=22.20.0` + `browserslist: baseline widely available` em `apps/frontend/package.json`; alvo em dois níveis e dualidade Bun/npm documentadas em `apps/frontend/AGENTS.md`.
+3. **color-scheme** — RESOLVIDO e reforçado: meta + CSS light/dark já existiam; o `legacy-scan` reexecutado neste ciclo achou 1 finding (`dark-mode-toggle`, script inline sem sincronizar o meta). Corrigido no ciclo 208: script inicial e `theme.ts` agora atualizam `meta[name="color-scheme"]` (`dark`/`light`) junto da classe — scan reexecutado: **0 findings** (155 arquivos escaneados).
+4. **Limitação do scanner** — registrada em `apps/frontend/AGENTS.md`; gates normais seguem autoritativos.
+5. **Reexecução** — feita neste ciclo: scan pinado (`modern-web-guidance@1.0.3`, telemetria off) exit 0 com 0 findings após a correção; `check` 0/0, `lint` limpo, `server` 153/153, `client` 15/15, `build` ok.

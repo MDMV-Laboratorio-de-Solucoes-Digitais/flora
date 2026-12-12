@@ -37,7 +37,8 @@
 	onMount(() => {
 		const errorCode = new URLSearchParams(location.search).get('error');
 		if (errorCode) {
-			errorMessage = t['error.ssoFailed'];
+			errorMessage =
+				errorCode === 'session_expired' ? t['error.sessionExpired'] : t['error.ssoFailed'];
 		}
 		void (async () => {
 			try {
@@ -86,12 +87,18 @@
 				return;
 			}
 			const data = await response.json();
+			const requiresPasswordChange = data.must_change_password === true;
 			authState.login(
 				String(data.session_token),
 				{ id: data.user_id },
-				data.organization_id ?? null
+				data.organization_id ?? null,
+				requiresPasswordChange,
+				'password'
 			);
-			await goto(data.next_step === 'select_or_create_organization' ? '/select-org' : '/tasks');
+			let destination =
+				data.next_step === 'select_or_create_organization' ? '/select-org' : '/tasks';
+			if (requiresPasswordChange) destination = '/change-password';
+			await goto(destination);
 		} catch (error_) {
 			globalThis.console?.error('Falha ao entrar', error_);
 			errorMessage = t['error.serverUnavailable'];
@@ -179,7 +186,9 @@
 			authState.login(
 				String(data.session_token),
 				{ id: data.user_id },
-				data.organization_id ?? null
+				data.organization_id ?? null,
+				false,
+				'password'
 			);
 			await goto('/tasks');
 		} catch (error_) {
@@ -318,18 +327,6 @@
 				<Button variant="outline" class="w-full" onclick={handleSso} disabled={isSubmitting}
 					>{t['auth.login.sso']}</Button
 				>
-				{#if canBootstrap}
-					<div class="mt-4 text-center text-sm text-muted-foreground">
-						{t['auth.login.newInstall']}
-						<button
-							type="button"
-							onclick={toggleSetup}
-							class="text-primary underline-offset-4 hover:underline"
-						>
-							{t['auth.login.firstSetup']}
-						</button>
-					</div>
-				{/if}
 			</CardFooter>
 		{/if}
 		{#if errorMessage}
