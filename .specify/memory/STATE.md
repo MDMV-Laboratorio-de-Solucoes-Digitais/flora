@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-12AA (ciclo 221 — aviso de sessões encerradas na troca de senha, spec 203)
+
+**Atualizado:** 2026-12-12T01:59-04:00 · **session_title:** `flora - aviso de sessões encerradas na troca de senha (ciclo 221)` · **session_id:** `orch-20261212T0159-221-revoked-notice-ui` · **Alvo:** worktree `221-revoked-notice-ui` (base `github/dev@ead96c25c`, spec 203)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `REVOKEDUI-221a` (IMPLEMENTAÇÃO) — exibir `revoked_sessions` (spec 197) no sucesso da troca em settings: form repassa a contagem ao `onsuccess`, settings formata a mensagem com o N; forçada ignora o argumento. Pontuação: 2 × 5 × 1 × 4 × 5 = **200/3125**. Derrotados: import com `assignee_id` (96 — paridade só do payload, sem consumidor novo), persistência de auditoria (infra maior, sem demanda de consulta provada).
+- **Consumidor nomeado:** usuário que troca a senha com outras sessões vivas (vê o efeito de segurança da spec 193).
+- **Comando de prova:** unit client **33/33** (com/sem contagem) + server 153; e2e novo **2 passed** com aviso real de revoked=1 e screenshot antes/depois versionado.
+- **DoD:** spec 203 com assess `go`; contrato intacto; tríade no PR com imagens embutidas (regra 218/219).
+- **Abertura:** zero PRs abertos; #819 MERGED pelo SWE entre ciclos (2026-12-12T00:44:19Z, `main=8c155dd39`); prod `ok=true` 7/7 [EV] na 1ª sonda; delta de INBOX (tirateima flake/logs) classificado dono alheio/SWE Tier 4 com adendo na triagem da Autonoma; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-12Z (ciclo 220 — axe do login público e do dark mode, spec 202)
 
 **Atualizado:** 2026-12-12T00:46-04:00 · **session_title:** `flora - axe do login público e do dark mode (ciclo 220)` · **session_id:** `orch-20261212T0046-220-login-dark-axe` · **Alvo:** worktree `220-login-dark-axe` (base `github/dev@73ea0be95`, spec 202)
