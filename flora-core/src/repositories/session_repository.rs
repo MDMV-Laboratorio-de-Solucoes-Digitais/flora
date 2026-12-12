@@ -95,12 +95,13 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn find_by_jti(&self, jti: &str) -> Result<Option<Session>> {
+        // Pre-tenant lookup via SECURITY DEFINER function (spec 213): safe
+        // under FORCE RLS with no tenant GUC once the pool flips to flora_app.
         let session = sqlx::query_as::<_, Session>(
             "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
                     client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
                     updated_at
-             FROM sessions
-             WHERE jti = $1",
+             FROM flora_lookup_session_by_jti($1)",
         )
         .bind(jti)
         .fetch_optional(&self.pool)
