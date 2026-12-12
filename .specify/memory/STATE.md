@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AJ (ciclo 231 — prep SECURITY DEFINER p/ ADR-0006, spec 213)
+
+**Atualizado:** 2026-12-12T21:44Z · **session_title:** `Flora - preparação SECURITY DEFINER p/ RLS (ciclo 231)` · **session_id:** `orch-20261212T2144-231-secdef-prep` · **Alvo:** worktree `231-secdef-prep` (base `github/dev@98f642b56b`, spec 213)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SECDEF-231a` (IMPLEMENTAÇÃO-prep) — migration com 7 funções `SECURITY DEFINER` (role dedicado `flora_secdef` BYPASSRLS) para os lookups pré-tenant + rewiring dos métodos pool + contrato sob `SET LOCAL ROLE` sem GUC; flip de pool segue Tier-4/SWE. Pontuação: 4 × 3 × 2 × 2 × 2 = **96/3125**.
+- **Consumidor nomeado:** SE/operador executando o passo 2 do ADR-0006 (flip para `flora_app`), hoje bloqueado por esses lookups.
+- **Comando de prova:** legs `tenant_isolation` (10) + `auth` (34) verdes em PG18 fresco; workspace/clippy; oráculo PASS (167).
+- **DoD:** spec 213 assess `go`; contrato prova funções sob role sem GUC (direto=0 linhas, owner definer, negação sem grant); tríade no PR.
+- **Abertura:** #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; sem sessões concorrentes (rt004b encerrada); preservadas intocadas.
+- **Fora por placar/teto:** auditoria persistida 72; cursor tupla 72; GOV sem candidato que passe o filtro (agregador/cargo-vet = Tier-4/SE).
+
+---
+
 # STATE — sessão 2026-12-12AI (ciclo 230 — races catch-up×load-older em DMs, spec 212)
 
 **Atualizado:** 2026-12-12T20:27Z · **session_title:** `Flora - races catch-up×load-older em DMs (ciclo 230)` · **session_id:** `orch-20261212T2025-230-dm-race-hardening` · **Alvo:** worktree `230-dm-race-hardening` (base `github/dev@98f642b56b`, spec 212)
@@ -59,6 +75,7 @@
 - **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
 - **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
 - **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** legs tenant_isolation 10/10 + auth 34/34 em PG18 fresco (contrato secdef verde: sem GUC diretos=0, funções resolvem, owner conferido); clippy/workspace/oráculo 167 verdes. Incidentes: SELECT * nas SETOF (ordem física) + GRANT SELECT ao definer nos 3 lugares. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** frontend completo verde (check 0/0, lint, unit 159, build), oráculo 166 + path-policy PASS (diff só frontend). Screenshots N/A justificado (correção é de timing sob concorrência). Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** leg auth 34/34 (contrato estendido verde), workspace 215 passed (units de validate novas), clippy RC=0, oráculo 166 inalterado, frontend 159 + check/lint/build. Incidente: tmpfs /tmp a 100% durante a escrita dos artefatos (liberado por sessão concorrente) — rodada refeita limpa, sem evidência de rodada abortada. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** sondas verdes (recusas rc=2 ×5, stub rc=0 com arquivo/envs, exit 99 propagado, token fora do stdout), sintaxe OK, path-policy PASS, oráculo PASS (166). Nenhum Rust/frontend tocado. Aguardando PR→tríade (CI no head exato + ACR).

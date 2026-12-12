@@ -177,10 +177,10 @@ impl PgMembershipRepository {
 #[async_trait]
 impl MembershipRepository for PgMembershipRepository {
     async fn find_by_user_id(&self, user_id: Uuid) -> Result<Vec<Membership>> {
+        // Pre-tenant lookup via SECURITY DEFINER function (spec 213).
         let memberships = sqlx::query_as::<_, Membership>(
             "SELECT user_id, organization_id, role_id, joined_at, metadata
-             FROM memberships
-             WHERE user_id = $1",
+             FROM flora_lookup_memberships_by_user($1)",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -207,10 +207,10 @@ impl MembershipRepository for PgMembershipRepository {
         user_id: Uuid,
         organization_id: Uuid,
     ) -> Result<Option<Membership>> {
+        // Pre-tenant lookup via SECURITY DEFINER function (spec 213).
         let membership = sqlx::query_as::<_, Membership>(
             "SELECT user_id, organization_id, role_id, joined_at, metadata
-             FROM memberships
-             WHERE user_id = $1 AND organization_id = $2",
+             FROM flora_lookup_membership($1, $2)",
         )
         .bind(user_id)
         .bind(organization_id)

@@ -1,0 +1,5 @@
+# Converge 213 — SECURITY DEFINER prep (append-only)
+
+- Spec/plan/tasks/analyze convergidos com duas correções de implementação registradas (detalhe na evidence): (1) corpos `SETOF` usam `SELECT *` para casar a ordem física composite das tabelas (ALTERs posteriores apendam colunas); (2) o role definer recebe também `GRANT SELECT` nas quatro tabelas base — privilégios de tabela são checados contra o owner da função, sem o que as funções falham com permission denied após a transferência de ownership.
+- Comportamento preservado declarado: sob o pool atual (superuser), todas as queries religadas retornam resultados idênticos — leg `auth` 34/34 e suíte completa verdes. O flip de credencial (ADR-0006 passo 2) **não** foi executado: pool segue superuser/BYPASSRLS e o startup check segue fail-closed.
+- Pendente nesta data: CI remoto no head exato e ACR independente (tríade do PR). Bloqueadores residuais para o flip (próximo ciclo próprio, Tier-4): escritas pool (create user/session, revoke, assign_role), `find_by_id` do change-password e queries do wildcard-admin.
