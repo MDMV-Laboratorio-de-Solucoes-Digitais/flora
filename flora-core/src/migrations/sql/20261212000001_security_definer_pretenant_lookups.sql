@@ -14,6 +14,9 @@
 -- authoritative counterpart (run by the SE as superuser): it ensures the
 -- role and re-applies owner/grants. Either run order converges.
 --
+-- SETOF bodies use SELECT * so the composite column order always matches
+-- the physical table definition (later ALTERs append columns at the end).
+--
 -- Scope boundary (prep only, NOT the flip): writes (create user/session,
 -- revoke, assign_role), find_by_id and the wildcard-admin queries still run
 -- as table reads/writes and remain blockers for the credential flip, which
@@ -23,9 +26,7 @@ CREATE OR REPLACE FUNCTION flora_lookup_session_by_jti(p_jti text)
 RETURNS SETOF sessions
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_catalog
 AS $$
-    SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
-           client_ip, user_agent, expires_at, last_activity_at, is_active,
-           created_at, updated_at
+    SELECT *
     FROM sessions
     WHERE jti = p_jti;
 $$;
@@ -66,9 +67,7 @@ CREATE OR REPLACE FUNCTION flora_lookup_user_for_password_auth(p_email text)
 RETURNS SETOF users
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_catalog
 AS $$
-    SELECT id, email, oidc_subject, password_hash, password_updated_at,
-           must_change_password, display_name, avatar_url, profile, is_active,
-           created_at, updated_at
+    SELECT *
     FROM users
     WHERE email = p_email;
 $$;
@@ -77,7 +76,7 @@ CREATE OR REPLACE FUNCTION flora_lookup_membership(p_user_id uuid, p_organizatio
 RETURNS SETOF memberships
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_catalog
 AS $$
-    SELECT user_id, organization_id, role_id, joined_at, metadata
+    SELECT *
     FROM memberships
     WHERE user_id = p_user_id AND organization_id = p_organization_id;
 $$;
@@ -86,7 +85,7 @@ CREATE OR REPLACE FUNCTION flora_lookup_memberships_by_user(p_user_id uuid)
 RETURNS SETOF memberships
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_catalog
 AS $$
-    SELECT user_id, organization_id, role_id, joined_at, metadata
+    SELECT *
     FROM memberships
     WHERE user_id = p_user_id;
 $$;
@@ -95,7 +94,7 @@ CREATE OR REPLACE FUNCTION flora_lookup_org_by_idp(p_idp_org_id text)
 RETURNS SETOF organizations
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_catalog
 AS $$
-    SELECT id, name, slug, settings, idp_org_id, created_at, updated_at
+    SELECT *
     FROM organizations
     WHERE idp_org_id = p_idp_org_id;
 $$;
