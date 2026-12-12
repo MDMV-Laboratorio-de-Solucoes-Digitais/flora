@@ -1971,6 +1971,38 @@ mod db_oidc_callback {
         assert_eq!(json["next_step"], "select_or_create_organization");
         let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
         assert!(claims.org_id().is_nil());
+        let session = PgSessionRepository::new(pool.clone())
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert!(session.organization_id.is_nil());
+
+        // Phase 2: claim present in the token but pointing at an organization
+        // with no Flora mapping — the same indistinguishable nil fallback.
+        let unmapped_sub = format!("oidc-sub-unmapped-{unique}");
+        let unmapped_email = format!("unmapped-{unique}@example.test");
+        let mut unmapped_extra = serde_json::Map::new();
+        let _previous = unmapped_extra.insert(
+            "flora_org".to_owned(),
+            serde_json::Value::String(format!("no-such-org-{unique}")),
+        );
+        let (json, jwt) = callback_login_json(
+            &router,
+            &idp,
+            &unmapped_sub,
+            &unmapped_email,
+            unmapped_extra,
+        )
+        .await?;
+        assert!(json.get("organization_id").is_none());
+        assert_eq!(json["next_step"], "select_or_create_organization");
+        let claims = flora_core::utils::jwt::decode_token(&jwt, &config.app.jwt_secret)?;
+        assert!(claims.org_id().is_nil());
+        let session = PgSessionRepository::new(pool)
+            .find_by_jti(&claims.jti)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("expected persisted session"))?;
+        assert!(session.organization_id.is_nil());
         Ok(())
     }
 }
