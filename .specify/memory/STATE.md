@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AG (ciclo 228 — harness de carga Seed, spec 210)
+
+**Atualizado:** 2026-12-12T17:50Z · **session_title:** `Flora - harness de carga Seed (ciclo 228)` · **session_id:** `orch-20261212T1749-228-seed-load-harness` · **Alvo:** worktree `228-seed-load-harness` (base `github/dev@f345e2164d`, spec 210)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `LOAD-228a` (IMPLEMENTAÇÃO) — harness k6 executável extraído do desenho 031 (§5.6 + thresholds A1/A2) com runner fail-closed (ALLOW_LOAD, recusa de produção, caps, token só por env) + runbook; corrida real `[NV]` escalada. Pontuação: 3 × 3 × 2 × 4 × 5 = **360/3125**.
+- **Consumidor nomeado:** SWE/operador executando a validação 2 vCPU/4 GB do pacote "Fechar o Seed".
+- **Comando de prova:** sondas locais das recusas + corrida com k6-stub (args/env/arquivo); `bash -n`/`node --check`; path-policy + oráculo verdes; execução real só com host 2/4 + gerador off-box (comando no runbook).
+- **DoD:** script+runner+runbook versionados; recusas provadas; tríade no PR; screenshots N/A (sem superfície de usuário).
+- **Abertura:** #843 MERGED pelo SWE 17:40:49Z (227 em produção, probes 200); 0 PRs abertos; `main`/`dev` divergiram em `f345e2164d` (reconciliação cabe ao fechamento); preservadas intocadas.
+- **Fora por placar/teto:** prep SECURITY DEFINER 96 (risco alto, flip Tier 4); races catch-up×load-older 128; auditoria 72; cursor tupla 72; GOV vedado (último 225).
+
+---
+
 # STATE — sessão 2026-12-12AF (ciclo 227 — fiação IdP→tenant, spec 209)
 
 **Atualizado:** 2026-12-12T16:27Z · **session_title:** `Flora - fiação IdP→tenant (ciclo 227)` · **session_id:** `orch-20261212T1627-227-idp-tenant` · **Alvo:** worktree `227-idp-tenant` (base `github/dev@726a3d7273`, spec 209)
@@ -11,6 +27,7 @@
 - **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
 - **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
 - **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** sondas verdes (recusas rc=2 ×5, stub rc=0 com arquivo/envs, exit 99 propagado, token fora do stdout), sintaxe OK, path-policy PASS, oráculo PASS (166). Nenhum Rust/frontend tocado. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** leg auth 34/34 (77s, PG18 fresco), clippy RC=0 após extração verbatim de `resolve_oidc_user`, workspace 212 passed, oráculo 166, frontend 158 + check/lint/build. Premissa corrigida: pisos auth já eram 31 em HEAD (reconciliação #838) — lockstep 31→34. Screenshots N/A justificado (sem superfície visual; consequência provada por contrato). Aguardando PR→tríade (CI no head exato + ACR).
 
 ---
