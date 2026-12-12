@@ -688,7 +688,7 @@ async fn password_login(
     let user = if email == "*" && state.config.bootstrap.wildcard_active() {
         flora_core::services::find_wildcard_admin(state.db_pool.as_ref()).await?
     } else {
-        user_repo.find_by_email(&email).await?
+        user_repo.find_for_password_auth_by_email(&email).await?
     };
     let stored_hash = user
         .as_ref()
