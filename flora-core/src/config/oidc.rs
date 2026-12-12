@@ -64,7 +64,7 @@ impl Default for OidcConfig {
 }
 
 impl OidcConfig {
-    /// Configured IdP organization claim name, trimmed; `None` when disabled.
+    /// Configured identity-provider organization claim name, trimmed; `None` when disabled.
     #[must_use]
     pub fn idp_org_claim_name(&self) -> Option<&str> {
         self.idp_org_claim
