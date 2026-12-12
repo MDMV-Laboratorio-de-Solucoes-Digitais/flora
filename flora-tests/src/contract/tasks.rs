@@ -1098,7 +1098,8 @@ mod db {
              ,sem título,Todo,\n\
              importada dois,,Done,\n\
              importada três,,Weird,\n\
-             '=SUM(A1),,Todo,not-a-uuid\n",
+             '=SUM(A1),,Todo,not-a-uuid\n\
+             '=SUM(A1),,Todo,\n",
             alice.user_id
         );
         let (boundary, body) = multipart_csv(&alice.workspace_id, &csv);
@@ -1114,7 +1115,7 @@ mod db {
         let (status, _, bytes) = raw_request(state.clone(), request).await?;
         anyhow::ensure!(status == StatusCode::OK, "import: {status}");
         let summary: Value = serde_json::from_slice(&bytes)?;
-        anyhow::ensure!(summary["imported"] == 2, "imported: {summary}");
+        anyhow::ensure!(summary["imported"] == 3, "imported: {summary}");
         anyhow::ensure!(summary["skipped"] == 3, "skipped: {summary}");
         let errors = summary["errors"]
             .as_array()
@@ -1128,12 +1129,12 @@ mod db {
         .bind(workspace_id)
         .fetch_all(&*state.db_pool)
         .await?;
-        anyhow::ensure!(rows.len() == 2, "two tasks must be created: {rows:?}");
+        anyhow::ensure!(rows.len() == 3, "three tasks must be created: {rows:?}");
         // Match by title: ORDER BY title would depend on the database collation.
         let by_title = |wanted: &str| rows.iter().find(|(title, _, _)| title == wanted);
         anyhow::ensure!(
-            by_title("=SUM(A1)").is_none(),
-            "invalid assignee row must be skipped: {rows:?}"
+            by_title("=SUM(A1)").is_some_and(|(_, status, _)| status == "Todo"),
+            "the exported formula guard must be restored: {rows:?}"
         );
         anyhow::ensure!(
             by_title("importada um")
