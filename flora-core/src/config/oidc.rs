@@ -23,6 +23,12 @@ pub struct OidcConfig {
     /// It must be registered at the provider; unset means the provider's own page.
     #[serde(default)]
     pub post_logout_redirect_uri: Option<String>,
+    /// Name of the ID-token claim carrying the provider organization id used
+    /// to resolve the Flora tenant at login (`FLORA_OIDC__IDP_ORG_CLAIM`).
+    /// Unset disables tenant pre-resolution: sessions start organization-less
+    /// and the client selects an organization afterwards.
+    #[serde(default)]
+    pub idp_org_claim: Option<String>,
     /// Whether the local Argon2id password endpoint stays mounted.
     ///
     /// `true` for Seed/bootstrap/recovery. Set `false` when an external OP is
@@ -51,12 +57,22 @@ impl Default for OidcConfig {
             code_challenge_method: "S256".to_owned(),
             allowed_redirect_uris: Vec::new(),
             post_logout_redirect_uri: None,
+            idp_org_claim: None,
             local_password_login_enabled: true,
         }
     }
 }
 
 impl OidcConfig {
+    /// Configured IdP organization claim name, trimmed; `None` when disabled.
+    #[must_use]
+    pub fn idp_org_claim_name(&self) -> Option<&str> {
+        self.idp_org_claim
+            .as_deref()
+            .map(str::trim)
+            .filter(|claim| !claim.is_empty())
+    }
+
     /// Validates the OIDC configuration.
     ///
     /// # Errors
@@ -88,6 +104,13 @@ impl OidcConfig {
         {
             return Err(crate::Error::Configuration(
                 "oidc.post_logout_redirect_uri must be an absolute http(s) URI".to_owned(),
+            ));
+        }
+        if let Some(claim) = &self.idp_org_claim
+            && claim.trim().is_empty()
+        {
+            return Err(crate::Error::Configuration(
+                "oidc.idp_org_claim must not be blank when set".to_owned(),
             ));
         }
         Ok(())
