@@ -48,6 +48,9 @@ pub struct ListDmMessagesQuery {
     pub limit: Option<i64>,
     /// When set, only messages with an id greater than this UUID are returned.
     pub after: Option<String>,
+    /// When set, only messages immediately before this UUID are returned.
+    /// Mutually exclusive with `after`.
+    pub before: Option<String>,
 }
 
 /// Request body for opening a conversation.
@@ -552,6 +555,21 @@ async fn list_messages(
             field: "after".to_string(),
             message: "invalid message cursor".to_string(),
         })?;
+    let before = params
+        .before
+        .as_deref()
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|_| Error::Validation {
+            field: "before".to_string(),
+            message: "invalid message cursor".to_string(),
+        })?;
+    if after.is_some() && before.is_some() {
+        return Err(Error::Validation {
+            field: "before".to_string(),
+            message: "before cannot be combined with after".to_string(),
+        });
+    }
     let limit = params.limit.unwrap_or(50).clamp(1, 100);
     let mut tenant = begin_tenant(&state.db_pool, org_id).await?;
 
@@ -565,26 +583,28 @@ async fn list_messages(
         .await?
         .ok_or_else(|| Error::Forbidden("Not a conversation participant".to_string()))?;
 
-        let messages = match after {
-            Some(after) => {
-                PgDmRepository::list_messages_after_in_tx(
-                    tenant.executor(),
-                    org_id,
-                    conversation_id,
-                    after,
-                    limit,
-                )
+        // `after`+`before` together were rejected above, before this tx.
+        let messages = if let Some(before) = before {
+            PgDmRepository::list_messages_before_in_tx(
+                tenant.executor(),
+                org_id,
+                conversation_id,
+                before,
+                limit,
+            )
+            .await?
+        } else if let Some(after) = after {
+            PgDmRepository::list_messages_after_in_tx(
+                tenant.executor(),
+                org_id,
+                conversation_id,
+                after,
+                limit,
+            )
+            .await?
+        } else {
+            PgDmRepository::list_messages_in_tx(tenant.executor(), org_id, conversation_id, limit)
                 .await?
-            }
-            None => {
-                PgDmRepository::list_messages_in_tx(
-                    tenant.executor(),
-                    org_id,
-                    conversation_id,
-                    limit,
-                )
-                .await?
-            }
         };
         let messages = enrich_messages(&state, tenant.executor(), org_id, messages).await?;
         Ok(Json(DmMessageListResponse { messages }))

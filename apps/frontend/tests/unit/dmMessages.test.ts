@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	applyDmMessageBuffers,
 	fetchDmCatchUp,
-	mergeDmMessages
+	mergeDmMessages,
+	prependDmMessages
 } from '../../src/lib/utils/dmMessages';
 import type { DmMessage } from '../../src/lib/api/dms';
 
@@ -41,6 +42,20 @@ describe('dmMessages', () => {
 			message('a', 'edited'),
 			message('c')
 		]);
+	});
+
+	it('prepends an older page deduplicating by id without mutating inputs', () => {
+		const current = [message('c'), message('d')];
+		const older = [message('a'), message('b'), message('c', 'duplicada')];
+
+		expect(prependDmMessages(current, older)).toEqual([
+			message('a'),
+			message('b'),
+			message('c'),
+			message('d')
+		]);
+		expect(current).toEqual([message('c'), message('d')]);
+		expect(prependDmMessages(current, [])).toEqual(current);
 	});
 
 	it('fetches additional pages until a short page', async () => {

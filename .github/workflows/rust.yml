@@ -272,7 +272,7 @@ jobs:
           }
           run_leg auth          contract::auth::db_          31
           run_leg messaging     contract::messaging::db_      14
-          run_leg dms           contract::dms::db_            24
+          run_leg dms           contract::dms::db_            25
           run_leg websocket     contract::websocket::db_      12
           run_leg search        contract::search::db_         9
           run_leg notifications contract::notifications::db_  6
