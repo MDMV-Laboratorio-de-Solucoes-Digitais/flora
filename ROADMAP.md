@@ -482,3 +482,74 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 
 - **`[EV]`** Correção dos falsos-negativos F1 do `check_ci_canaries.py` (mutação-provos pelo ACR de #768): `needs:` multilinha, `continue-on-error` por expressão/caixa/comentário, `save-if:` exato de `main`, `paths:` de workflow, schedule só em comentário, `if:` de step em required e `needs:` de advisory removido — todos detectados pelo novo `--self-test` (8 mutações + árvore limpa PASS). Nenhuma mudança semântica de workflow/contexto/proteção.
 - **`[NV]`** CI remoto do PR (step de canários em `rust-build`), ACR, merge e promoção.
+
+## Estado verificado — 2026-12-12 (auditoria completa do operador; append-only)
+
+- **`[EV]` Repositório (fetch + inspeção ao vivo):** checkout local `dev@492bed37e0`
+  (PR #771, ciclo 199), **208 commits atrás** de `github/dev@3609a901a4` (PR #835)
+  e 0 à frente; `github/main@13d9a8d4c3` (PR #836) contém o `dev` remoto
+  (`main..dev = 0`). Versão workspace `0.39.0`; **0 tags/releases**.
+- **`[EV]` Worktrees (5):** principal em `dev`; três antigos limpos e 537 commits
+  atrás do remoto (`impl/flora-rp-hardening`, `impl/flora-tenant-rls`,
+  `impl/flora-holdout` em `~/.cache/opencode-wt/`); um ativo
+  (`feat/225-axe-login-error` @ `3609a901a4`, sujo: 1 e2e modificado + artefatos
+  não versionados do ciclo 207 em `.specify/assessments/` e `specs/`).
+- **`[EV]` Árvore suja local:** `AGENTS.md` modificado (sessão de auditoria) +
+  2 untracked pré-existentes (`.specify/memory/INBOX-*-2026-12-*.md`).
+  **PRs abertos: 0** (`gh pr list`).
+- **`[EV]` CI/CD:** nos heads atuais, verdes em `dev` e `main` — Rust CI, CI
+  frontend, deploys Coolify (staging/produção) e mirror Forgejo. As falhas
+  recentes (06–12/dez) concentram-se nos workflows de **deploy** (ex.: step
+  `Build and push linux/arm64 image` no run `48644540073` do head local);
+  houve ainda 1 Rust CI de PR (11/dez, `c5d2000`) e 1 CI frontend em `main`
+  (11/dez, `4d13806`). Nenhum required check vermelho nos heads atuais.
+- **`[EV]` Produção:** `scripts/deploy/check_endpoints.py` → `ok=true`, probes
+  `/`, `/config.js`, `/health`, `/health/ready`, `/metrics`,
+  `/api/v1/bootstrap/status` e CORS em 200.
+- **`[EV]` Gates locais neste checkout:** `check_gate_integrity.py` PASS
+  (4 required, 15 legs/156 contratos), `check_deploy_workflows.py` +
+  `--self-test` PASS, `cargo test --workspace` 208 passed / 169 ignored.
+- **Progresso (mantém a auditoria de 02/dez nesta base):** Seed 8/9 `[x]` + 1 `[~]`
+  (~94% dos itens declarados); fases 0–12: 8/13 (~62%); P0 ~90–95%, P1 ~25%,
+  P2 ~0%. Os 208 commits remotos (ciclos 200–224) ainda não estão refletidos
+  nos artefatos locais — recontagem exige atualizar o checkout.
+- **`[NV]`** E2E autenticado em produção/staging, IdP OIDC real, carga/OOM
+  2 vCPU/4 GB, exporter OTLP e estado dos worktrees antigos após esta data.
+
+## Estado verificado — 2026-12-12 (rechecagem ao vivo ~23:14Z; append-only)
+
+- **`[EV]`** `git fetch github dev main`: checkout local `dev@492bed37e0` está
+  **439 commits atrás** de `github/dev@ab21396184`, 0 à frente; `github/main
+  @d9522380c9` é ancestral de `github/dev` (`merge-base --is-ancestor` exit 0).
+  Sem tags (`git tag -l` vazio) e sem releases (`gh release list` vazio);
+  versão workspace local `0.39.0`. Esta nota sucede os números da auditoria
+  de hoje mais cedo (208 atrás, `github/dev@3609a901a4`, 0 PRs, 5 worktrees).
+- **`[EV]`** PRs abertos: **1** — `#856` `chore(release): promote dev to main
+  (231 SECURITY DEFINER prep)`, `MERGEABLE`; na rechecagem, `frontend-build`
+  SUCCESS e `rust-build`/deploys de staging `IN_PROGRESS` (estado transitório).
+- **`[EV]`** CI/CD: em `main@d9522380c9` todos os runs recentes SUCCESS
+  (Rust CI, CI frontend, deploys de produção API/web, mirror). Em
+  `dev@ab21396184` nenhum run concluído com falha no recorte. Falhas recentes
+  no histórico: Rust CI em `feat/231-secdef-prep` (22:25Z e 22:45Z, heads já
+  superados), deploy produção API em `main@571e2ac1` (01:52Z) e CI/deploy-web
+  em `main@4d138068` (11/dez).
+- **`[EV]`** Worktrees: **4** — principal (sujo: `AGENTS.md`, `OBJETIVO.md`,
+  `ROADMAP.md` modificados + 2 `INBOX-*-2026-12-*.md` não versionados) e três
+  `impl/flora-*` limpos em `~/.cache/opencode-wt/`; sem stash.
+- **`[EV]`** Produção: `FLORA_WEB_URL=https://flora.mdmv.qzz.io
+  FLORA_API_URL=https://flora-api.mdmv.qzz.io python3
+  scripts/deploy/check_endpoints.py` → `ok=true`, 7 probes HTTP 200 — mas
+  produção roda o código remoto (`main`), não este checkout local.
+- **`[EV]`** Gates locais nesta base: `check_gate_integrity.py` PASS
+  (15 legs/156), `check_ci_path_policy.py` PASS,
+  `check_ci_canaries.py --self-test` PASS, `check_deploy_workflows.py
+  --self-test` PASS.
+- **Progresso:** inalterado vs. auditoria de 02/dez — Seed ~94% dos itens
+  declarados, fases 8/13 (~62%), P0 ~90–95%, P1 ~25%, P2 ~0% `[INF]` por
+  contagem de itens; ciclos remotos 200–231 seguem não recontados aqui.
+- **`[NV]`** Conteúdo dos ciclos remotos além dos subjects, contratos DB e
+  E2E autenticado nesta base, IdP OIDC real e carga/OOM em 2 vCPU/4 GB.
+- **Correção 2026-12-12 (cargo):** a reexecução fresca de
+  `cargo test --workspace` nesta base concluiu **208 passed / 169 ignored
+  (13 suites)** `[EV]` — confirma a cifra da auditoria de hoje mais cedo;
+  os 169 ignored não rodam sem PG (não executados aqui).
