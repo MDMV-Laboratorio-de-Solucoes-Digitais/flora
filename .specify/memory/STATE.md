@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-12Z (ciclo 220 — axe do login público e do dark mode, spec 202)
+
+**Atualizado:** 2026-12-12T00:46-04:00 · **session_title:** `flora - axe do login público e do dark mode (ciclo 220)` · **session_id:** `orch-20261212T0046-220-login-dark-axe` · **Alvo:** worktree `220-login-dark-axe` (base `github/dev@73ea0be95`, spec 202)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `AXE2-220a` (GOVERNANÇA, falso-negativo demonstrável) — estender `password-routes-a11y.e2e.ts` com login público (contexto sem sessão) e variantes dark (forçada + seção Senha) via `enableDarkMode` do seed-flow. Pontuação: 2 × 5 × 2 × 4 × 5 = **400/3125**. Teto GOV ok (último GOV no ciclo 214).
+- **Consumidor nomeado:** o gate de a11y do projeto (padrão zero-achados) sobre as últimas superfícies de auth/tema fora dele.
+- **Comando de prova:** `bun run test:e2e -- password-routes-a11y` local **6 passed** com 5 anotações `wcag-axe` limpas; unit 153/32 reexecutados.
+- **DoD:** spec 202 com assess `go`; zero violações nas 5 auditorias; tríade no PR.
+- **Abertura:** zero PRs abertos; #819 MERGED pelo SWE entre ciclos (2026-12-12T00:44:19Z, `main=8c155dd39` — pacote 217+218+219 em produção); prod `ok=true` 7/7 [EV] em retry (web_root 0 transitório na 1ª sonda pós-merge); INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-12Y (ciclo 219 — URLs raw obrigatórias nos embeds de screenshot, spec 201)
 
 **Atualizado:** 2026-12-12T00:24-04:00 · **session_title:** `flora - URLs raw obrigatórias nos embeds de screenshot (ciclo 219)` · **session_id:** `orch-20261212T0024-219-raw-screenshot-urls` · **Alvo:** worktree `219-raw-screenshot-urls` (base `github/dev@9660de684`, spec 201)

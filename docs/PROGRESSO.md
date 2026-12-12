@@ -897,3 +897,9 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Incidente 404 no #819 diagnosticado por `curl -sI`: URL `blob/<branch>/…` responde `200 text/html` (quebra como `<img>`); `raw.githubusercontent.com/<branch>/…` responde `200 image/png`. Correção ao vivo aplicada e verificada por releitura: 2 embeds no #819, 10 no #820 e comentários dos #795/#804/#807/#817 migrados para raw.
 - **`[EV]`** Spec 201 entregue (só convenção): bullet do `AGENTS.md` emendado para prescrever URLs absolutas raw e proibir o formato blob, com a razão registrada. Nenhum código de produto.
 - **`[NV]`** CI + ACR do PR do ciclo 219; conferência visual final na UI web do GitHub pelo operador/SWE.
+
+## Estado verificado — 2026-12-12Z (ciclo 220: axe do login público e do dark mode, spec 202; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção combinada #819 MERGED pelo SWE (2026-12-12T00:44:19Z, `main=8c155dd39` — ciclos 217+218+219 em produção); prod `check_endpoints.py ok=true` 7/7 em retry (web_root 0 transitório na 1ª sonda pós-merge); INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 202 entregue (só teste): `password-routes-a11y.e2e.ts` ganha auditoria do `/login` público (contexto sem storageState) e das variantes dark da página forçada e da seção Senha (`enableDarkMode` do seed-flow) — execução local **6 passed** com zero violações nas 5 auditorias WCAG 2.2 AA; nenhuma mudança de produto necessária. Fecha os `[NV]` de cobertura dos ciclos 214/218. Unit reexecutadas: 153/32; check/lint PASS.
+- **`[NV]`** CI remoto (job advisory `e2e-browser`) + ACR do PR do ciclo 220; login com `?error=` (mensagem coberta pela suíte client do 213); Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
