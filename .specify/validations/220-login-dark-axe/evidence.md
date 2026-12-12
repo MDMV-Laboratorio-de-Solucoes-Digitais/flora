@@ -12,3 +12,4 @@
 | 5 | CI remoto + ACR no PR | [NV] até o PR (job advisory `e2e-browser` executa o spec estendido) | PENDING |
 
 Nenhum incidente nesta rodada (primeira execução local já verde nas 5 auditorias).
+- Rodada remota 1 (CI, job advisory): os 5 casos do spec passaram, mas `seed-flow` (429 no reload de arquivos) e `workspace-export` (preso no select-org) falharam — volume acumulado na janela de 100 req/min/IP com os casos novos antes deles. Correção estrutural: dark fundido nas visitas light (sem reload) e arquivo renomeado para `workspace-password-routes-a11y.e2e.ts` (ordena por último, após seed-flow/workspace-export); reexecução local do arquivo renomeado: **4 passed** com os 5 sumários limpos. Nenhum limite de gate alterado.

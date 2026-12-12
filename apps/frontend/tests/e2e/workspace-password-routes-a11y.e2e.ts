@@ -6,6 +6,11 @@ import { WCAG_22_AA_TAGS, summarizeWcagAudit } from '../../src/lib/utils/a11yAud
 
 const ACME_ID = '11111111-1111-1111-1111-111111111111';
 
+// O nome ordena este arquivo DEPOIS de seed-flow/workspace-export de propósito:
+// a suíte roda de um único IP e o limiter geral é 100 req/min — casos de auth
+// antes do seed-flow empurram o reload de arquivos dele para o 429 (ciclos
+// 217/220). Por último, nada depois é afetado; os casos light+dark dividem a
+// mesma visita (enableDarkMode sem reload, padrão do seed-flow) p/ minimizar volume.
 async function settleAnimations(page: Page): Promise<void> {
 	// Espelha o helper do seed-flow (ciclo 164): medir transições em curso
 	// gera contraste transitório que não é a UI assentada.
@@ -55,32 +60,9 @@ async function mergeStoredAuth(page: Page, patch: Record<string, unknown>): Prom
 	}, JSON.stringify(patch));
 }
 
-test.describe('password routes — axe WCAG 2.2 AA (spec 196)', () => {
-	test('página de troca forçada não tem violações', async ({ page }) => {
-		test.setTimeout(120_000);
-		await page.goto('/login');
-		await mergeStoredAuth(page, { hasPendingPasswordChange: true });
-		await page.goto('/change-password');
-		// CardTitle do design system é div (sem role heading): o campo prova a renderização.
-		await expect(page.locator('#currentPassword')).toBeVisible();
-		await auditAccessibility(page, '/change-password');
-	});
+const SETTINGS_SECTION = 'section[aria-labelledby="settings-password-title"]';
 
-	test('seção Senha em settings não tem violações', async ({ page }) => {
-		test.setTimeout(120_000);
-		await page.goto('/login');
-		await mergeStoredAuth(page, { authMethod: 'password', organizationId: ACME_ID });
-		await page.goto('/settings');
-		await expect(
-			page.getByRole('heading', { name: t['settings.password.title'], exact: true })
-		).toBeVisible();
-		await auditAccessibility(
-			page,
-			'/settings (seção Senha)',
-			'section[aria-labelledby="settings-password-title"]'
-		);
-	});
-
+test.describe('password routes — axe WCAG 2.2 AA (specs 196/202)', () => {
 	test('login público (sem sessão) não tem violações', async ({ browser }) => {
 		test.setTimeout(120_000);
 		const context = await browser.newContext();
@@ -94,17 +76,19 @@ test.describe('password routes — axe WCAG 2.2 AA (spec 196)', () => {
 		}
 	});
 
-	test('página de troca forçada em dark mode não tem violações', async ({ page }) => {
+	test('página de troca forçada não tem violações (light + dark)', async ({ page }) => {
 		test.setTimeout(120_000);
 		await page.goto('/login');
 		await mergeStoredAuth(page, { hasPendingPasswordChange: true });
 		await page.goto('/change-password');
+		// CardTitle do design system é div (sem role heading): o campo prova a renderização.
 		await expect(page.locator('#currentPassword')).toBeVisible();
+		await auditAccessibility(page, '/change-password');
 		await enableDarkMode(page);
 		await auditAccessibility(page, '/change-password (dark mode)');
 	});
 
-	test('seção Senha em settings (dark mode) não tem violações', async ({ page }) => {
+	test('seção Senha em settings não tem violações (light + dark)', async ({ page }) => {
 		test.setTimeout(120_000);
 		await page.goto('/login');
 		await mergeStoredAuth(page, { authMethod: 'password', organizationId: ACME_ID });
@@ -112,11 +96,8 @@ test.describe('password routes — axe WCAG 2.2 AA (spec 196)', () => {
 		await expect(
 			page.getByRole('heading', { name: t['settings.password.title'], exact: true })
 		).toBeVisible();
+		await auditAccessibility(page, '/settings (seção Senha)', SETTINGS_SECTION);
 		await enableDarkMode(page);
-		await auditAccessibility(
-			page,
-			'/settings (seção Senha, dark mode)',
-			'section[aria-labelledby="settings-password-title"]'
-		);
+		await auditAccessibility(page, '/settings (seção Senha, dark mode)', SETTINGS_SECTION);
 	});
 });
