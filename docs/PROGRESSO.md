@@ -891,3 +891,9 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Instrução do operador: screenshots demonstrando as alterações (antes/depois) são **obrigatórios** em PRs que alterem UI/UX/design/engenharia de interface. Auditoria: os PNGs dos ciclos 210/212/217 existiam só em `/tmp/opencode/<ciclo>-shots/` — fora do repo e fora dos PRs (lacuna explicitamente sinalizada pelo operador).
 - **`[EV]`** Spec 200 entregue (evidência/convenção): pares antes/depois versionados em `.specify/validations/{210,212,213,217}-*/captures/` (10 PNGs conferidos visualmente; "antes" novos capturados do app real — login, settings sem seção e header no build pré-217 `9f2b96e81` com auto-seleção real de org), regra permanente registrada no `AGENTS.md` (Frontend) e PR do ciclo com imagens embutidas. Comentários nos PRs #795/#804/#807/#817 após o merge.
 - **`[NV]`** Renderização dos links no GitHub (verificação pós-criação do PR) + CI/ACR do ciclo 218; pendências Tier 4 herdadas inalteradas.
+
+## Estado verificado — 2026-12-12Y (ciclo 219: URLs raw nos embeds de screenshot, spec 201; append-only)
+
+- **`[EV]`** Incidente 404 no #819 diagnosticado por `curl -sI`: URL `blob/<branch>/…` responde `200 text/html` (quebra como `<img>`); `raw.githubusercontent.com/<branch>/…` responde `200 image/png`. Correção ao vivo aplicada e verificada por releitura: 2 embeds no #819, 10 no #820 e comentários dos #795/#804/#807/#817 migrados para raw.
+- **`[EV]`** Spec 201 entregue (só convenção): bullet do `AGENTS.md` emendado para prescrever URLs absolutas raw e proibir o formato blob, com a razão registrada. Nenhum código de produto.
+- **`[NV]`** CI + ACR do PR do ciclo 219; conferência visual final na UI web do GitHub pelo operador/SWE.
