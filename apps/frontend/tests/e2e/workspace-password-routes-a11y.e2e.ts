@@ -87,7 +87,7 @@ async function mergeStoredAuth(page: Page, patch: Record<string, unknown>): Prom
 
 const SETTINGS_SECTION = 'section[aria-labelledby="settings-password-title"]';
 
-test.describe('password routes — axe WCAG 2.2 AA (specs 196/202)', () => {
+test.describe('password routes — axe WCAG 2.2 AA (specs 196/202/207)', () => {
 	test('login público (sem sessão) não tem violações', async ({ browser }) => {
 		test.setTimeout(120_000);
 		const context = await browser.newContext();
@@ -96,6 +96,29 @@ test.describe('password routes — axe WCAG 2.2 AA (specs 196/202)', () => {
 			await page.goto('/login');
 			await expect(page.getByPlaceholder(t['auth.login.emailPlaceholder'])).toBeVisible();
 			await auditAccessibility(page, '/login');
+		} finally {
+			await context.close();
+		}
+	});
+
+	// Spec 207: as variantes ?error= são a única superfície de mensagem do login
+	// sem auditoria (spec 213). Contexto sem sessão, como o caso público acima.
+	test('login com ?error= (sessão expirada e fallback SSO) não tem violações', async ({
+		browser
+	}) => {
+		test.setTimeout(120_000);
+		const context = await browser.newContext();
+		try {
+			const page = await context.newPage();
+			const variants = [
+				['session_expired', 'error.sessionExpired'],
+				['sso_failed', 'error.ssoFailed']
+			] as const;
+			for (const [code, messageKey] of variants) {
+				await page.goto(`/login?error=${code}`);
+				await expect(page.getByText(t[messageKey])).toBeVisible();
+				await auditAccessibility(page, `/login?error=${code}`);
+			}
 		} finally {
 			await context.close();
 		}
