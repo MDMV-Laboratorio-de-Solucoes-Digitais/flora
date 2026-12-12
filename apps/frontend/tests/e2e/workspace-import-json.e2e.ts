@@ -45,6 +45,27 @@ function reseedAliceSession(): void {
 		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, stdio: 'pipe' }
 	);
 }
+// Visitar /tasks auto-seleciona a org (GET + POST sob o limiter geral
+// mono-IP da suíte): um 429 deixa a página parada em /select-org e ela não
+// retenta sozinha — reloads até pousar cruzam a janela (padrão do ciclo 223).
+async function gotoTasks(page: Page): Promise<void> {
+	await page.goto('/tasks');
+	for (let attempt = 0; attempt < 12; attempt++) {
+		try {
+			await expect(page).toHaveURL(/\/tasks$/, { timeout: 5000 });
+			// As permissões também carregam sob o limiter: um 429 nelas deixa
+			// canWriteTasks falso e os botões de import nem renderizam.
+			await expect(
+				page.getByRole('button', { name: t['tasks.importJson'], exact: true }).first()
+			).toBeEnabled({ timeout: 5000 });
+			return;
+		} catch {
+			await page.reload();
+		}
+	}
+	await expect(page).toHaveURL(/\/tasks$/, { timeout: 5000 });
+}
+
 test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 	test.setTimeout(180_000);
 	const suffix = crypto.randomUUID().slice(0, 8);
@@ -54,8 +75,7 @@ test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 	);
 
 	reseedAliceSession();
-	await page.goto('/tasks');
-	await expect(page).toHaveURL(/\/tasks$/);
+	await gotoTasks(page);
 	// A auto-seleção de org recarrega a sessão: esperar a rede assentar garante
 	// a hidratação do onchange antes do setInputFiles (corrida observada na 1ª rodada).
 	await page.waitForLoadState('networkidle');
@@ -116,8 +136,7 @@ test('importa JSON atribuindo o responsável selecionado aos itens sem assignee_
 	);
 
 	reseedAliceSession();
-	await page.goto('/tasks');
-	await expect(page).toHaveURL(/\/tasks$/);
+	await gotoTasks(page);
 	await page.waitForLoadState('networkidle');
 	await expect(
 		page.getByRole('button', { name: t['tasks.importJson'], exact: true }).first()
@@ -150,4 +169,44 @@ test('importa JSON atribuindo o responsável selecionado aos itens sem assignee_
 	expect(explicitNullAssignee).toBe('<null>');
 
 	await capture(page, 'import-assignee-success.png');
+});
+
+test('importa CSV atribuindo o responsável selecionado às linhas sem a coluna', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	const suffix = crypto.randomUUID().slice(0, 8);
+	const csvTitle = `import csv e2e ${suffix}`;
+	runSql(
+		`DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'import csv e2e %';`
+	);
+
+	reseedAliceSession();
+	await gotoTasks(page);
+	await page.waitForLoadState('networkidle');
+	await expect(
+		page.getByRole('button', { name: t['tasks.importJson'], exact: true }).first()
+	).toBeEnabled();
+
+	const assigneeSelect = page.getByLabel(t['tasks.importAssignee']);
+	await expect(assigneeSelect).toBeEnabled();
+	await assigneeSelect.selectOption(ALICE_ID);
+
+	const csv = `title,description\n${csvTitle},via csv\n`;
+	await page.getByLabel(t['tasks.import']).setInputFiles({
+		name: 'tasks.csv',
+		mimeType: 'text/csv',
+		buffer: Buffer.from(csv)
+	});
+
+	await expect(page.getByText(format('tasks.imported', { imported: 1, skipped: 0 }))).toBeVisible();
+	await expect(page.getByText(csvTitle)).toBeVisible();
+
+	// O campo do formulário atribui as linhas sem a coluna (spec 206).
+	const csvAssignee = runSqlScalar(
+		`SELECT assignee_id::text FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title = '${csvTitle}';`
+	);
+	expect(csvAssignee).toBe(ALICE_ID);
+
+	await capture(page, 'import-csv-assignee-success.png');
 });
