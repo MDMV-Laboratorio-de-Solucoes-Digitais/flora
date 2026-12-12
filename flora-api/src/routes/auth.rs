@@ -339,7 +339,7 @@ async fn callback(
     let mut org_id = Uuid::nil();
     if let Some(idp_org) = idp_org_id.as_deref()
         && let Some(resolved) =
-            crate::tenant::resolve_idp_tenant_org(state, user.id, idp_org).await?
+            crate::tenant::resolve_idp_tenant_org(&state, user.id, idp_org).await?
     {
         org_id = resolved;
         tracing::info!(
