@@ -27,6 +27,7 @@
 - **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
 - **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
 - **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** sondas verdes (recusas rc=2 ×5, stub rc=0 com arquivo/envs, exit 99 propagado, token fora do stdout), sintaxe OK, path-policy PASS, oráculo PASS (166). Nenhum Rust/frontend tocado. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** leg auth 34/34 (77s, PG18 fresco), clippy RC=0 após extração verbatim de `resolve_oidc_user`, workspace 212 passed, oráculo 166, frontend 158 + check/lint/build. Premissa corrigida: pisos auth já eram 31 em HEAD (reconciliação #838) — lockstep 31→34. Screenshots N/A justificado (sem superfície visual; consequência provada por contrato). Aguardando PR→tríade (CI no head exato + ACR).
 
 ---
