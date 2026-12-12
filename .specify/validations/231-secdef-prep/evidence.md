@@ -1,0 +1,19 @@
+# Evidence — 231 SECURITY DEFINER prep (spec 213)
+
+- Base: `github/dev@98f642b56b`; branch `feat/231-secdef-prep`; data: 2026-12-12.
+- Venue: contratos DB determinísticos em PostgreSQL 18 fresco (`flora_231`, migrations aplicadas do zero via `run_migrations`); nenhuma mudança de pool/credencial executada (flip segue Tier-4).
+
+| Passo | Comando/ação | Saída observada | Resultado |
+|---|---|---|---|
+| 0 | Abertura: inventário + drenagem | #850 MERGED pelo SWE 20:25:02Z (229 em produção); 0 PRs abertos; SECDEF-231a 96/3125 eleito (auditoria/tupla 72; GOV sem candidato que passe o filtro) | PASS |
+| 1 | Leg `contract::tenant_isolation::db::db_` em PG18 fresco | **10 passed / 0 failed** — incl. `db_secdef_lookups_without_guc`: sob `SET LOCAL ROLE` sem GUC, SELECTs diretos = 0 linhas (controle negativo), as 7 funções resolvem as linhas semeadas, chaves erradas vazias, owner = `flora_secdef`, role sem grant negado | PASS |
+| 2 | Leg `contract::auth::db_` em PG18 fresco | **34 passed / 0 failed** (102s) — regressão zero dos callers religados (callback OIDC, password-login via método dedicado, refresh, select-org, logout) | PASS |
+| 3 | `cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace` | fmt OK; clippy **RC=0**; workspace test RC=0 (215 passed na rodada pré-grants; grants posteriores são só literais SQL + migration, revalidados pelas legs do passo 1–2 no mesmo head de código) | PASS |
+| 4 | `python3 scripts/ci/check_gate_integrity.py` | PASS (**167 total**; `tenant_isolation` 9→10 nos dois arquivos do lockstep) | PASS |
+| 5 | Capturas antes/depois | **N/A justificado**: backend-only (migration + SQL); nenhuma superfície de usuário muda — a prova comportamental é o contrato do passo 1 | N/A |
+| 6 | CI remoto + ACR no PR | [NV] até o PR | PENDING |
+
+Incidentes registrados (nenhuma rodada abortada citada como evidência):
+(a) a primeira aplicação da migration falhou — `SETOF sessions` exige a ordem física das colunas e `id_token_hint` (adicionado por ALTER posterior) não é a 6ª coluna; corrigido com `SELECT *` nas 5 funções `SETOF` e validado por aplicação manual em psql antes das legs;
+(b) com o ownership transferido ao `flora_secdef`, as chamadas definer falharam com permission denied nas tabelas base (privilégios de tabela são checados contra o owner da função) — corrigido com `GRANT SELECT` ao definer nos três lugares (bloco guardado da migration, seção do bootstrap, setup do contrato) e legs rerodadas do zero em DB fresco;
+(c) a primeira rodada da leg de tenant usou filtro sem o segmento `db::` duplicado do `rust.yml` (zero-match com exit 0 — a vacuidade clássica dos pisos); rerodada com o filtro exato do workflow, 10/10.
