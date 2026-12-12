@@ -18,3 +18,9 @@
 | 10 | CI remoto + ACR no PR | [NV] até o PR | PENDING |
 
 Incidentes registrados: (a) a primeira corrida do stub não criou o arquivo de resultado porque o stub só parseava `--out=` (o runner usa `--out json=` em dois args, forma correta do k6) — stub corrigido para as duas formas e sonda refeita verde; o artefato da rodada morta foi descartado, não citado como evidência. (b) Nenhum arquivo `.mjs` foi versionado: o `--check` de sintaxe rodou sobre cópia temporária em `/tmp/opencode` (o script k6 é ESM por natureza do runtime k6).
+
+## Rodada ACR 1 (PR #844) — correções antes do merge
+
+- ACR independente (subagente em contexto limpo): **CHANGES REQUESTED** — 1 blocker determinístico (denylist de produção case-sensitive: host maiúsculo burlava a recusa e atingia produção sem `ALLOW_PROD_LOAD=1`).
+- Fixes aplicados: match da denylist sobre cópia lowercased da URL; falhas de `sha256sum`/`cd`/`mkdir`/`date` convertidas em `die` (exit 2 uniforme antes do k6); nome do arquivo de resultados com sufixo de PID (sem colisão no mesmo segundo); thresholds A3 do 031 (`http_reqs` ≥ 90% da taxa-alvo — 2 req/iteração — e `dropped_iterations count==0`); comentários/README honestos sobre o que é verificável em código vs atestado (host/off-box) e sobre o override `FLORA_LOAD_RESULTS_DIR`.
+- Re-verificação local no head corrigido: sintaxe OK; sondas novas verdes — `https://FLORA-API.MDMV.QZZ.IO` e `https://Flora.mdmv.qzz.io` ⇒ rc=2; duas corridas stub no mesmo segundo ⇒ dois arquivos distintos; token fora do stdout.
