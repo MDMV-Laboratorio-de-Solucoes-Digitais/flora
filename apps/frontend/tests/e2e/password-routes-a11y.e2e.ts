@@ -19,6 +19,20 @@ async function settleAnimations(page: Page): Promise<void> {
 	});
 }
 
+/** Espelha o enableDarkMode do seed-flow: media + tema persistido + classe no <html>. */
+async function enableDarkMode(page: Page): Promise<void> {
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.evaluate(() => {
+		try {
+			localStorage.setItem('flora.theme', 'dark');
+		} catch {
+			// Ignore storage access errors in restricted contexts.
+		}
+		document.documentElement.classList.add('dark');
+	});
+	await settleAnimations(page);
+}
+
 /** Auditoria WCAG 2.2 AA igual à do seed-flow, com escopo opcional via include do axe. */
 async function auditAccessibility(page: Page, route: string, include?: string): Promise<void> {
 	await settleAnimations(page);
@@ -63,6 +77,45 @@ test.describe('password routes — axe WCAG 2.2 AA (spec 196)', () => {
 		await auditAccessibility(
 			page,
 			'/settings (seção Senha)',
+			'section[aria-labelledby="settings-password-title"]'
+		);
+	});
+
+	test('login público (sem sessão) não tem violações', async ({ browser }) => {
+		test.setTimeout(120_000);
+		const context = await browser.newContext();
+		try {
+			const page = await context.newPage();
+			await page.goto('/login');
+			await expect(page.getByPlaceholder(t['auth.login.emailPlaceholder'])).toBeVisible();
+			await auditAccessibility(page, '/login');
+		} finally {
+			await context.close();
+		}
+	});
+
+	test('página de troca forçada em dark mode não tem violações', async ({ page }) => {
+		test.setTimeout(120_000);
+		await page.goto('/login');
+		await mergeStoredAuth(page, { hasPendingPasswordChange: true });
+		await page.goto('/change-password');
+		await expect(page.locator('#currentPassword')).toBeVisible();
+		await enableDarkMode(page);
+		await auditAccessibility(page, '/change-password (dark mode)');
+	});
+
+	test('seção Senha em settings (dark mode) não tem violações', async ({ page }) => {
+		test.setTimeout(120_000);
+		await page.goto('/login');
+		await mergeStoredAuth(page, { authMethod: 'password', organizationId: ACME_ID });
+		await page.goto('/settings');
+		await expect(
+			page.getByRole('heading', { name: t['settings.password.title'], exact: true })
+		).toBeVisible();
+		await enableDarkMode(page);
+		await auditAccessibility(
+			page,
+			'/settings (seção Senha, dark mode)',
 			'section[aria-labelledby="settings-password-title"]'
 		);
 	});
