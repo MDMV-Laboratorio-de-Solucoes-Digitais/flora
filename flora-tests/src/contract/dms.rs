@@ -512,6 +512,60 @@ mod db_dms {
         Ok(())
     }
 
+    async fn list_dm_messages_page(
+        app: Router,
+        token: &str,
+        uri: String,
+    ) -> anyhow::Result<(StatusCode, Value)> {
+        authed_json(app, "GET", uri, token, None).await
+    }
+
+    async fn dm_page_contents(
+        app: Router,
+        token: &str,
+        uri: String,
+    ) -> anyhow::Result<Vec<String>> {
+        let (status, body) = list_dm_messages_page(app, token, uri).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {body}");
+        let mut contents = Vec::new();
+        for message in listed_messages(&body)? {
+            let content = message["content"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("missing content: {body}"))?;
+            contents.push(content.to_string());
+        }
+        Ok(contents)
+    }
+
+    async fn seed_five_dm_messages(
+        app: Router,
+        token: &str,
+        conversation_id: &str,
+    ) -> anyhow::Result<Vec<String>> {
+        for index in 1..=5 {
+            let content = format!("mensagem {index}");
+            let (status, message) = authed_json(
+                app.clone(),
+                "POST",
+                format!("/dms/{conversation_id}/messages"),
+                token,
+                Some(json!({ "content": content })),
+            )
+            .await?;
+            anyhow::ensure!(status == StatusCode::CREATED, "send: {status} {message}");
+        }
+        let (status, listed) =
+            list_dm_messages_page(app, token, format!("/dms/{conversation_id}/messages")).await?;
+        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {listed}");
+        let all = listed_messages(&listed)?;
+        anyhow::ensure!(all.len() == 5, "expected five messages: {listed}");
+        let mut ids = Vec::new();
+        for message in all {
+            ids.push(message_id(message)?);
+        }
+        Ok(ids)
+    }
+
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 208)"]
     async fn db_dm_before_pagination_walks_backwards() -> anyhow::Result<()> {
@@ -527,96 +581,44 @@ mod db_dms {
         let (status, created) = create_dm(app.clone(), &alice.token, bob.user.id).await?;
         anyhow::ensure!(status == StatusCode::OK, "create: {status} {created}");
         let conversation_id = conversation_id(&created)?;
-
-        for index in 1..=5 {
-            let content = format!("mensagem {index}");
-            let (status, message) = authed_json(
-                app.clone(),
-                "POST",
-                format!("/dms/{conversation_id}/messages"),
-                &alice.token,
-                Some(json!({ "content": content })),
-            )
-            .await?;
-            anyhow::ensure!(status == StatusCode::CREATED, "send: {status} {message}");
-        }
-
-        let (status, listed) = authed_json(
-            app.clone(),
-            "GET",
-            format!("/dms/{conversation_id}/messages"),
-            &bob.token,
-            None,
-        )
-        .await?;
-        anyhow::ensure!(status == StatusCode::OK, "list messages: {status} {listed}");
-        let all = listed_messages(&listed)?;
-        anyhow::ensure!(all.len() == 5, "expected five messages: {listed}");
-        let ids: Vec<String> = all
-            .iter()
-            .map(|message| message_id(message))
-            .collect::<anyhow::Result<Vec<_>>>()?;
+        let ids = seed_five_dm_messages(app.clone(), &alice.token, &conversation_id).await?;
+        let base = format!("/dms/{conversation_id}/messages");
 
         // Backward page of 2 before the third message: the first two, ascending.
-        let (status, page) = authed_json(
+        let contents = dm_page_contents(
             app.clone(),
-            "GET",
-            format!("/dms/{conversation_id}/messages?before={}&limit=2", ids[2]),
             &bob.token,
-            None,
+            format!("{base}?before={}&limit=2", ids[2]),
         )
         .await?;
-        anyhow::ensure!(status == StatusCode::OK, "before list: {status} {page}");
-        let page_messages = listed_messages(&page)?;
+        let got: Vec<&str> = contents.iter().map(String::as_str).collect();
         anyhow::ensure!(
-            page_messages.len() == 2
-                && page_messages[0]["content"].as_str() == Some("mensagem 1")
-                && page_messages[1]["content"].as_str() == Some("mensagem 2"),
-            "expected the two messages before the cursor, ascending: {page}"
+            got == ["mensagem 1", "mensagem 2"],
+            "expected the two messages before the cursor: {contents:?}"
         );
 
         // Before the last message with room for 2: messages 3 and 4.
-        let (status, page) = authed_json(
+        let contents = dm_page_contents(
             app.clone(),
-            "GET",
-            format!("/dms/{conversation_id}/messages?before={}&limit=2", ids[4]),
             &bob.token,
-            None,
+            format!("{base}?before={}&limit=2", ids[4]),
         )
         .await?;
-        anyhow::ensure!(status == StatusCode::OK, "before list: {status} {page}");
-        let page_messages = listed_messages(&page)?;
+        let got: Vec<&str> = contents.iter().map(String::as_str).collect();
         anyhow::ensure!(
-            page_messages.len() == 2
-                && page_messages[0]["content"].as_str() == Some("mensagem 3")
-                && page_messages[1]["content"].as_str() == Some("mensagem 4"),
-            "expected messages 3-4 before the last cursor: {page}"
+            got == ["mensagem 3", "mensagem 4"],
+            "expected messages 3-4 before the last cursor: {contents:?}"
         );
 
         // Before the first message: exhausted, empty page (not an error).
-        let (status, page) = authed_json(
-            app.clone(),
-            "GET",
-            format!("/dms/{conversation_id}/messages?before={}", ids[0]),
-            &bob.token,
-            None,
-        )
-        .await?;
-        anyhow::ensure!(status == StatusCode::OK, "before first: {status} {page}");
-        anyhow::ensure!(
-            listed_messages(&page)?.is_empty(),
-            "expected empty page before the first message: {page}"
-        );
+        let contents =
+            dm_page_contents(app.clone(), &bob.token, format!("{base}?before={}", ids[0])).await?;
+        anyhow::ensure!(contents.is_empty(), "expected empty page: {contents:?}");
 
-        // Invalid cursor and combined cursors are validation errors.
-        let (status, invalid) = authed_json(
-            app.clone(),
-            "GET",
-            format!("/dms/{conversation_id}/messages?before=not-a-uuid"),
-            &bob.token,
-            None,
-        )
-        .await?;
+        // Invalid cursor must be a 422 naming the field.
+        let (status, invalid) =
+            list_dm_messages_page(app.clone(), &bob.token, format!("{base}?before=not-a-uuid"))
+                .await?;
         anyhow::ensure!(
             status == StatusCode::UNPROCESSABLE_ENTITY,
             "invalid before cursor must be 422: {status} {invalid}"
@@ -626,15 +628,11 @@ mod db_dms {
             "invalid before cursor must name the field: {invalid}"
         );
 
-        let (status, combined) = authed_json(
+        // Both cursors together are rejected before touching the conversation.
+        let (status, combined) = list_dm_messages_page(
             app.clone(),
-            "GET",
-            format!(
-                "/dms/{conversation_id}/messages?before={}&after={}",
-                ids[2], ids[0]
-            ),
             &bob.token,
-            None,
+            format!("{base}?before={}&after={}", ids[2], ids[0]),
         )
         .await?;
         anyhow::ensure!(
@@ -643,12 +641,10 @@ mod db_dms {
         );
 
         // Non-participant cannot walk the conversation backwards either.
-        let (status, forbidden) = authed_json(
+        let (status, forbidden) = list_dm_messages_page(
             app.clone(),
-            "GET",
-            format!("/dms/{conversation_id}/messages?before={}", ids[2]),
             &carol.token,
-            None,
+            format!("{base}?before={}", ids[2]),
         )
         .await?;
         anyhow::ensure!(
