@@ -879,3 +879,21 @@ permanecem intactas; apenas acréscimos.
 - **`[EV]`** Abertura: zero PRs abertos; promoção combinada #812 MERGED pelo SWE (2026-12-11T20:50:12Z, `main=6706a300b` — ciclos 214+215 em produção); prod `check_endpoints.py ok=true` 7/7 em retry (web 0 transitório na 1ª sonda); INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
 - **`[EV]`** Spec 198 entregue (backend): `POST /api/v1/tasks/import/json` com a mesma semântica do import CSV (guardas org/membro/workspace/TASK_WRITE, validação por item extraída p/ `validate_import_row` compartilhado, resumo `{imported, skipped, errors}` na mesma `TenantTx`, teto de 10MiB). A pesquisa de campo corrigiu a premissa inicial: o import CSV já existia completo — o ciclo adiciona a entrada JSON sobre o núcleo provado. Leg tasks **14/14** em PG18 fresco (contrato novo + CSV intacto sem tocar asserções); workspace test exit 0; clippy/fmt PASS; oráculo PASS (**162**, tasks 13→14 lockstep).
 - **`[NV]`** CI remoto + ACR do PR do ciclo 216; UI de import em JSON (follow-up); `assignee_id` no payload (paridade atual com CSV); decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11W (ciclo 217: UI de importação de tarefas em JSON, spec 199; append-only)
+
+- **`[EV]`** Abertura: zero PRs abertos; promoção #816 MERGED pelo SWE (2026-12-11T21:57:24Z, `main=ef22bc399` — ciclo 216 em produção); prod `check_endpoints.py ok=true` 7/7 na 1ª sonda; INBOX sem delta; `impl/*` + `visual/154-157` preservadas intocadas.
+- **`[EV]`** Spec 199 entregue (só frontend): página de tarefas ganha "Importar JSON" (mesmas condições do CSV), parse client-side tolerante (array puro ou envelope, inválido ⇒ erro pt-BR sem rede), envio ao endpoint da spec 198 e resumo/erros idênticos ao fluxo CSV com reload do board. E2E novo **2 passed** local com screenshot conferido (resumo `1 importada(s), 1 ignorada(s)`, `L2: title is required`, card criado em Em andamento); unit 153/32; check/lint/build PASS.
+- **`[NV]`** CI remoto + ACR do PR do ciclo 217 (job advisory `e2e-browser` executa o spec novo); arquivo >10MiB pela UI; Safari/iOS; decisões SE herdadas (tag, RLS runtime, agregador, ponte/harnesses, limpeza de preservadas).
+
+## Estado verificado — 2026-12-11X (ciclo 218: screenshots antes/depois obrigatórios em PRs de UI, spec 200; append-only)
+
+- **`[EV]`** Instrução do operador: screenshots demonstrando as alterações (antes/depois) são **obrigatórios** em PRs que alterem UI/UX/design/engenharia de interface. Auditoria: os PNGs dos ciclos 210/212/217 existiam só em `/tmp/opencode/<ciclo>-shots/` — fora do repo e fora dos PRs (lacuna explicitamente sinalizada pelo operador).
+- **`[EV]`** Spec 200 entregue (evidência/convenção): pares antes/depois versionados em `.specify/validations/{210,212,213,217}-*/captures/` (10 PNGs conferidos visualmente; "antes" novos capturados do app real — login, settings sem seção e header no build pré-217 `9f2b96e81` com auto-seleção real de org), regra permanente registrada no `AGENTS.md` (Frontend) e PR do ciclo com imagens embutidas. Comentários nos PRs #795/#804/#807/#817 após o merge.
+- **`[NV]`** Renderização dos links no GitHub (verificação pós-criação do PR) + CI/ACR do ciclo 218; pendências Tier 4 herdadas inalteradas.
+
+## Estado verificado — 2026-12-12Y (ciclo 219: URLs raw nos embeds de screenshot, spec 201; append-only)
+
+- **`[EV]`** Incidente 404 no #819 diagnosticado por `curl -sI`: URL `blob/<branch>/…` responde `200 text/html` (quebra como `<img>`); `raw.githubusercontent.com/<branch>/…` responde `200 image/png`. Correção ao vivo aplicada e verificada por releitura: 2 embeds no #819, 10 no #820 e comentários dos #795/#804/#807/#817 migrados para raw.
+- **`[EV]`** Spec 201 entregue (só convenção): bullet do `AGENTS.md` emendado para prescrever URLs absolutas raw e proibir o formato blob, com a razão registrada. Nenhum código de produto.
+- **`[NV]`** CI + ACR do PR do ciclo 219; conferência visual final na UI web do GitHub pelo operador/SWE.

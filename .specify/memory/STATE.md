@@ -1,3 +1,45 @@
+# STATE — sessão 2026-12-12Y (ciclo 219 — URLs raw obrigatórias nos embeds de screenshot, spec 201)
+
+**Atualizado:** 2026-12-12T00:24-04:00 · **session_title:** `flora - URLs raw obrigatórias nos embeds de screenshot (ciclo 219)` · **session_id:** `orch-20261212T0024-219-raw-screenshot-urls` · **Alvo:** worktree `219-raw-screenshot-urls` (base `github/dev@9660de684`, spec 201)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Incidente:** embeds `blob/<branch>/…` no #819 retornaram 404 como imagem — o servidor entrega `text/html` para blob e `image/png` para `raw.githubusercontent.com` (verificado por `curl -sI` nos dois formatos [EV]).
+- **Correção ao vivo já aplicada:** URLs migradas para raw no #819 (2), #820 (10) e comentários #795/#804/#807/#817 — todas `200 image/png` nas amostras.
+- **Este ciclo:** emendar o bullet do ciclo 218 no `AGENTS.md` para prescrever a forma raw e proibir blob, registrando a razão. Candidato `RAW-219a` CORREÇÃO, 3 × 5 × 3 × 5 × 5 = **1125/3125** (impacto pela visibilidade do defeito no PR de promoção; confiança total — diagnóstico por curl).
+
+---
+
+# STATE — sessão 2026-12-11X (ciclo 218 — screenshots antes/depois obrigatórios em PRs de UI, spec 200)
+
+**Atualizado:** 2026-12-11T23:42-04:00 · **session_title:** `flora - screenshots antes/depois nos PRs de UI (ciclo 218)` · **session_id:** `orch-20261211T2342-218-pr-screenshots` · **Alvo:** worktree `218-pr-screenshots` (base `github/dev@66083c96d`, spec 200)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `SHOTS-218a` (CORREÇÃO de processo/evidência, instrução direta do operador) — versionar pares antes/depois dos ciclos de UI 210/212/213/217 em `validations/<slug>/captures/`, embutir no PR e registrar a regra obrigatória no AGENTS.md. Pontuação: 3 × 5 × 3 × 4 × 5 = **900/3125**.
+- **Consumidor nomeado:** revisor/SWE conferindo mudanças visuais a partir do PR (hoje as capturas vivem só em `/tmp`).
+- **Comando de prova:** script de captura Playwright (build atual + pré-217) com asserts de presença/ausência das superfícies; PNGs conferidos visualmente; comentários pós-merge nos PRs antigos.
+- **DoD:** spec 200 com assess `go`; 10 PNGs versionados; regra no AGENTS.md; tríade no PR.
+- **Abertura:** #819 OPEN na fila do SWE (drenado intocado; `dev` já contém a `main` via #818); ledger 217 `done`+escalação; preservadas intocadas.
+
+---
+
+# STATE — sessão 2026-12-11W (ciclo 217 — UI de importação de tarefas em JSON, spec 199)
+
+**Atualizado:** 2026-12-11T21:58-04:00 · **session_title:** `flora - UI de importação de tarefas em JSON (ciclo 217)` · **session_id:** `orch-20261211T2158-217-tasks-import-ui` · **Alvo:** worktree `217-tasks-import-ui` (base `github/dev@9f2b96e81`, spec 199)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `IMPORTUI-217a` (IMPLEMENTAÇÃO) — fecha o follow-up nomeado da spec 198: botão/input/handler "Importar JSON" na página de tarefas espelhando o fluxo CSV (resumo + erros por item + reload), com e2e real de importação parcial. Pontuação: 3 × 4 × 2 × 3 × 4 = **288/3125**.
+- **Consumidor nomeado:** usuário comum importando tarefas de um arquivo JSON sem cliente HTTP.
+- **Comando de prova:** e2e novo **2 passed** local (resumo pt-BR + `L2` + card no board, screenshot conferido); unit 153/32; check/lint/build PASS.
+- **DoD:** spec 199 com assess `go`; fluxo feliz provado no browser contra o endpoint real; tríade no PR.
+- **Abertura:** zero PRs abertos; #816 MERGED pelo SWE entre ciclos (2026-12-11T21:57:24Z, `main=ef22bc399` — ciclo 216 em produção); prod `ok=true` 7/7 [EV] na 1ª sonda; INBOX sem delta; preservadas intocadas. Reconciliação cabe ao §7 pós-merge.
+
+---
+
 # STATE — sessão 2026-12-11V (ciclo 216 — importação de tarefas em JSON, spec 198)
 
 **Atualizado:** 2026-12-11T20:52-04:00 · **session_title:** `flora - importação de tarefas via JSON (ciclo 216)` · **session_id:** `orch-20261211T2052-216-tasks-import` · **Alvo:** worktree `216-tasks-import` (base `github/dev@c98030e8f`, spec 198)
