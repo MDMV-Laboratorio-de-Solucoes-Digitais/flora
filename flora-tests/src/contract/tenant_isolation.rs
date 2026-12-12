@@ -206,9 +206,11 @@ mod db {
         Ok(())
     }
 
-    /// Creates the dedicated definer role if absent. Tests call this on a raw
-    /// pool BEFORE `db_state()` runs migrations, so the migration's own
-    /// guarded block is what must transfer function ownership.
+    /// Creates the dedicated definer role if absent and normalizes its
+    /// attributes. Tests call this on a raw pool BEFORE `db_state()` runs
+    /// migrations, so the migration's own guarded block is what must transfer
+    /// function ownership; on a shared DB where an earlier leg already ran
+    /// the migrations, the role and transfer already exist (same assertions).
     async fn ensure_secdef_role(pool: &PgPool) -> anyhow::Result<()> {
         let _ = sqlx::query(
             "DO $$
@@ -216,6 +218,7 @@ mod db {
                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flora_secdef') THEN
                      CREATE ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
                  END IF;
+                 ALTER ROLE flora_secdef NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS;
              END $$;",
         )
         .execute(pool)
@@ -223,8 +226,10 @@ mod db {
         Ok(())
     }
 
-    /// Grants the contract app role EXECUTE on the lookup functions and
-    /// ensures the definer role holds SELECT on the base tables.
+    /// Grants the contract app role EXECUTE on the lookup functions.
+    /// Ownership and the definer's table SELECTs are the migration's (or the
+    /// bootstrap script's) job and are asserted by the contract, not granted
+    /// here — granting them test-side would mask a missing migration grant.
     async fn grant_secdef_lookups(pool: &PgPool) -> anyhow::Result<()> {
         let _ = sqlx::query(
             "DO $$
@@ -250,7 +255,6 @@ mod db {
                          fn.sig
                      );
                  END LOOP;
-                 GRANT SELECT ON sessions, users, memberships, organizations TO flora_secdef;
              END $$;",
         )
         .execute(pool)
