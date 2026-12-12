@@ -1,0 +1,3 @@
+# Intake — 211 IdP claim hardening
+
+Origem: advisories da ACR independente do ciclo 227 (PR #841, rodada 1), registrados sem correção por não bloquearem o merge. Quatro resíduos determinísticos e baratos: (1) o contrato do caso claim-ausente não asserta a row da sessão persistida; (2) o branch claim-presente-porém-não-mapeado não tem contrato; (3) configurar nome de campo tipado do ID token como claim de org desliga a resolução em silêncio; (4) `AuthState.login()` não limpa `workspaceId` (sessão fresca herda workspace da anterior; o servidor rejeita cross-org com 422, então o impacto é UX — pré-existente).

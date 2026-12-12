@@ -1,3 +1,19 @@
+# STATE — sessão 2026-12-12AH (ciclo 229 — hardening da claim IdP, spec 211)
+
+**Atualizado:** 2026-12-12T19:08Z · **session_title:** `Flora - hardening da claim IdP (ciclo 229)` · **session_id:** `orch-20261212T1907-229-idp-claim-hardening` · **Alvo:** worktree `229-idp-claim-hardening` (base `github/dev@3643cb9f92`, spec 211)
+
+## Bloco 5 — decisão (antes do Bloco 6)
+
+- **Critério:** `impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`, denominador **3125**.
+- **Candidato:** `ADV-229a` (CORREÇÃO) — fecha os 4 advisories determinísticos da ACR do 227: assert da sessão no contrato claim-ausente, contrato da fase não-mapeada, rejeição de nomes reservados de claim no `validate()`, e `login()` limpa `workspaceId`. Pontuação: 2 × 5 × 1 × 5 × 4 = **200/3125**.
+- **Consumidor nomeado:** operador habilitando `FLORA_OIDC__IDP_ORG_CLAIM` (misconfig falha no startup) e qualquer usuário trocando de sessão/org.
+- **Comando de prova:** units de config novas + leg `auth` 34/34 em PG18 fresco + unit `AuthState` no projeto `server`; clippy/workspace; oráculo PASS (166, pisos inalterados).
+- **DoD:** spec 211 assess `go`; tríade no PR; nenhum comportamento bem-sucedido muda.
+- **Abertura:** #846 MERGED pelo SWE 19:07:25Z (228 em produção); 0 PRs abertos; sessão concorrente `rt004b-flip` sem heartbeat no ledger e paths disjuntos (bugs/d15) — preservada intocada; `impl/*` preservadas.
+- **Fora por placar/teto:** races catch-up×load-older 128; prep SECURITY DEFINER 96; auditoria 72; cursor tupla 72; GOV vedado até o ciclo 230 (último GOV=225).
+
+---
+
 # STATE — sessão 2026-12-12AG (ciclo 228 — harness de carga Seed, spec 210)
 
 **Atualizado:** 2026-12-12T17:50Z · **session_title:** `Flora - harness de carga Seed (ciclo 228)` · **session_id:** `orch-20261212T1749-228-seed-load-harness` · **Alvo:** worktree `228-seed-load-harness` (base `github/dev@f345e2164d`, spec 210)
@@ -27,6 +43,7 @@
 - **DoD:** spec 209 assess `go`; tríade no PR; screenshots N/A justificado (sem superfície visual nova).
 - **Abertura:** #839 OPEN/GREEN na fila do SWE (drenagem §3.3 cumprida, sem babysitter — terminal verde já escalado); 0 PRs p/ `dev`; preservadas `impl/*` intocadas; checkout compartilhado sujo só com paths de tarefas anteriores do operador (fora deste ciclo).
 - **Fora por placar/teto:** harness de carga 360 (validação `[NV]` sem host 2vCPU/4GB); GOV vedado (último GOV=225, teto 1/5); races catch-up×load-older 128; auditoria persistida 72; cursor tupla 72. Tier 4 do pacote (tag, flip RLS, envs prod, IdP real) segue escalado.
+- **Fechamento local [EV]:** leg auth 34/34 (contrato estendido verde), workspace 215 passed (units de validate novas), clippy RC=0, oráculo 166 inalterado, frontend 159 + check/lint/build. Incidente: tmpfs /tmp a 100% durante a escrita dos artefatos (liberado por sessão concorrente) — rodada refeita limpa, sem evidência de rodada abortada. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** sondas verdes (recusas rc=2 ×5, stub rc=0 com arquivo/envs, exit 99 propagado, token fora do stdout), sintaxe OK, path-policy PASS, oráculo PASS (166). Nenhum Rust/frontend tocado. Aguardando PR→tríade (CI no head exato + ACR).
 - **Fechamento local [EV]:** leg auth 34/34 (77s, PG18 fresco), clippy RC=0 após extração verbatim de `resolve_oidc_user`, workspace 212 passed, oráculo 166, frontend 158 + check/lint/build. Premissa corrigida: pisos auth já eram 31 em HEAD (reconciliação #838) — lockstep 31→34. Screenshots N/A justificado (sem superfície visual; consequência provada por contrato). Aguardando PR→tríade (CI no head exato + ACR).
 
