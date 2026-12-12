@@ -284,6 +284,7 @@ async fn callback(
     let sub = identity.sub;
     let email = identity.email;
     let name = identity.name;
+    let idp_org_id = identity.idp_org_id;
 
     // Create or resolve user in PostgreSQL. Identity binds on provider subject (024),
     // rejecting email collisions against an existing account bound to a different subject.
@@ -333,8 +334,20 @@ async fn callback(
     let jti = Uuid::now_v7().to_string();
     let ttl = state.config.app.session_ttl_secs;
 
-    // For callback, we use a placeholder org until the user picks one.
-    let org_id = Uuid::nil();
+    // IdP→tenant pre-resolution (spec 209): a mapped org only counts with DB
+    // membership; anything else keeps the pre-selection nil session below.
+    let mut org_id = Uuid::nil();
+    if let Some(idp_org) = idp_org_id.as_deref()
+        && let Some(resolved) =
+            crate::tenant::resolve_idp_tenant_org(state, user.id, idp_org).await?
+    {
+        org_id = resolved;
+        tracing::info!(
+            user_id = %user.id,
+            organization_id = %org_id,
+            "OIDC login resolved mapped tenant organization"
+        );
+    }
 
     let now = chrono::Utc::now();
     let expires_at = now + chrono::Duration::seconds(ttl.cast_signed());
@@ -359,14 +372,22 @@ async fn callback(
     let jwt = encode_token(&flora_claims, &state.config.app.jwt_secret);
 
     let secure = state.config.app.base_url.starts_with("https://");
+    let mut body = serde_json::json!({
+        "session_token": jwt,
+        "expires_in": ttl,
+        "user_id": user.id.to_string(),
+        "next_step": if org_id.is_nil() {
+            "select_or_create_organization"
+        } else {
+            "authenticated"
+        }
+    });
+    if !org_id.is_nil() {
+        body["organization_id"] = serde_json::json!(org_id.to_string());
+    }
     Ok((
         [(header::SET_COOKIE, cleared_state_cookie(secure))],
-        Json(serde_json::json!({
-            "session_token": jwt,
-            "expires_in": ttl,
-            "user_id": user.id.to_string(),
-            "next_step": "select_or_create_organization"
-        })),
+        Json(body),
     ))
 }
 
