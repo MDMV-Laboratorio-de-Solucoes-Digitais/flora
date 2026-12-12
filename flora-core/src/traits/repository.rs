@@ -22,6 +22,12 @@ pub trait UserRepository: Send + Sync + std::fmt::Debug {
     /// Find a user by OIDC subject.
     async fn find_by_oidc_subject(&self, subject: &str) -> crate::Result<Option<User>>;
 
+    /// Find a user (including password hash) for local password authentication.
+    ///
+    /// Only the password-login path may call this; OIDC/bootstrap paths use
+    /// the hash-free `find_by_email` (spec 213).
+    async fn find_for_password_auth_by_email(&self, email: &str) -> crate::Result<Option<User>>;
+
     /// Find a user by ID.
     async fn find_by_id(&self, id: Uuid) -> crate::Result<Option<User>>;
 
