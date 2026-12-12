@@ -41,6 +41,20 @@ const fn default_local_password_login_enabled() -> bool {
     true
 }
 
+/// Typed `IdTokenClaims` field names (flora-api) that a flattened extra claim
+/// can never shadow. Configuring one as the organization claim would silently
+/// disable tenant resolution, so startup rejects it instead (spec 211).
+const RESERVED_IDP_ORG_CLAIM_NAMES: &[&str] = &[
+    "sub",
+    "iss",
+    "aud",
+    "exp",
+    "nonce",
+    "email",
+    "email_verified",
+    "name",
+];
+
 impl Default for OidcConfig {
     fn default() -> Self {
         Self {
@@ -113,6 +127,46 @@ impl OidcConfig {
                 "oidc.idp_org_claim must not be blank when set".to_owned(),
             ));
         }
+        if let Some(claim) = self.idp_org_claim_name()
+            && RESERVED_IDP_ORG_CLAIM_NAMES.contains(&claim)
+        {
+            return Err(crate::Error::Configuration(
+                "oidc.idp_org_claim must not name a reserved ID-token field (sub/iss/aud/exp/nonce/email/email_verified/name)".to_owned(),
+            ));
+        }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_with_claim(claim: Option<&str>) -> OidcConfig {
+        OidcConfig {
+            idp_org_claim: claim.map(str::to_owned),
+            ..OidcConfig::default()
+        }
+    }
+
+    #[test]
+    fn validate_rejects_blank_idp_org_claim() {
+        assert!(config_with_claim(Some("  ")).validate().is_err());
+    }
+
+    #[test]
+    fn validate_rejects_reserved_idp_org_claim_names() {
+        for reserved in RESERVED_IDP_ORG_CLAIM_NAMES {
+            assert!(
+                config_with_claim(Some(reserved)).validate().is_err(),
+                "{reserved} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_accepts_ordinary_idp_org_claim() {
+        assert!(config_with_claim(Some("flora_org")).validate().is_ok());
+        assert!(config_with_claim(None).validate().is_ok());
     }
 }
