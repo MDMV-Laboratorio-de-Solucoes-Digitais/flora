@@ -78,3 +78,76 @@ test('importa tarefas de um JSON e mostra o resumo', async ({ page }) => {
 	await expect(page.getByText(validTitle)).toBeVisible();
 	await capture(page, 'import-json-success.png');
 });
+
+// Alice (dev-seed.sql) — sessão smoke minted/re-semeada; selecioná-la como
+// responsável dispensa task:assign (a guarda completa é da spec 204/backend).
+const ALICE_ID = '22222222-2222-2222-2222-222222222222';
+
+function runSqlScalar(sql: string): string {
+	return execFileSync(
+		'psql',
+		[
+			'-v',
+			'ON_ERROR_STOP=1',
+			'-h',
+			'127.0.0.1',
+			'-U',
+			'postgres',
+			'-d',
+			'flora',
+			'-t',
+			'-A',
+			'-c',
+			sql
+		],
+		{ env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'postgres' }, encoding: 'utf8' }
+	).trim();
+}
+
+test('importa JSON atribuindo o responsável selecionado aos itens sem assignee_id', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	const suffix = crypto.randomUUID().slice(0, 8);
+	const assignedTitle = `import assignee e2e ${suffix}`;
+	const explicitNullTitle = `import assignee nulo ${suffix}`;
+	runSql(
+		`DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND (title LIKE 'import assignee e2e %' OR title LIKE 'import assignee nulo %');`
+	);
+
+	reseedAliceSession();
+	await page.goto('/tasks');
+	await expect(page).toHaveURL(/\/tasks$/);
+	await page.waitForLoadState('networkidle');
+	await expect(
+		page.getByRole('button', { name: t['tasks.importJson'], exact: true }).first()
+	).toBeEnabled();
+
+	const assigneeSelect = page.getByLabel(t['tasks.importAssignee']);
+	await expect(assigneeSelect).toBeEnabled();
+	await assigneeSelect.selectOption(ALICE_ID);
+
+	const payload = JSON.stringify({
+		tasks: [{ title: assignedTitle }, { title: explicitNullTitle, assignee_id: null }]
+	});
+	await page.getByLabel(t['tasks.importJson']).setInputFiles({
+		name: 'tasks-assignee.json',
+		mimeType: 'application/json',
+		buffer: Buffer.from(payload)
+	});
+
+	await expect(page.getByText(format('tasks.imported', { imported: 2, skipped: 0 }))).toBeVisible();
+	await expect(page.getByText(assignedTitle)).toBeVisible();
+
+	// O item sem o campo recebe o selecionado; o `null` explícito é preservado (spec 205 FR-002).
+	const assignedAssignee = runSqlScalar(
+		`SELECT assignee_id::text FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title = '${assignedTitle}';`
+	);
+	expect(assignedAssignee).toBe(ALICE_ID);
+	const explicitNullAssignee = runSqlScalar(
+		`SELECT coalesce(assignee_id::text, '<null>') FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title = '${explicitNullTitle}';`
+	);
+	expect(explicitNullAssignee).toBe('<null>');
+
+	await capture(page, 'import-assignee-success.png');
+});
