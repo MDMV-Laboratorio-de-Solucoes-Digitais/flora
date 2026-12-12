@@ -11,6 +11,7 @@
 - **DoD:** spec 208 assess `go`; tríade no PR (CI verde no head exato, evidência, ACR); capturas antes/depois headless.
 - **Abertura:** 0 PRs; drenagem vazia; 225 ativo intocado (spec 207 dela; esta é 208); impl/*+visual preservadas. Tier 4 do pacote Seed (tag, flip RLS, envs prod, IdP real) escalado ao SWE — nunca simulado.
 - **Fora por placar:** IdP→tenant 192 (claim `[NV]`), carga 192 (host externo `[NV]`), SECURITY DEFINER prep 90 (risco/ADR-0006), auditoria persistida 144.
+- **Fechamento local [EV]:** leg dms 25/25 (2 rodadas), clippy RC=0 após fixes de doc/helper, workspace 211 passed, oráculo 163, frontend 158 + check/lint/build; capturas pareadas headless inspecionadas (base vs head, MD5/marcadores conferidos). Aguardando PR→tríade (CI no head exato + ACR).
 
 ---
 
