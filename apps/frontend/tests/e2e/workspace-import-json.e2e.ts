@@ -151,3 +151,44 @@ test('importa JSON atribuindo o responsável selecionado aos itens sem assignee_
 
 	await capture(page, 'import-assignee-success.png');
 });
+
+test('importa CSV atribuindo o responsável selecionado às linhas sem a coluna', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	const suffix = crypto.randomUUID().slice(0, 8);
+	const csvTitle = `import csv e2e ${suffix}`;
+	runSql(
+		`DELETE FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title LIKE 'import csv e2e %';`
+	);
+
+	reseedAliceSession();
+	await page.goto('/tasks');
+	await expect(page).toHaveURL(/\/tasks$/);
+	await page.waitForLoadState('networkidle');
+	await expect(
+		page.getByRole('button', { name: t['tasks.importJson'], exact: true }).first()
+	).toBeEnabled();
+
+	const assigneeSelect = page.getByLabel(t['tasks.importAssignee']);
+	await expect(assigneeSelect).toBeEnabled();
+	await assigneeSelect.selectOption(ALICE_ID);
+
+	const csv = `title,description\n${csvTitle},via csv\n`;
+	await page.getByLabel(t['tasks.import']).setInputFiles({
+		name: 'tasks.csv',
+		mimeType: 'text/csv',
+		buffer: Buffer.from(csv)
+	});
+
+	await expect(page.getByText(format('tasks.imported', { imported: 1, skipped: 0 }))).toBeVisible();
+	await expect(page.getByText(csvTitle)).toBeVisible();
+
+	// O campo do formulário atribui as linhas sem a coluna (spec 206).
+	const csvAssignee = runSqlScalar(
+		`SELECT assignee_id::text FROM tasks WHERE organization_id = '${ACME_ID}'::uuid AND title = '${csvTitle}';`
+	);
+	expect(csvAssignee).toBe(ALICE_ID);
+
+	await capture(page, 'import-csv-assignee-success.png');
+});
