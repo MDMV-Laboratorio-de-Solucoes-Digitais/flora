@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation';
 import { AuthState, authState } from '$lib/state/AuthState.svelte';
-import { t } from '$lib/i18n';
+import { format, t } from '$lib/i18n';
 import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -120,6 +120,22 @@ describe('PasswordChangeSettings — troca voluntária em settings (spec 194)', 
 		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/login?error=session_expired'));
 		expect(authState.token).toBeNull();
 		expect(authState.isAuthenticated).toBe(false);
+	});
+
+	it('com revoked_sessions na resposta, a confirmação exibe a contagem', async () => {
+		stubFetch((url) => {
+			if (url.includes(CHANGE_PATH))
+				return Response.json({ must_change_password: false, revoked_sessions: 2 }, { status: 200 });
+			return Response.json({}, { status: 200 });
+		});
+		authState.login('jwt-teste', { id: 'user-teste' }, 'org-teste', false, 'password');
+		render(PasswordChangeSettings);
+		await fillForm(CURRENT, NEXT, NEXT);
+		await submit();
+
+		await expect
+			.element(page.getByText(format('settings.passwordChangedWithRevoked', { revoked: 2 })))
+			.toBeInTheDocument();
 	});
 
 	it('o método persiste no reload, legado lê null e o logout zera', () => {
