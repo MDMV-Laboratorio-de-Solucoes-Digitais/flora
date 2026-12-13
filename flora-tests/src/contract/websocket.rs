@@ -920,7 +920,30 @@ mod db_websocket {
             .send(WsMessage::Text(subscribe.to_string().into()))
             .await
             .map_err(|e| anyhow::anyhow!("subscribe send failed: {e}"))?;
-        tokio::time::sleep(tokio::time::Duration::from_millis(250)).await;
+        // Deterministic sync (ACR low): wait for the Subscribed ack, which the
+        // server sends only after registering the subscription — no sleep race.
+        let mut acked = String::new();
+        let ack_deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(5);
+        loop {
+            let remaining = ack_deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(remaining, subscriber_socket.next()).await {
+                Ok(Some(Ok(WsMessage::Text(text)))) => {
+                    acked.push_str(&text);
+                    if acked.contains("Subscribed") {
+                        break;
+                    }
+                }
+                Ok(Some(Ok(_))) => {}
+                Ok(None | Some(Err(_))) | Err(_) => break,
+            }
+        }
+        anyhow::ensure!(
+            acked.contains("Subscribed"),
+            "subscriber must be acked before the writer sends: {acked}"
+        );
 
         let sent =
             send_and_collect(addr, &writer_token, channel_id, "broadcast-author-check").await?;
