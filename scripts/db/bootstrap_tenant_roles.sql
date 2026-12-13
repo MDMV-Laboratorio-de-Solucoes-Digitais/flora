@@ -9,11 +9,21 @@
 --   psql -v app_password="$FLORA_APP_PASSWORD" \
 --        -f scripts/db/bootstrap_tenant_roles.sql
 --
--- Migrations may run as the migration role (superuser today, or flora_owner
--- via SET ROLE). The runtime pool must remain superuser/BYPASSRLS until
--- ADR-0006 step 2 separates startup migrations from the app pool and adds the
--- SECURITY DEFINER session lookup; the API checks the runtime role at startup
--- and fails closed otherwise. Do not point the pool at flora_app before that.
+-- ADR-0006 step 2 (implemented in spec 214) separates migrations from the
+-- app pool. Activation procedure, per environment, as a superuser:
+--   1. Apply all migrations with the privileged (superuser) URL.
+--   2. Run this bootstrap once (roles, ownership transfer, grants, secdef).
+--   3. Point the app pool at flora_app (DATABASE_URL) and set
+--      FLORA_DATABASE__MIGRATION_URL to the privileged URL: startup then
+--      migrates via that pool (closed right after), probes that all 11
+--      secdef functions are owned by flora_secdef, and fails closed
+--      otherwise. A non-bypass pool without MIGRATION_URL never starts.
+--   4. Canary the authenticated flows (login, select-organization, channels,
+--      files) before promoting staging -> production.
+-- Rollback: restore DATABASE_URL to the superuser URL and unset
+-- FLORA_DATABASE__MIGRATION_URL; no data migration is involved.
+-- Until step 3 is executed, the runtime pool remains superuser/BYPASSRLS
+-- and the application-level tenant filter stays the primary isolation.
 
 \set ON_ERROR_STOP on
 
@@ -109,7 +119,11 @@ BEGIN
               'flora_lookup_user_for_password_auth',
               'flora_lookup_membership',
               'flora_lookup_memberships_by_user',
-              'flora_lookup_org_by_idp'
+              'flora_lookup_org_by_idp',
+              'flora_revoke_session_by_id',
+              'flora_revoke_sessions_for_user_except',
+              'flora_lookup_user_by_id_for_password_auth',
+              'flora_replace_password_hash'
           )
     LOOP
         EXECUTE format('ALTER FUNCTION %s OWNER TO flora_secdef', fn.sig);
@@ -123,5 +137,7 @@ BEGIN
     -- guarded block applies the grants once the role exists.
     IF to_regclass('public.sessions') IS NOT NULL THEN
         GRANT SELECT ON public.sessions, public.users, public.memberships, public.organizations TO flora_secdef;
+        GRANT UPDATE ON public.sessions TO flora_secdef;
+        GRANT UPDATE ON public.users TO flora_secdef;
     END IF;
 END $$;
