@@ -65,6 +65,8 @@ jobs:
           tags: |
             ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging
             ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache
+          cache-to: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache,mode=max
 
       - name: Trigger Coolify staging API deploy
         if: ${{ github.event_name == 'push' || inputs.deploy }}
