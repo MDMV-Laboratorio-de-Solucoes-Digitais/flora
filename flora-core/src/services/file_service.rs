@@ -5,7 +5,6 @@ use crate::error::{Error, Result};
 use crate::models::{CreateFileInput, DmAttachment, File, Page, Pagination};
 use crate::storage::LocalFileSystem;
 use crate::traits::{FileRepository, storage_provider::StorageProvider};
-use chrono::{Duration, Utc};
 use sqlx::PgConnection;
 use std::sync::Arc;
 use tokio::io::AsyncRead;
@@ -568,20 +567,6 @@ impl FileService {
             .await
     }
 
-    /// Soft-delete a file and best-effort remove stored bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the database update fails.
-    pub async fn delete_file(&self, file_id: Uuid) -> Result<()> {
-        if let Ok(file) = self.get_file(file_id).await {
-            let _ = self.storage.delete(&file.storage_path).await;
-        }
-        self.file_repo.soft_delete(file_id).await?;
-        tracing::info!(file_id = %file_id, "File soft-deleted");
-        Ok(())
-    }
-
     /// Soft-deletes a file on a tenant-bound transaction and returns the
     /// metadata needed to remove the stored bytes after the commit.
     ///
@@ -614,40 +599,6 @@ impl FileService {
                 "failed to remove stored file after soft-delete commit"
             );
         }
-    }
-
-    /// Restore a soft-deleted file.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the database update fails.
-    pub async fn restore_file(&self, file_id: Uuid) -> Result<()> {
-        self.file_repo.restore(file_id).await?;
-        tracing::info!(file_id = %file_id, "File restored");
-        Ok(())
-    }
-
-    /// Purge old files permanently.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the database deletion fails.
-    pub async fn purge_old_files(&self, retention_days: i64) -> Result<usize> {
-        let retention = if (30..=365).contains(&retention_days) {
-            retention_days
-        } else {
-            90
-        };
-        let older_than = Utc::now() - Duration::days(retention);
-        let count = self.file_repo.purge_old(older_than).await?;
-        if count > 0 {
-            tracing::info!(
-                purged_count = count,
-                retention_days = retention,
-                "Purged old soft-deleted files"
-            );
-        }
-        Ok(count)
     }
 }
 
