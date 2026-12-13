@@ -417,7 +417,7 @@ async fn change_password(
 ) -> Result<Json<serde_json::Value>> {
     PasswordService::validate_password(&req.new_password, "new_password")?;
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let user = user_repo.find_by_id(auth.user_id).await?;
+    let user = user_repo.find_by_id_for_password_auth(auth.user_id).await?;
     let stored_hash = user
         .as_ref()
         .and_then(|found| found.password_hash.as_deref());
@@ -440,7 +440,7 @@ async fn change_password(
         .await?;
     let new_hash = PasswordService::shared().hash(&req.new_password)?;
     let updated = user_repo
-        .replace_password_hash(user.id, expected_hash, &new_hash, chrono::Utc::now())
+        .replace_password_hash_via_definer(user.id, expected_hash, &new_hash, chrono::Utc::now())
         .await?;
     if !updated {
         return Err(Error::InvalidCredentials);
