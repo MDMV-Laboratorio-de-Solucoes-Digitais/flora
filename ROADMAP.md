@@ -589,3 +589,19 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   advisory locks provada sob uploads HTTP simultâneos (contrato novo, leg
   `files` 10/10, oráculo 169) — ver `.specify/validations/216-quota-concurrency-proof/evidence.md`.
   Resíduos restantes do item (5): purge↔DB, replay WS, hub multi-nó.
+
+## Estado verificado — 2026-12-13 (pós-214/215/216; append-only)
+
+- **`[EV]`** `dev@770e74e450` sincronizado (PRs #866/#873/#875/#881 mergeados
+  nesta sessão de auditorias); `main@4730f5ac3f` (PR #856) ainda não contém as
+  specs 214–216. Limpo, 0 PRs abertos, 0 tags/releases, `0.39.0`. Contagens:
+  specs 197 (máx. 216), assessments 187, validations 233, releases 207, bugs
+  13, migrações 25, pisos 15/**169**.
+- **`[EV]`** Produção `ok=true` (7 probes 200). CI de `dev@770e74e`: frontend +
+  mirror SUCCESS na leitura; Rust CI e deploys de staging em andamento.
+- **Progresso mantido `[INF]`:** Seed ~94% dos itens, fases 8/13 (~62%),
+  P0 ~90–95%, P1 ~25–30% (import/export parcial entregue), P2 ~0%. O código
+  do item (1) da checklist (RLS runtime) e a metade build da 215 estão
+  entregues; o restante é operacional/verificação (flip B2, IdP real,
+  carga/OOM, tag B6, higiene B5, agregador B3) mais os resíduos de robustez
+  do item (5) — lista completa no `OBJETIVO.md` pós-214.
