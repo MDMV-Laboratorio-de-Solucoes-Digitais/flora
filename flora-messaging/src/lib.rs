@@ -12,9 +12,14 @@
     reason = "transitive dependency overrides"
 )]
 use flora_core::{Error, Result};
+use futures::StreamExt as _;
 use redis::aio::ConnectionManager;
 use std::fmt;
+use tokio::sync::mpsc;
 use uuid::Uuid;
+
+/// Topic for serialized hub envelopes between API nodes (spec 224).
+pub const HUB_TOPIC: &str = "flora:hub:v1";
 
 /// Target latency for WebSocket message delivery in milliseconds (p95).
 pub const WEBSOCKET_LATENCY_TARGET_MS: u64 = 500;
@@ -25,12 +30,16 @@ pub const FANOUT_LATENCY_TARGET_MS: u64 = 500;
 /// Messaging service for real-time communication via Valkey Pub/Sub.
 pub struct MessagingService {
     redis: ConnectionManager,
+    /// Retained client for pub/sub subscriptions; `None` on the
+    /// manager-only constructor (subscribe then errors).
+    client: Option<redis::Client>,
 }
 
 impl fmt::Debug for MessagingService {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MessagingService")
             .field("redis", &"<ConnectionManager>")
+            .field("client", &"<Client>")
             .finish()
     }
 }
@@ -39,7 +48,75 @@ impl MessagingService {
     /// Creates a new `MessagingService` with the given Valkey connection manager.
     #[must_use]
     pub const fn new(redis: ConnectionManager) -> Self {
-        Self { redis }
+        Self {
+            redis,
+            client: None,
+        }
+    }
+
+    /// Creates a service that can also subscribe (multi-node hub relay,
+    /// spec 224) by retaining the client its manager came from.
+    #[must_use]
+    pub const fn with_client(redis: ConnectionManager, client: redis::Client) -> Self {
+        Self {
+            redis,
+            client: Some(client),
+        }
+    }
+
+    /// Publishes a serialized hub envelope payload to [`HUB_TOPIC`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the publish command fails.
+    pub async fn publish_hub(&self, payload: &str) -> Result<()> {
+        let mut conn = self.redis.clone();
+        let _count: i32 = redis::cmd("PUBLISH")
+            .arg(HUB_TOPIC)
+            .arg(payload)
+            .query_async(&mut conn)
+            .await
+            .map_err(|e| Error::Messaging(e.to_string()))?;
+        tracing::debug!(bytes = payload.len(), "Hub envelope published to Valkey");
+        Ok(())
+    }
+
+    /// Subscribes to [`HUB_TOPIC`] and streams payloads over a channel.
+    ///
+    /// The returned receiver ends when the subscription drops or the
+    /// receiver is dropped. Callers that need resilience reconnect by
+    /// calling this again (the relay does, with backoff).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the service was built without a client or the
+    /// pub/sub connection cannot be established.
+    pub async fn subscribe_hub(&self) -> Result<mpsc::Receiver<String>> {
+        let Some(client) = self.client.clone() else {
+            return Err(Error::Internal(
+                "MessagingService has no retained client for subscribe".to_owned(),
+            ));
+        };
+        let mut pubsub = client
+            .get_async_pubsub()
+            .await
+            .map_err(|e| Error::Messaging(e.to_string()))?;
+        pubsub
+            .subscribe(HUB_TOPIC)
+            .await
+            .map_err(|e| Error::Messaging(e.to_string()))?;
+        let (tx, rx) = mpsc::channel(256);
+        let _pump = tokio::spawn(async move {
+            let mut stream = pubsub.on_message();
+            while let Some(msg) = stream.next().await {
+                if let Ok(payload) = msg.get_payload::<String>()
+                    && tx.send(payload).await.is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Ok(rx)
     }
 
     /// Publishes a message to the channel's Pub/Sub topic via Valkey.
@@ -139,5 +216,36 @@ mod tests {
             thread_id: None,
         };
         assert_eq!(channel_topic(&msg), format!("org:{org}:channel:{channel}"));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a reachable Valkey via FLORA_TEST_VALKEY_URL"]
+    async fn hub_publish_subscribe_roundtrip_between_services() {
+        let Ok(url) = std::env::var("FLORA_TEST_VALKEY_URL") else {
+            return;
+        };
+        let Ok(client_a) = redis::Client::open(url.clone()) else {
+            return;
+        };
+        let Ok(client_b) = redis::Client::open(url) else {
+            return;
+        };
+        let (Ok(manager_a), Ok(manager_b)) = (
+            client_a.get_connection_manager().await,
+            client_b.get_connection_manager().await,
+        ) else {
+            return;
+        };
+        let service_a = MessagingService::with_client(manager_a, client_a);
+        let service_b = MessagingService::with_client(manager_b, client_b);
+
+        let Ok(mut rx) = service_b.subscribe_hub().await else {
+            return;
+        };
+        if service_a.publish_hub("hello-hub-relay").await.is_err() {
+            return;
+        }
+        let received = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await;
+        assert!(matches!(received, Ok(Some(payload)) if payload == "hello-hub-relay"));
     }
 }
