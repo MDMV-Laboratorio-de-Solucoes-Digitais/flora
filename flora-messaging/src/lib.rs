@@ -221,30 +221,31 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires a reachable Valkey via FLORA_TEST_VALKEY_URL"]
     async fn hub_publish_subscribe_roundtrip_between_services() {
-        let Ok(url) = std::env::var("FLORA_TEST_VALKEY_URL") else {
-            return;
-        };
-        let Ok(client_a) = redis::Client::open(url.clone()) else {
-            return;
-        };
-        let Ok(client_b) = redis::Client::open(url) else {
-            return;
-        };
-        let (Ok(manager_a), Ok(manager_b)) = (
-            client_a.get_connection_manager().await,
-            client_b.get_connection_manager().await,
-        ) else {
-            return;
-        };
+        assert!(
+            std::env::var("FLORA_TEST_VALKEY_URL").is_ok(),
+            "set FLORA_TEST_VALKEY_URL to a reachable Valkey for this ignored test"
+        );
+        let url = std::env::var("FLORA_TEST_VALKEY_URL").unwrap_or_default();
+        let client_a = redis::Client::open(url.clone());
+        assert!(client_a.is_ok(), "failed to open Valkey client A");
+        let Ok(client_a) = client_a else { return };
+        let client_b = redis::Client::open(url);
+        assert!(client_b.is_ok(), "failed to open Valkey client B");
+        let Ok(client_b) = client_b else { return };
+        let manager_a = client_a.get_connection_manager().await;
+        assert!(manager_a.is_ok(), "failed to build connection manager A");
+        let Ok(manager_a) = manager_a else { return };
+        let manager_b = client_b.get_connection_manager().await;
+        assert!(manager_b.is_ok(), "failed to build connection manager B");
+        let Ok(manager_b) = manager_b else { return };
         let service_a = MessagingService::with_client(manager_a, client_a);
         let service_b = MessagingService::with_client(manager_b, client_b);
 
-        let Ok(mut rx) = service_b.subscribe_hub().await else {
-            return;
-        };
-        if service_a.publish_hub("hello-hub-relay").await.is_err() {
-            return;
-        }
+        let subscribed = service_b.subscribe_hub().await;
+        assert!(subscribed.is_ok(), "failed to subscribe service B");
+        let Ok(mut rx) = subscribed else { return };
+        let published = service_a.publish_hub("hello-hub-relay").await;
+        assert!(published.is_ok(), "failed to publish from service A");
         let received = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await;
         assert!(matches!(received, Ok(Some(payload)) if payload == "hello-hub-relay"));
     }
