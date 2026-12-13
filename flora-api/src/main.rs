@@ -8,7 +8,7 @@
 
 use flora_api::routes;
 use flora_api::state::AppState;
-use flora_core::database::create_pool;
+use flora_core::database::{create_pool, create_pool_for_url};
 use flora_core::migrations::run_migrations;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -27,10 +27,25 @@ async fn main() -> anyhow::Result<()> {
     let config = flora_core::config::Config::load()?;
     config.validate()?;
 
-    // Connect to PostgreSQL and run migrations (single init path)
+    // Connect to PostgreSQL and run migrations. When a dedicated migration
+    // URL is configured (ADR-0006 step 2), migrations run on that privileged
+    // pool and it is closed immediately; the app pool itself may then be a
+    // non-bypass role such as flora_app.
     let pool = create_pool(&config).await?;
-    ensure_runtime_role_bypasses_rls(&pool).await?;
-    run_migrations(&pool).await?;
+    let bypasses_rls = runtime_role_bypasses_rls(&pool).await?;
+    if let Some(migration_url) = config.database.migration_url.as_deref() {
+        let migration_pool = create_pool_for_url(&config, migration_url).await?;
+        run_migrations(&migration_pool).await?;
+        migration_pool.close().await;
+    } else if bypasses_rls {
+        run_migrations(&pool).await?;
+    } else {
+        anyhow::bail!(
+            "runtime pool role is not superuser/BYPASSRLS and FLORA_DATABASE__MIGRATION_URL is not set: \
+             set it to a privileged migration URL (ADR-0006 step 2) or point the pool at a bypass role"
+        );
+    }
+    ensure_runtime_role_ready(&pool, bypasses_rls).await?;
 
     // Build application state with DB and optional capabilities
     let app_state = AppState::new(pool, config.clone()).await?;
@@ -57,22 +72,55 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Fails closed when the runtime pool role would be subject to `FORCE` RLS.
-///
-/// Superusers and `BYPASSRLS` roles always bypass row security; a table owner
-/// without those attributes would see zero rows after the tenant-isolation
-/// migration and authentication would fail closed. The app-pool switch to
-/// `flora_app` is ADR-0006 step 2 and requires the `SECURITY DEFINER` session
-/// lookup first.
-async fn ensure_runtime_role_bypasses_rls(pool: &sqlx::PgPool) -> anyhow::Result<()> {
+/// Reports whether the pool role bypasses row security (superuser or `BYPASSRLS`).
+async fn runtime_role_bypasses_rls(pool: &sqlx::PgPool) -> anyhow::Result<bool> {
     let bypasses: bool = sqlx::query_scalar(
         "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user",
     )
     .fetch_one(pool)
     .await?;
+    Ok(bypasses)
+}
+
+/// Fails closed unless the runtime pool role is ready to serve tenant traffic.
+///
+/// A bypass role keeps the legacy Seed default (warn-and-continue; application
+/// filtering is primary). A non-bypass role such as `flora_app` is subject to
+/// `FORCE` RLS, so it may only serve once all eleven `SECURITY DEFINER`
+/// pre-tenant functions (7 lookups + 2 session revocations + 2
+/// password-change functions) exist owned by `flora_secdef` — the ADR-0006
+/// step-2 prerequisite proven by spec 213. The probe is catalog-only.
+async fn ensure_runtime_role_ready(pool: &sqlx::PgPool, bypasses_rls: bool) -> anyhow::Result<()> {
+    if bypasses_rls {
+        tracing::warn!(
+            "runtime pool role bypasses RLS (legacy default); application-level tenant filtering is the primary isolation"
+        );
+        return Ok(());
+    }
+    let ready: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_proc p \
+         JOIN pg_roles r ON r.oid = p.proowner \
+         JOIN pg_namespace n ON n.oid = p.pronamespace \
+         WHERE n.nspname = 'public' AND r.rolname = 'flora_secdef' \
+           AND p.proname IN (\
+             'flora_lookup_session_by_jti', \
+             'flora_lookup_user_by_oidc_subject', \
+             'flora_lookup_user_by_email', \
+             'flora_lookup_user_for_password_auth', \
+             'flora_lookup_membership', \
+             'flora_lookup_memberships_by_user', \
+             'flora_lookup_org_by_idp', \
+             'flora_revoke_session_by_id', \
+             'flora_revoke_sessions_for_user_except', \
+             'flora_lookup_user_by_id_for_password_auth', \
+             'flora_replace_password_hash'\
+           )",
+    )
+    .fetch_one(pool)
+    .await?;
     anyhow::ensure!(
-        bypasses,
-        "the runtime pool role must be superuser or BYPASSRLS until ADR-0006 step 2; a NOBYPASSRLS owner would be subject to FORCE RLS and authentication would fail closed"
+        ready == 11,
+        "runtime pool role is not BYPASSRLS but only {ready}/11 SECURITY DEFINER lookup functions are owned by flora_secdef; apply migrations and scripts/db/bootstrap_tenant_roles.sql before pointing the pool at flora_app (ADR-0006 step 2)"
     );
     Ok(())
 }
