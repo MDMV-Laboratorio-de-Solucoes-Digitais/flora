@@ -190,6 +190,15 @@ def validate_text(filename: str, text: str) -> list[str]:
     if "packages: write" not in text:
         errors.append(f"{filename}: packages: write permission is required for GHCR push")
 
+    # 215/874: registry build cache is pinned per image repo so it cannot be
+    # silently removed or retargeted onto a deployable env/SHA tag.
+    repo = tag.split(":", 1)[0]
+    cache_ref = f"ghcr.io/mdmv-laboratorio-de-solucoes-digitais/{repo}:buildcache"
+    if f"cache-from: type=registry,ref={cache_ref}" not in text:
+        errors.append(f"{filename}: registry cache-from ({repo}:buildcache) is missing or retargeted")
+    if f"cache-to: type=registry,ref={cache_ref},mode=max" not in text:
+        errors.append(f"{filename}: registry cache-to ({repo}:buildcache,mode=max) is missing or retargeted")
+
     # 181: gate-proof verifier, full history, and ordering before any side effect.
     if "  checks: read" not in text:
         errors.append(f"{filename}: checks: read permission is required to verify check-runs")
@@ -253,6 +262,11 @@ jobs:
         run: echo "::error::COOLIFY_STAGING_API_DEPLOY_WEBHOOK is not configured; refusing a deploy that would silently skip."
       - name: Log in to GHCR
         uses: docker/login-action@v3
+      - name: Build and push linux/arm64 image
+        uses: docker/build-push-action@v6
+        with:
+          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache
+          cache-to: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache,mode=max
       - name: Trigger deploy
         if: ${{ github.event_name == 'push' || inputs.deploy }}
         run: echo ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging
@@ -324,6 +338,16 @@ def self_test() -> int:
         "wait pin removed": (" --wait-seconds 1800", ""),
         "checks read removed": ("  checks: read\n", ""),
         "shallow checkout": ("          fetch-depth: 0\n", ""),
+        # 874: build-cache lines are pinned per image repo.
+        "build cache-to removed": (
+            "          cache-to: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache,mode=max\n",
+            "",
+        ),
+        "build cache retargeted to deployable tag": ("flora:buildcache", "flora:staging"),
+        "build cache-from removed": (
+            "          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache\n",
+            "",
+        ),
     }
     for label, change in mutations.items():
         mutated = change(SELF_TEST_BASE) if callable(change) else SELF_TEST_BASE.replace(*change)
