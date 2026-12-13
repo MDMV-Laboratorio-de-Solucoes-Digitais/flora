@@ -37,17 +37,17 @@ jobs:
   load:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      ALLOW_LOAD: "1"
-      FLORA_LOAD_BASE_URL: https://flora-staging.mdmv.qzz.io
-      FLORA_LOAD_TOKEN: ${{ secrets.FLORA_LOAD_TOKEN }}
-      FLORA_LOAD_RATE: ${{ inputs.rate }}
-      FLORA_LOAD_DURATION_SECS: ${{ inputs.duration_secs }}
-      FLORA_LOAD_MAX_VUS: ${{ inputs.max_vus }}
     steps:
       - uses: actions/checkout@v4
       - uses: grafana/setup-k6-action@v1
       - name: Run seed load harness
+        env:
+          ALLOW_LOAD: "1"
+          FLORA_LOAD_BASE_URL: https://flora-staging.mdmv.qzz.io
+          FLORA_LOAD_TOKEN: ${{ secrets.FLORA_LOAD_TOKEN }}
+          FLORA_LOAD_RATE: ${{ inputs.rate }}
+          FLORA_LOAD_DURATION_SECS: ${{ inputs.duration_secs }}
+          FLORA_LOAD_MAX_VUS: ${{ inputs.max_vus }}
         run: scripts/load/run-seed-load.sh
       - name: Upload k6 results
         if: ${{ !cancelled() }}
