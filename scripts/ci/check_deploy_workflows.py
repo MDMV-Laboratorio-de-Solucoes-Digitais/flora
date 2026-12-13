@@ -344,6 +344,10 @@ def self_test() -> int:
             "",
         ),
         "build cache retargeted to deployable tag": ("flora:buildcache", "flora:staging"),
+        "build cache-from removed": (
+            "          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache\n",
+            "",
+        ),
     }
     for label, change in mutations.items():
         mutated = change(SELF_TEST_BASE) if callable(change) else SELF_TEST_BASE.replace(*change)
