@@ -1073,6 +1073,10 @@ mod db_files {
 
     #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 216)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "single-scenario contract mirroring the sequential quota test shape"
+    )]
     async fn db_quota_concurrent_uploads_serialize() -> anyhow::Result<()> {
         // Spec 216: four simultaneous 6-byte uploads against a 10-byte
         // aggregate quota must serialize on the advisory quota locks —
@@ -1093,6 +1097,7 @@ mod db_files {
             let seed = seed_user_org_workspace(&state, state.config.as_ref()).await?;
             let app = files_app(state.clone());
             let mut handles = Vec::new();
+            let barrier = Arc::new(tokio::sync::Barrier::new(contents.len()));
             for (i, content) in contents.iter().enumerate() {
                 let name = format!("round{round}-{i}.txt");
                 let body = multipart_body(
@@ -1114,7 +1119,11 @@ mod db_files {
                     )
                     .body(Body::from(body))?;
                 let app = app.clone();
-                handles.push(tokio::spawn(async move { app.oneshot(req).await }));
+                let barrier = Arc::clone(&barrier);
+                handles.push(tokio::spawn(async move {
+                    let _wait = barrier.wait().await;
+                    app.oneshot(req).await
+                }));
             }
             let mut created = 0;
             let mut rejected = 0;
