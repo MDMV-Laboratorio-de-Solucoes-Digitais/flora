@@ -15,8 +15,8 @@
 --   2. Run this bootstrap once (roles, ownership transfer, grants, secdef).
 --   3. Point the app pool at flora_app (DATABASE_URL) and set
 --      FLORA_DATABASE__MIGRATION_URL to the privileged URL: startup then
---      migrates via that pool (closed right after), probes that all 7
---      flora_lookup_* functions are owned by flora_secdef, and fails closed
+--      migrates via that pool (closed right after), probes that all 11
+--      secdef functions are owned by flora_secdef, and fails closed
 --      otherwise. A non-bypass pool without MIGRATION_URL never starts.
 --   4. Canary the authenticated flows (login, select-organization, channels,
 --      files) before promoting staging -> production.
