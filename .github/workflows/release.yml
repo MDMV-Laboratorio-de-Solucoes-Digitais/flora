@@ -68,9 +68,9 @@ jobs:
           # cargo-cyclonedx 0.5.10 rejects --describe crate together with
           # --override-filename (found on the first real tag run): generate
           # for the shipped flora-api crate (its tree includes the workspace
-          # libraries it embeds) with the default describe mode, then move
-          # the single emitted BOM to the workspace root. The tool appends
-          # .json to the override name and writes next to the manifest.
+          # libraries it embeds) with the default describe mode, then keep
+          # only its emitted BOM at the workspace root. The tool appends
+          # .json to the override name and writes next to each manifest.
           cargo cyclonedx --manifest-path flora-api/Cargo.toml --format json \
             --all --spec-version 1.5 --license-strict \
             --target "$TARGET" --override-filename "$SBOM"
