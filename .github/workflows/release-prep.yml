@@ -1,0 +1,88 @@
+name: Release Prep (draft only — tagging stays human)
+
+# Spec 218 (Option 2): after a merge to main, derive the suggested next
+# version and the batch changelog as a reviewable draft artifact. This
+# workflow never pushes, tags, or creates a release: the human tag act
+# (Tier 4) still triggers release.yml unchanged. No secrets beyond the
+# default token (contents: read).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-prep
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned cog (checksummed, no fallback)
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2
+        with:
+          tool: cocogitto@7.0.0
+          fallback: none
+          checksum: true
+
+      - name: Derive suggested version and changelog draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-prep
+          CURRENT="$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])")"
+          LAST_TAG="$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          if [ -z "$LAST_TAG" ]; then
+            SUGGESTED="$CURRENT"
+            RANGE=""
+            MODE="bootstrap: no tag yet; suggested tag is the promoted Cargo version"
+          elif [ "$LAST_TAG" = "v$CURRENT" ]; then
+            SUGGESTED="$(cog bump --auto --dry-run --skip-untracked 2>/dev/null | tail -n 1 | sed 's/^v//')"
+            RANGE="$LAST_TAG..HEAD"
+            MODE="tagged: next version derived over the merged batch"
+          else
+            SUGGESTED="$CURRENT"
+            RANGE="$LAST_TAG..HEAD"
+            MODE="pending: Cargo ahead of last tag; suggested tag is the Cargo version"
+          fi
+          if [ -n "$RANGE" ]; then
+            cog changelog "$RANGE" --template remote --remote github.com --owner MDMV-Laboratorio-de-Solucoes-Digitais --repository flora > release-prep/CHANGELOG-draft.md 2> release-prep/cog-changelog.err || true
+          else
+            cog changelog --template remote --remote github.com --owner MDMV-Laboratorio-de-Solucoes-Digitais --repository flora > release-prep/CHANGELOG-draft.md 2> release-prep/cog-changelog.err || true
+          fi
+          if [ -n "$LAST_TAG" ]; then
+            if cog check --from-latest-tag --ignore-merge-commits > release-prep/cog-check.log 2>&1; then
+              CHECK="PASS"
+            else
+              CHECK="FAIL (details in cog-check.log artifact)"
+            fi
+          else
+            echo "cog check skipped in bootstrap (no tag): legacy history is not CC-clean" > release-prep/cog-check.log
+            CHECK="SKIPPED (bootstrap)"
+          fi
+          echo "$SUGGESTED" > release-prep/suggested-version.txt
+          {
+            echo "## Release prep (spec 218)"
+            echo "- Cargo version: $CURRENT"
+            echo "- Last tag: ${LAST_TAG:-none}"
+            echo "- Suggested next tag: v$SUGGESTED"
+            echo "- Mode: $MODE"
+            echo "- Cog check: $CHECK"
+            echo "- Changelog lines: $(wc -l < release-prep/CHANGELOG-draft.md)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release-prep draft
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-prep-${{ github.sha }}
+          path: release-prep/
+          if-no-files-found: error
