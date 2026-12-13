@@ -183,15 +183,17 @@ pub async fn apply_startup_password(
     // Recovery must replace an existing hash as well; the conditional repository
     // helper would silently skip exactly the accounts that need recovery.
     let hash = password_service.hash(password)?;
-    let result =
-        sqlx::query("UPDATE users SET password_hash = $2, password_updated_at = $3 WHERE id = $1")
+    // Unconditional replacement via SECURITY DEFINER (spec 221): a
+    // pool-direct UPDATE would silently affect zero rows under FORCE RLS
+    // once the pool flips to flora_app, disabling password recovery.
+    let applied: bool =
+        sqlx::query_scalar("SELECT flora_replace_password_hash_unconditional($1, $2, $3)")
             .bind(user.id)
             .bind(&hash)
             .bind(Utc::now())
-            .execute(pool)
+            .fetch_one(pool)
             .await
             .map_err(Error::from_sqlx)?;
-    let applied = result.rows_affected() > 0;
     if applied {
         tracing::info!(user_id = %user.id, "Startup administrator password overwritten");
     }
