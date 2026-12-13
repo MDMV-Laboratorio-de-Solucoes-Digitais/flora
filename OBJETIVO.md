@@ -618,3 +618,38 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   neste item: consistência purge↔DB, replay WS além do catch-up e hub
   multi-nó autoritativo.
 
+## Estado verificado — 2026-12-13 (pós-214/215/216; append-only)
+
+- **`[EV]`** Base `dev@770e74e450` sincronizada; `main@4730f5ac3f` contém o
+  código até o PR #856 (specs 214/215/216 estão em `dev`, ainda não promovidas).
+  Árvore limpa, 0 PRs abertos, sem tags/releases, versão `0.39.0`. Contagens:
+  specs 197 (máx. `216-quota-concurrency-proof`), assessments 187,
+  validations 233, releases 207, bugs 13, migrações **25**, pisos DB 15/**169**.
+- **`[EV]`** CI: heads de `dev`/`main` anteriores verdes; no head `770e74e`
+  os runs de Rust CI/deploys de staging estavam em andamento na leitura
+  (frontend/mirror já SUCCESS). Produção `check_endpoints.py` `ok=true`
+  reexecutado hoje (7 probes 200) — rodando o código da `main`.
+- **Specs 214–216 entregues:** ativação RLS em código (pool de migração
+  separado + probe de 11 funções secdef + escritas de sessão/senha
+  FORCE-safe, com ensaio verde em PG descartável sob `flora_app`); cache de
+  build nos deploys (registry `:buildcache` ×4 workflows + mounts BuildKit,
+  prova local API 14m48s→8,5s e web 10m43s→15s em rebuild) + tabela de
+  auditoria pull-only no runbook (NC-3 segue `[NV]` até o operador preencher);
+  prova de quota concorrente (acima).
+- **Falta para o SEED estar completa, total e definitivamente implementada:**
+  1. **Flip operacional da RLS** (B2): aplicar bootstrap + envs `flora_app`/
+     `MIGRATION_URL` em staging, canary, produção — código pronto (214),
+     ato do SWE.
+  2. **IdP real** (B4): Zitadel de staging provisionado pelo SWE e exercício
+     do callback ponta a ponta; hoje só mock.
+  3. **Carga/OOM reais** em host Seed-class com gerador off-box (spec 210):
+     harness pronto, execução `[NV]` por capacidade.
+  4. **Resíduos de robustez:** purge↔DB, replay WS além do catch-up, hub
+     multi-nó autoritativo, inventário de leituras pool-diretas pré-flip.
+  5. **Release:** tag `v0.39.0` (ou a versão que o SWE decidir com a 214/215/216
+     já em `dev`) sobre a `main`.
+  6. **Higiene/decisões:** envs de bootstrap fora do Coolify (B5), janela do
+     agregador `if: always()` após B1+B2 (B3), auditoria pull-only preenchida
+     (NC-3) e reconfiguração dos apps Git-source se confirmada (215), pin de
+     cache no validador de deploy (#874).
+
