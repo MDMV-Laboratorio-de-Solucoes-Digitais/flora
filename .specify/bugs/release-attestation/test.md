@@ -2,9 +2,10 @@
 
 | Step | Observed | Result |
 |---|---|---|
-| Reproduce/incident | run 49173491684: SBOM generated, draft created, assets attached, published — then `gh release verify` failed `no attestations for tag v0.40.0` (exit 1) | reproduced |
-| Published release integrity | `gh release view v0.40.0`: draft=false, assets `checksums.txt`+`flora-sbom.cdx.json` uploaded; downloaded SBOM sha256 = `f5665baa88de…` matches `checksums.txt` | PASS |
-| Action pin resolution | `actions/attest-build-provenance` latest release v4.2.2 → commit `4d101475d8b20a2381f78447822ac1eab6504dd8` via GitHub API | PASS |
-| YAML + validators | workflow parses (PyYAML); `check_deploy_workflows.py` PASS; canaries self-test PASS | PASS |
+| Incident | run 49173491684: published, then Verify failed `no attestations for tag v0.40.0 (sha1:32ed3928…)` — the sha1 tag-digest lookup key | reproduced |
+| Release integrity | downloaded SBOM sha256 `f5665baa88de…` = `checksums.txt`; release `isDraft=false` with both assets | PASS |
+| Wrong-fix detection | ACR r1: attest-build-provenance produces SLSA provenance over the SBOM digest, but verify fetches predicate `release/v0.1` by tag sha1 — triple mismatch | adopted |
+| Immutability API | GET `immutable-releases` → `enabled:false` (before) → PUT (no body) → GET `enabled:true` `[EV]` | PASS |
+| Pipeline diff | release.yml back to byte-identical dev version (attest step reverted); PR is docs-only | PASS |
 
-Live proof pending: next tag run on the fixed pipeline (promotion of this fix by the SWE, then the following version tag) must end with Verify green. The v0.40.0 release itself remains without attestation (documented gap, not retrofitted).
+Live proof pending: the next version tag run on this repository must end with Verify green (attestation auto-generated at publish).
