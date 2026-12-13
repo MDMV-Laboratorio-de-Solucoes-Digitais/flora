@@ -15,7 +15,7 @@
 --   2. Run this bootstrap once (roles, ownership transfer, grants, secdef).
 --   3. Point the app pool at flora_app (DATABASE_URL) and set
 --      FLORA_DATABASE__MIGRATION_URL to the privileged URL: startup then
---      migrates via that pool (closed right after), probes that all 11
+--      migrates via that pool (closed right after), probes that all 14
 --      secdef functions are owned by flora_secdef, and fails closed
 --      otherwise. A non-bypass pool without MIGRATION_URL never starts.
 --   4. Canary the authenticated flows (login, select-organization, channels,
@@ -123,7 +123,10 @@ BEGIN
               'flora_revoke_session_by_id',
               'flora_revoke_sessions_for_user_except',
               'flora_lookup_user_by_id_for_password_auth',
-              'flora_replace_password_hash'
+              'flora_replace_password_hash',
+              'flora_count_non_system_organizations',
+              'flora_replace_password_hash_unconditional',
+              'flora_bootstrap_first_tenant'
           )
     LOOP
         EXECUTE format('ALTER FUNCTION %s OWNER TO flora_secdef', fn.sig);
@@ -139,5 +142,9 @@ BEGIN
         GRANT SELECT ON public.sessions, public.users, public.memberships, public.organizations TO flora_secdef;
         GRANT UPDATE ON public.sessions TO flora_secdef;
         GRANT UPDATE ON public.users TO flora_secdef;
+        -- Bootstrap surface (spec 221): first-tenant creation inserts.
+        GRANT INSERT ON public.organizations, public.users, public.roles,
+            public.memberships, public.workspaces, public.sessions TO flora_secdef;
+        GRANT SELECT ON public.roles, public.workspaces TO flora_secdef;
     END IF;
 END $$;

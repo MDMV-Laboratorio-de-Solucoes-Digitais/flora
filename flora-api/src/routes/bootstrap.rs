@@ -15,7 +15,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Executor, Postgres, Transaction};
+use sqlx::{Executor, Postgres};
 use std::net::SocketAddr;
 use uuid::Uuid;
 
@@ -60,6 +60,16 @@ pub struct BootstrapResponse {
     pub organization_id: String,
     /// ID of the initial workspace.
     pub workspace_id: String,
+}
+
+/// Row returned by `flora_bootstrap_first_tenant` (spec 221); the id
+/// columns are null when `created` is false (installation already exists).
+#[derive(Debug, sqlx::FromRow)]
+struct BootstrapCreated {
+    created: bool,
+    organization_id: Option<Uuid>,
+    user_id: Option<Uuid>,
+    workspace_id: Option<Uuid>,
 }
 
 /// Creates the `/bootstrap` sub-router (mounted at `/api/v1/bootstrap`).
@@ -148,35 +158,50 @@ fn extract_client_ip(
         .map(|ip| crate::middleware::rate_limit::canonical_ip(ip).to_string())
 }
 
-/// Inserts the organization and its initial identity objects.
-async fn insert_tenant(
-    tx: &mut Transaction<'_, Postgres>,
+/// Checks the same criterion as the authoritative `POST /bootstrap` guard:
+/// zero organizations other than the built-in system organization. Orphan
+/// users/workspaces do not change the answer. The count runs through the
+/// SECURITY DEFINER function (spec 221): under FORCE RLS a pool-direct count
+/// on `organizations` without a tenant GUC would always read zero, making
+/// the installation look permanently uninitialized.
+async fn installation_is_empty<'e, E>(db: E) -> Result<bool>
+where
+    E: Executor<'e, Database = Postgres>,
+{
+    let org_count: i64 = sqlx::query_scalar("SELECT flora_count_non_system_organizations()")
+        .fetch_one(db)
+        .await?;
+    Ok(org_count == 0)
+}
+
+/// Atomic first-tenant creation behind a SECURITY DEFINER function
+/// (spec 221): the advisory lock, the empty-installation guard, and all six
+/// inserts run in one transaction owned by `flora_secdef`, so the endpoint
+/// also works under FORCE RLS once the pool flips to `flora_app`. Returns
+/// `false` when the installation already exists (guard hit, no writes).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "binds the SECURITY DEFINER parameters from the already-grouped bootstrap models"
+)]
+async fn create_first_tenant(
+    state: &AppState,
     org: &Organization,
     user: &User,
     password_hash: &str,
     role: &Role,
     membership: &Membership,
     workspace: &Workspace,
-) -> Result<()> {
-    let _ = sqlx::query(
-        "INSERT INTO organizations (id, name, slug, settings, idp_org_id, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    session: &Session,
+) -> Result<bool> {
+    let created: BootstrapCreated = sqlx::query_as(
+        "SELECT * FROM flora_bootstrap_first_tenant($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)",
     )
+    .bind(BOOTSTRAP_LOCK_KEY)
+    .bind(Utc::now())
     .bind(org.id)
     .bind(&org.name)
     .bind(&org.slug)
     .bind(&org.settings)
-    .bind(&org.idp_org_id)
-    .bind(org.created_at)
-    .bind(org.updated_at)
-    .execute(&mut **tx)
-    .await?;
-
-    let _ = sqlx::query(
-        "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at,
-                            display_name, avatar_url, profile, is_active, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7, $8, $9, $10)",
-    )
     .bind(user.id)
     .bind(&user.email)
     .bind(&user.oidc_subject)
@@ -185,96 +210,35 @@ async fn insert_tenant(
     .bind(&user.avatar_url)
     .bind(&user.profile)
     .bind(user.is_active)
-    .bind(user.created_at)
-    .bind(user.updated_at)
-    .execute(&mut **tx)
-    .await?;
-
-    let _ = sqlx::query(
-        "INSERT INTO roles (id, organization_id, name, permissions, description,
-                            is_builtin, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-    )
     .bind(role.id)
-    .bind(role.organization_id)
     .bind(&role.name)
     .bind(&role.permissions)
     .bind(&role.description)
     .bind(role.is_builtin)
-    .bind(role.created_at)
-    .bind(role.updated_at)
-    .execute(&mut **tx)
-    .await?;
-
-    let _ = sqlx::query(
-        "INSERT INTO memberships (user_id, organization_id, role_id, joined_at, metadata)
-         VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(membership.user_id)
-    .bind(membership.organization_id)
-    .bind(membership.role_id)
-    .bind(membership.joined_at)
     .bind(&membership.metadata)
-    .execute(&mut **tx)
-    .await?;
-
-    let _ = sqlx::query(
-        "INSERT INTO workspaces (id, organization_id, name, description, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
-    )
     .bind(workspace.id)
-    .bind(workspace.organization_id)
     .bind(&workspace.name)
     .bind(&workspace.description)
-    .bind(workspace.created_at)
-    .bind(workspace.updated_at)
-    .execute(&mut **tx)
-    .await?;
-
-    Ok(())
-}
-
-/// Inserts the active session row inside the bootstrap transaction.
-async fn insert_session(tx: &mut Transaction<'_, Postgres>, session: &Session) -> Result<()> {
-    let _ = sqlx::query(
-        "INSERT INTO sessions (id, user_id, organization_id, jti, refresh_token_id,
-                               client_ip, user_agent, expires_at, last_activity_at,
-                               is_active, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-    )
     .bind(session.id)
-    .bind(session.user_id)
-    .bind(session.organization_id)
     .bind(&session.jti)
-    .bind(&session.refresh_token_id)
+    .bind(session.expires_at)
     .bind(&session.client_ip)
     .bind(&session.user_agent)
-    .bind(session.expires_at)
-    .bind(session.last_activity_at)
-    .bind(session.is_active)
-    .bind(session.created_at)
-    .bind(session.updated_at)
-    .execute(&mut **tx)
-    .await?;
-
-    Ok(())
-}
-
-/// Checks the same criterion as the authoritative `POST /bootstrap` guard:
-/// zero organizations other than the built-in system organization. Orphan
-/// users/workspaces do not change the answer. Callers decide whether the
-/// query must run inside a transaction under the advisory lock.
-async fn installation_is_empty<'e, E>(db: E) -> Result<bool>
-where
-    E: Executor<'e, Database = Postgres>,
-{
-    let org_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM organizations \
-         WHERE id <> '00000000-0000-0000-0000-000000000000'",
-    )
-    .fetch_one(db)
-    .await?;
-    Ok(org_count == 0)
+    .fetch_one(state.db_pool.as_ref())
+    .await
+    .map_err(Error::from_sqlx)?;
+    if !created.created {
+        return Ok(false);
+    }
+    if created.organization_id != Some(org.id)
+        || created.user_id != Some(user.id)
+        || created.workspace_id != Some(workspace.id)
+    {
+        return Err(Error::Database(
+            "bootstrap returned inconsistent ids".to_owned(),
+        ));
+    }
+    Ok(true)
 }
 
 /// `POST /bootstrap` — initializes an empty installation atomically.
@@ -321,29 +285,22 @@ async fn bootstrap(
             .map(str::to_owned),
     );
 
-    let mut tx = state.db_pool.begin().await?;
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock($1)")
-        .bind(BOOTSTRAP_LOCK_KEY)
-        .execute(&mut *tx)
-        .await?;
-    if !installation_is_empty(&mut *tx).await? {
-        return Err(Error::DuplicateEntry(
-            "bootstrap already completed".to_owned(),
-        ));
-    }
-
-    insert_tenant(
-        &mut tx,
+    if !create_first_tenant(
+        &state,
         &org,
         &user,
         &password_hash,
         &role,
         &membership,
         &workspace,
+        &session,
     )
-    .await?;
-    insert_session(&mut tx, &session).await?;
-    tx.commit().await?;
+    .await?
+    {
+        return Err(Error::DuplicateEntry(
+            "bootstrap already completed".to_owned(),
+        ));
+    }
 
     let claims = FloraClaims::new(user.id, jti, org.id, &email, ttl);
     let token = encode_token(&claims, &state.config.app.jwt_secret);
