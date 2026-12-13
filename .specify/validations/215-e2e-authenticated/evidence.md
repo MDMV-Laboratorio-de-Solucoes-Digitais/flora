@@ -12,7 +12,7 @@ passed on both heads:
 | https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions/runs/49050838741/job/150879387309 | `ea9180c7c6` | SUCCESS (11m35s) |
 | https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions/runs/49056371018/job/150897428606 | `e673d305eb` | SUCCESS (12m8s) |
 
-Both runs' required checks were also green (see PR #866). The job boots the identical
+Both runs' required checks were also green (see PRs #866/#873). The job boots the identical
 `playwright.config.ts` webServers (API via `cargo run -q -p flora-api`, web via
 `npm run build/preview`), applies `dev-seed.sql` + `scripts/dev-smoke-session.sql`,
 mints Alice/Bob sessions with the `dev-mint` CLI, and runs `search.e2e.ts` +
@@ -35,6 +35,8 @@ mints Alice/Bob sessions with the `dev-mint` CLI, and runs `search.e2e.ts` +
 
 ## Conclusion
 
-Checklist item (4) is closed on both halves: DB contracts 167/167 locally
-(`214-db-contracts-rerun/evidence.md`) and authenticated E2E via remote CI on the
-definitive heads (this file). Real 2 vCPU/4 GB load (item 3) remains `[NV]` per spec 210.
+Checklist item (4) is closed on both halves: DB contracts locally
+(`214-db-contracts-rerun/evidence.md`: 167/167 at `a826f7c34a`, floor since raised
+to 168 by spec 214 with `db-tests` green on both runs above) and authenticated E2E
+via remote CI on the definitive heads (this file). Real 2 vCPU/4 GB load (item 3)
+remains `[NV]` per spec 210.
