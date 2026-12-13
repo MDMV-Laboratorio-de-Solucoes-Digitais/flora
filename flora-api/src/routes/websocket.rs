@@ -1082,7 +1082,10 @@ mod tests {
     fn test_ws_resync_required_serialization() {
         let msg = WsServerMessage::ResyncRequired { skipped: 42 };
         let json = serde_json::to_string(&msg).unwrap_or_default();
-        assert_eq!(json, "{\"type\":\"ResyncRequired\",\"payload\":{\"skipped\":42}}");
+        assert_eq!(
+            json,
+            "{\"type\":\"ResyncRequired\",\"payload\":{\"skipped\":42}}"
+        );
     }
 
     #[test]
