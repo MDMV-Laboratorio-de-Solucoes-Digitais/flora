@@ -263,8 +263,19 @@ async fn relay_hub_to_valkey(
             Ok(envelope) if realtime::originates_here(&envelope) => {
                 match serde_json::to_string(&envelope) {
                     Ok(payload) => {
-                        if let Err(err) = messaging.publish_hub(&payload).await {
-                            tracing::warn!(%err, "hub relay publish to Valkey failed");
+                        let published = tokio::time::timeout(
+                            std::time::Duration::from_secs(5),
+                            messaging.publish_hub(&payload),
+                        )
+                        .await;
+                        match published {
+                            Ok(Ok(())) => {}
+                            Ok(Err(err)) => {
+                                tracing::warn!(%err, "hub relay publish to Valkey failed");
+                            }
+                            Err(_) => {
+                                tracing::warn!("hub relay publish to Valkey timed out");
+                            }
                         }
                     }
                     Err(err) => {
