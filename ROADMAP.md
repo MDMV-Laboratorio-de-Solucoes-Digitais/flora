@@ -621,9 +621,12 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   Produção `check_endpoints.py` `ok=true` (7×200) em reexecução hoje; uma
   leitura anterior mostrou zeros transitórios em `web_root`/`web_config`
   com retry limpo em seguida (registrado como transiente observado, causa `[NV]`).
-  Worktrees: 4 (principal limpa; 3 `impl/flora-*` preservadas); 84 branches
-  remotas históricas (reconciliações antigas) sem PRs associados.
-- **Specs 217–221 entregues nesta sessão:** gerador de carga via Actions
+  Worktrees: 4 (principal limpa; 3 `impl/flora-*` preservadas); remoto com
+  5 heads na auditoria (`dev`, `main`, `chore/160-evidence-screenshot`,
+  `revert-755-dev`, `visual/154-157`) — refs locais de tracking obsoletas
+  (~84) foram podadas com `git fetch --prune` (correção pós-ACR).
+- **Specs 217, 218, 220 e 221 entregues nesta sessão** (219 foi o ciclo de
+  reconciliação/validação, sem pasta de spec): gerador de carga via Actions
   (217, #894), bump `0.40.0` (Q3, #895), release-prep automático pós-merge
   (218, #901), remoção da superfície pool-direct morta de sessões (220, #908)
   e bootstrap FORCE-safe via secdef com probe 11→14 (221, #915).
