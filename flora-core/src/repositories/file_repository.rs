@@ -310,18 +310,6 @@ impl FileRepository for PgFileRepository {
         Ok(updated)
     }
 
-    async fn soft_delete(&self, id: Uuid) -> Result<()> {
-        let result = sqlx::query("UPDATE files SET is_deleted = true WHERE id = $1")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        if result.rows_affected() == 0 {
-            return Err(Error::FileNotFound(id.to_string()));
-        }
-        Ok(())
-    }
-
     async fn soft_delete_in_tx(&self, conn: &mut PgConnection, id: Uuid) -> Result<()> {
         let result = sqlx::query("UPDATE files SET is_deleted = true WHERE id = $1")
             .bind(id)
@@ -332,26 +320,5 @@ impl FileRepository for PgFileRepository {
             return Err(Error::FileNotFound(id.to_string()));
         }
         Ok(())
-    }
-
-    async fn restore(&self, id: Uuid) -> Result<()> {
-        let result = sqlx::query("UPDATE files SET is_deleted = false WHERE id = $1")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        if result.rows_affected() == 0 {
-            return Err(Error::FileNotFound(id.to_string()));
-        }
-        Ok(())
-    }
-
-    async fn purge_old(&self, older_than: chrono::DateTime<chrono::Utc>) -> Result<usize> {
-        let result = sqlx::query("DELETE FROM files WHERE is_deleted = true AND updated_at < $1")
-            .bind(older_than)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        Ok(usize::try_from(result.rows_affected()).unwrap_or(0))
     }
 }

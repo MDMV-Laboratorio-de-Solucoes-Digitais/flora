@@ -442,17 +442,8 @@ pub trait FileRepository: Send + Sync + std::fmt::Debug {
     /// Update a file.
     async fn update(&self, id: Uuid, file: File) -> crate::Result<File>;
 
-    /// Soft-delete a file.
-    async fn soft_delete(&self, id: Uuid) -> crate::Result<()>;
-
     /// Soft-delete a file on an existing tenant-bound connection.
     async fn soft_delete_in_tx(&self, conn: &mut PgConnection, id: Uuid) -> crate::Result<()>;
-
-    /// Restore a soft-deleted file.
-    async fn restore(&self, id: Uuid) -> crate::Result<()>;
-
-    /// Purge soft-deleted files older than the given date.
-    async fn purge_old(&self, older_than: DateTime<Utc>) -> crate::Result<usize>;
 }
 
 /// Repository trait for Notification operations.
@@ -526,29 +517,17 @@ pub trait NotificationRepository: Send + Sync + std::fmt::Debug {
 /// Repository trait for Session operations.
 #[async_trait]
 pub trait SessionRepository: Send + Sync + std::fmt::Debug {
-    /// Find a session by ID.
-    async fn find_by_id(&self, id: Uuid) -> crate::Result<Option<Session>>;
-
     /// Find a session by JTI (JWT ID).
     async fn find_by_jti(&self, jti: &str) -> crate::Result<Option<Session>>;
 
-    /// Find active sessions for a user.
-    async fn find_active_by_user_id(&self, user_id: Uuid) -> crate::Result<Vec<Session>>;
-
     /// Create a new session.
     async fn create(&self, session: Session) -> crate::Result<Session>;
-
-    /// Update a session (last activity).
-    async fn update_last_activity(&self, id: Uuid) -> crate::Result<()>;
 
     /// Revoke a session.
     async fn revoke(&self, id: Uuid) -> crate::Result<()>;
 
     /// Revoke a session by JTI.
     async fn revoke_by_jti(&self, jti: &str) -> crate::Result<bool>;
-
-    /// Revoke all sessions for a user.
-    async fn revoke_all_for_user(&self, user_id: Uuid) -> crate::Result<()>;
 
     /// Revoke every active session of a user except the one with `except_jti`.
     ///
@@ -558,14 +537,4 @@ pub trait SessionRepository: Send + Sync + std::fmt::Debug {
         user_id: Uuid,
         except_jti: &str,
     ) -> crate::Result<u64>;
-
-    /// Revoke all sessions for a user scoped to a single organization.
-    async fn revoke_for_user_and_organization(
-        &self,
-        user_id: Uuid,
-        organization_id: Uuid,
-    ) -> crate::Result<()>;
-
-    /// Clean up expired sessions.
-    async fn clean_expired(&self) -> crate::Result<usize>;
 }

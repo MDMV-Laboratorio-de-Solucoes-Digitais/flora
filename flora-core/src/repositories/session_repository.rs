@@ -80,21 +80,6 @@ impl PgSessionRepository {
 
 #[async_trait]
 impl SessionRepository for PgSessionRepository {
-    async fn find_by_id(&self, id: Uuid) -> Result<Option<Session>> {
-        let session = sqlx::query_as::<_, Session>(
-            "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
-                    client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
-                    updated_at
-             FROM sessions
-             WHERE id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(Error::from_sqlx)?;
-        Ok(session)
-    }
-
     async fn find_by_jti(&self, jti: &str) -> Result<Option<Session>> {
         // Pre-tenant lookup via SECURITY DEFINER function (spec 213): safe
         // under FORCE RLS with no tenant GUC once the pool flips to flora_app.
@@ -111,21 +96,6 @@ impl SessionRepository for PgSessionRepository {
         Ok(session)
     }
 
-    async fn find_active_by_user_id(&self, user_id: Uuid) -> Result<Vec<Session>> {
-        let sessions = sqlx::query_as::<_, Session>(
-            "SELECT id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
-                    client_ip, user_agent, expires_at, last_activity_at, is_active, created_at,
-                    updated_at
-             FROM sessions
-             WHERE user_id = $1 AND is_active = true AND expires_at > NOW()",
-        )
-        .bind(user_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(Error::from_sqlx)?;
-        Ok(sessions)
-    }
-
     async fn create(&self, session: Session) -> Result<Session> {
         // Insert inside a tenant transaction bound to the session's own
         // organization: preselection sessions carry the nil org, whose bound
@@ -136,18 +106,6 @@ impl SessionRepository for PgSessionRepository {
         let created = self.create_in_tx(tx.executor(), session).await?;
         tx.commit().await?;
         Ok(created)
-    }
-
-    async fn update_last_activity(&self, id: Uuid) -> Result<()> {
-        let result = sqlx::query("UPDATE sessions SET last_activity_at = NOW() WHERE id = $1")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        if result.rows_affected() == 0 {
-            return Err(Error::Database("session not found".to_owned()));
-        }
-        Ok(())
     }
 
     async fn revoke(&self, id: Uuid) -> Result<()> {
@@ -175,15 +133,6 @@ impl SessionRepository for PgSessionRepository {
         Ok(true)
     }
 
-    async fn revoke_all_for_user(&self, user_id: Uuid) -> Result<()> {
-        let _ = sqlx::query("UPDATE sessions SET is_active = false WHERE user_id = $1")
-            .bind(user_id)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        Ok(())
-    }
-
     async fn revoke_all_for_user_except_jti(&self, user_id: Uuid, except_jti: &str) -> Result<u64> {
         // Cross-tenant revocation via SECURITY DEFINER function (spec 214):
         // the user's sessions may span the nil preselection tenant and
@@ -196,30 +145,5 @@ impl SessionRepository for PgSessionRepository {
                 .await
                 .map_err(Error::from_sqlx)?;
         Ok(u64::try_from(revoked).unwrap_or(0))
-    }
-
-    async fn revoke_for_user_and_organization(
-        &self,
-        user_id: Uuid,
-        organization_id: Uuid,
-    ) -> Result<()> {
-        let _ = sqlx::query(
-            "UPDATE sessions SET is_active = false WHERE user_id = $1 AND organization_id = $2",
-        )
-        .bind(user_id)
-        .bind(organization_id)
-        .execute(&self.pool)
-        .await
-        .map_err(Error::from_sqlx)?;
-        Ok(())
-    }
-
-    async fn clean_expired(&self) -> Result<usize> {
-        let result = sqlx::query("DELETE FROM sessions WHERE expires_at < NOW()")
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        Ok(usize::try_from(result.rows_affected())
-            .unwrap_or_else(|_| usize::try_from(result.rows_affected()).unwrap_or(0)))
     }
 }

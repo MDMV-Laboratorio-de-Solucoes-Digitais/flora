@@ -98,50 +98,6 @@ impl SessionService {
         self.session_repo.revoke_by_jti(jti).await
     }
 
-    /// Revokes all sessions for a user (used for security-sensitive actions).
-    ///
-    /// # Arguments
-    ///
-    /// * `user_id` - The user ID
-    ///
-    /// # Returns
-    ///
-    /// Number of sessions revoked
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the database query fails.
-    pub async fn revoke_all_sessions_for_user(&self, user_id: Uuid) -> Result<u64> {
-        // Return 0 as count since the repo doesn't return count
-        self.session_repo
-            .revoke_all_for_user(user_id)
-            .await
-            .map(|()| 0u64)
-    }
-
-    /// Updates the last activity timestamp for a session.
-    ///
-    /// # Arguments
-    ///
-    /// * `jti` - The JWT token identifier
-    ///
-    /// # Returns
-    ///
-    /// True if the session was updated, false if not found
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the database query fails.
-    pub async fn update_last_activity(&self, jti: &str) -> Result<bool> {
-        let session = self.session_repo.find_by_jti(jti).await?;
-        if let Some(s) = session {
-            self.session_repo.update_last_activity(s.id).await?;
-            Ok(true)
-        } else {
-            Ok(false)
-        }
-    }
-
     /// Checks if a session is about to expire and should be refreshed.
     ///
     /// # Arguments

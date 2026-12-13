@@ -605,3 +605,34 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   entregues; o restante é operacional/verificação (flip B2, IdP real,
   carga/OOM, tag B6, higiene B5, agregador B3) mais os resíduos de robustez
   do item (5) — lista completa no `OBJETIVO.md` pós-214.
+
+## Estado verificado — 2026-12-13 (pós-214–221, promoção #903; append-only)
+
+- **`[EV]`** `dev@e3448bc119` limpo e sincronizado; `main@5ae02468a3` (promoção
+  #903 mergeada pelo SWE em 2026-12-13T13:54:53Z, após reconciliação #902).
+  **0 PRs abertos, 0 tags/releases**, versão workspace `0.40.0`. Contagens:
+  specs 201 (máx. `221-bootstrap-force-safety`), assessments 191,
+  validations 238, releases 211, bugs 14, ADRs 9, migrações **26**, pisos DB
+  15/**170** (oráculo reexecutado hoje PASS).
+- **`[EV]`** CI: runs recentes de `dev` e `main` todos SUCCESS (Rust CI,
+  frontend, deploys staging+produção, mirror). Primeiro **Release Prep
+  real** na `main` SUCCESS (run 49118137349): `suggested-version=0.40.0`,
+  check SKIPPED (bootstrap), artefato com changelog draft — spec 218 operando.
+  Produção `check_endpoints.py` `ok=true` (7×200) em reexecução hoje; uma
+  leitura anterior mostrou zeros transitórios em `web_root`/`web_config`
+  com retry limpo em seguida (registrado como transiente observado, causa `[NV]`).
+  Worktrees: 4 (principal limpa; 3 `impl/flora-*` preservadas); remoto com
+  5 heads na auditoria (`dev`, `main`, `chore/160-evidence-screenshot`,
+  `revert-755-dev`, `visual/154-157`) — refs locais de tracking obsoletas
+  (~84) foram podadas com `git fetch --prune` (correção pós-ACR).
+- **Specs 217, 218, 220 e 221 entregues nesta sessão** (219 foi o ciclo de
+  reconciliação/validação, sem pasta de spec): gerador de carga via Actions
+  (217, #894), bump `0.40.0` (Q3, #895), release-prep automático pós-merge
+  (218, #901), remoção da superfície pool-direct morta de sessões (220, #908)
+  e bootstrap FORCE-safe via secdef com probe 11→14 (221, #915).
+- **Progresso mantido por itens declarados `[INF]`:** Seed ~94–96% (dois
+  resíduos de código fechados nesta sessão — pool-direct de sessões e
+  bootstrap — sem recontagem fina item a item `[NV]`); fases 8/13 (~62%);
+  P0 ~90–95%; P1 ~25–30%; P2 ~0% (adiado por decisão). O restante do SEED
+  é majoritariamente operacional (tag, flip, IdP, carga real, NC-3/B5/B3)
+  mais purge↔DB, replay WS e hub multi-nó — lista vigente no `OBJETIVO.md`.
