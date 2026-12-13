@@ -118,4 +118,4 @@ Preserved from the local session that was consolidated into this tree (each item
 - Focused tests: `bun run test:unit -- --run --project server tests/unit/jwt.test.ts` (single file) and `bun run test:e2e -- tests/e2e/seed-flow.e2e.ts` (single spec; Playwright boots API + web itself).
 - Session minter lives at `flora-core/src/bin/flora-mint-session.rs` (`--features dev-mint`); `apps/frontend/playwright/global-setup.ts` builds it and `seed.setup.ts` runs it.
 - No root lefthook: only `apps/frontend/lefthook.yml` (single svelte-check pre-commit hook, inert unless lefthook is installed).
-- At consolidation time the `FLOORS` dict in `check_gate_integrity.py` summed **167**, not the 162 copied above — the dynamic oracle wins; always re-derive. (Spec 214 added one DB contract: 168.)
+- At consolidation time the `FLOORS` dict in `check_gate_integrity.py` summed **167**, not the 162 copied above — the dynamic oracle wins; always re-derive. (Specs 214/216/217 added one DB contract each: 170.)

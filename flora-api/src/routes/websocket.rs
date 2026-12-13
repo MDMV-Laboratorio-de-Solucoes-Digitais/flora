@@ -23,7 +23,6 @@ use flora_core::repositories::{
     PgChannelRepository, PgDmRepository, PgMessageRepository, PgUserRepository,
 };
 use flora_core::rls::{TenantTx, begin_tenant};
-use flora_core::traits::UserRepository;
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
 
@@ -624,10 +623,22 @@ async fn handle_send_message(
         }
     }
 
-    // Emit canonical realtime event for subscribed peers (best-effort author enrichment)
+    // Emit canonical realtime event for subscribed peers (best-effort author enrichment).
+    // Tenant-bound lookup (spec 217): pool-direct reads see zero rows under
+    // FORCE RLS with no GUC once the pool flips to flora_app.
     let user_repo = PgUserRepository::new((*state.db_pool).clone());
-    let author = match user_repo.find_by_id(user_id).await {
-        Ok(found) => found,
+    let author = match begin_tenant(&state.db_pool, org_id).await {
+        Ok(mut tx) => match user_repo.find_by_id_in_tx(tx.executor(), user_id).await {
+            Ok(found) => {
+                let _rollback = tx.rollback().await;
+                found
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, %user_id, "Best-effort WS author lookup failed");
+                let _rollback = tx.rollback().await;
+                None
+            }
+        },
         Err(e) => {
             tracing::warn!(error = %e, %user_id, "Best-effort WS author lookup failed");
             None
