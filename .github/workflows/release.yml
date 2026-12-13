@@ -65,9 +65,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo cyclonedx --manifest-path Cargo.toml --format json \
-            --describe crate --all --spec-version 1.5 --license-strict \
+          # cargo-cyclonedx 0.5.10 rejects --describe crate together with
+          # --override-filename (found on the first real tag run): generate
+          # for the shipped flora-api crate (its tree includes the workspace
+          # libraries it embeds) with the default describe mode, then keep
+          # only its emitted BOM at the workspace root. The tool appends
+          # .json to the override name and writes next to each manifest.
+          cargo cyclonedx --manifest-path flora-api/Cargo.toml --format json \
+            --all --spec-version 1.5 --license-strict \
             --target "$TARGET" --override-filename "$SBOM"
+          mv "flora-api/$SBOM.json" "$SBOM"
+          # The tool also emits per-member copies across this workspace;
+          # the shipped-crate BOM moved above is the only one kept.
+          find . -name "$SBOM.json" -not -path "./target/*" -exec rm -f {} +
           test -f "$SBOM" || { echo "::error::BOM not written to workspace root"; exit 1; }
           # fail closed if the generator emitted per-manifest duplicates
           if find . -type f -name "$SBOM" -print | grep -Fxv "./$SBOM" | grep -q .; then
