@@ -3,10 +3,11 @@
 ## New contract
 `db_ws_broadcast_carries_sender_name` (`flora-tests/src/contract/websocket.rs`):
 real websocket server + two clients — a subscriber (seeded member) subscribes to
-the channel, a writer sends a message; the subscriber must receive the broadcast
-frame carrying the writer's display name (`WS 181 Extra`) and the message content.
-This exercises the exact enrichment path that the pool-direct lookup broke under
-`flora_app` (zero rows without a tenant GUC).
+the channel (awaiting the `Subscribed` ack before the writer sends), a writer
+sends a message; the subscriber must receive the broadcast frame carrying the
+writer's display name (`WS 181 Extra`) and the message content. This exercises
+the broadcast enrichment plumbing end-to-end under the superuser test pool; the
+FORCE-RLS discrimination itself is by construction (see limits below).
 
 ## Runs (2026-12-13, disposable PG 18.7, `--ignored --test-threads=1`)
 - `contract::websocket::db_` leg: **13 passed / 0 failed** (incl. the new contract).
