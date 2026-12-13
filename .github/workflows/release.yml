@@ -17,8 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # gh release create / upload / edit (and verify)
-      id-token: write   # attest-build-provenance: OIDC token for signing
-      attestations: write   # attest-build-provenance: store the attestation
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SBOM: flora-sbom.cdx.json
@@ -142,14 +140,6 @@ jobs:
       - name: Attach assets (no --clobber)
         shell: bash
         run: gh release upload "$GITHUB_REF_NAME" "$SBOM" checksums.txt
-
-      # The Verify step below checks the release attestation: generate the
-      # build-provenance attestation for the SBOM subject first (found on
-      # the recreated v0.40.0 run, which published but could not verify).
-      - name: Attest build provenance for the SBOM
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ env.SBOM }}
 
       - name: Publish (irreversible once immutability is on)
         shell: bash
