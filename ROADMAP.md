@@ -636,3 +636,21 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   P0 ~90–95%; P1 ~25–30%; P2 ~0% (adiado por decisão). O restante do SEED
   é majoritariamente operacional (tag, flip, IdP, carga real, NC-3/B5/B3)
   mais purge↔DB, replay WS e hub multi-nó — lista vigente no `OBJETIVO.md`.
+
+## Estado verificado — 2026-12-13 noite (pós-#933, tag e fix SBOM; append-only)
+
+- **`[EV]`** `main@abf7899487` (promoção #933 do lote 220–224 mergeada
+  pelo SWE às 21:06:51Z); `dev@bcc88dd777` sincronizado (contém a
+  reconciliação #932). Produção `ok=true` (7 probes 200) reexecutado após
+  os deploys. Specs **204**, migrações 26, pisos 15/**170**.
+- **`[EV]`** Release Prep executou na promoção (run 49163902158, SUCCESS):
+  `suggested=0.40.0`, `check=SKIPPED` (bootstrap), artefato conferido.
+- **`[EV]`** Tag `v0.40.0` criada+empurrada sob autorização do SWE; o
+  `release.yml` **falhou no primeiro run real** (49166300434): o
+  `cargo-cyclonedx@0.5.10` pinado rejeita `--describe` com
+  `--override-filename`. Nenhum draft/release foi criado; a tag foi
+  removida remotamente. Fix (SBOM do crate publicado `flora-api`) em
+  revisão no PR #934 — recriar a tag após a promoção do fix.
+- **Progresso `[INF]`:** código do SEED completo (resíduos purge/replay/
+  hub fechados e promovidos); restam só atos operacionais — tag (após o
+  fix), flip, IdP real, carga real, NC-3/B5/B3. Sem recontagem fina `[NV]`.
