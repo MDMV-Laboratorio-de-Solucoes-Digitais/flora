@@ -5,3 +5,13 @@
 - Correção de experimento registrada: a primeira simulação com-tag falhou (`SUGGESTED=v0.1.0`, `check` cego) porque a tag temporária estava num commit de `main` não-ancestral do HEAD `dev` — o cog só enxerga tags alcançáveis do HEAD `[EV]`. A simulação refeita no cenário real (worktree em `github/main`, tag leve e anotada) passou nos dois formatos. Nenhuma mudança de desenho decorreu: em produção o workflow roda na `main` e as tags vivem na `main`.
 - Comportamento preservado declarado: zero push/tag/release pelo workflow; liberação continua ato humano via tag no pipeline existente; Tier 4 intacto.
 - Pendente nesta data: CI remoto no head exato do PR e ACR independente (tríade).
+
+## Correção pós-ACR r1 (2026-12-13, append-only)
+
+A ACR r1 devolveu INCORRECT com 1 HIGH + 3 MEDIUM verificados localmente antes da correção:
+- **H1 (instalação)**: `taiki-e/install-action` no SHA pinado não tem manifest do cocogitto (404 `[EV]`); o passo cairia no primeiro dispatch. Substituído por download pinado por URL do asset oficial 7.0.0 + `sha256sum -c` (asset `e03938ff…59bb` `[EV]`) — mesma garantia FR-002 (pinado, checksummed, sem fallback) por outro mecanismo; FR-002 do spec marcada como substituída no mecanismo.
+- **M1 (batch sem releasable)**: range vazio faz `cog bump --auto --dry-run` imprimir prosa com rc=0 `[EV]`; a derivação agora só aceita candidato casando `^v?X.Y.Z$` e maior que a última tag, senão registra o modo "no releasable commits since…" com sugerida = versão Cargo.
+- **M2 (comparação de versões)**: última tag passa a ser a alcançável do HEAD (`git describe --match 'vX.Y.Z'`), com comparação explícita tag×Cargo (eq/lt/bootstrap) e ramo de anomalia (tag > Cargo) que falha o run no passo final nomeado.
+- **M3/L1 (opacidade e verde falso)**: stderr do cog preservado em arquivos do artefato (nada de `/dev/null`); o passo de derivação sempre escreve summary+outputs; upload com `if: ${{ !cancelled() }}`; passo final falha com `::error::` nomeando check/invalid — o artefato sobe antes do vermelho.
+- **L2**: job restrito a `refs/heads/main` (dispatch de outro ref é ignorado, não derivado).
+- Re-simulação com o passo extraído do YAML novo: bootstrap PASS (sugerida 0.40.0 na base pós-bump), tagged PASS (0.40.0), no-releasable honesto (0.39.0, mode nomeado), anomalia → gate rc=1. Instalação pinada executada ponta-a-ponta local (sha256 OK, `cog 7.0.0`).
