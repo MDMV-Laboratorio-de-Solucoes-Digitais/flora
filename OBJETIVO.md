@@ -609,4 +609,12 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   `.specify/validations/214-db-contracts-rerun/evidence.md` — os 167 contratos
   DB foram reexecutados localmente em PG 18.7 descartável (15/15 legs nos
   pisos, 0 falhas), fechando a metade DB do item (4); E2E autenticado segue `[NV]`.
+- **Correção 2026-12-13 (quota concorrente, spec 216):** o resíduo "quota
+  concorrente" do item (5) está **implementado e provado** — advisory locks
+  ordenados org→workspace na tx de quota (`create_with_quota_on`) e o contrato
+  `db_quota_concurrent_uploads_serialize` (4 uploads simultâneos de 6B contra
+  quota 10, ×3 rodadas: exatamente um 201, três 413, um blob, zero `.tmp`)
+  verde no PG descartável (leg `files` 10/10, oráculo 169). Seguem abertos
+  neste item: consistência purge↔DB, replay WS além do catch-up e hub
+  multi-nó autoritativo.
 
