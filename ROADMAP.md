@@ -581,3 +581,7 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 - **`[NV]`** Execução real de carga/OOM em host Seed-class, IdP externo real,
   contratos DB/E2E reexecutados localmente nesta base (verde remoto via CI
   nos heads, `[EV gh]`), e estado do Forgejo além do mirror.
+- **Correção 2026-12-13 (contratos DB):** ver
+  `.specify/validations/214-db-contracts-rerun/evidence.md` — 167/167
+  reexecutados localmente (15/15 legs nos pisos); metade DB do item (4)
+  fechada, metade E2E autenticado segue `[NV]`.
