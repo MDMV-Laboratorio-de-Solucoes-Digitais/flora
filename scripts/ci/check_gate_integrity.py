@@ -46,7 +46,7 @@ FLOORS = {
     "websocket": 12,
     "search": 9,
     "notifications": 6,
-    "files": 9,
+    "files": 10,
     "tasks": 14,
     "workspace": 5,
     "rbac": 7,
