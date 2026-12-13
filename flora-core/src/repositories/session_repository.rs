@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::error::{Error, Result};
 use crate::models::Session;
+use crate::rls::begin_tenant;
 use crate::traits::SessionRepository;
 
 /// `PostgreSQL` implementation of the `SessionRepository` trait.
@@ -126,29 +127,14 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn create(&self, session: Session) -> Result<Session> {
-        let created = sqlx::query_as::<_, Session>(
-            "INSERT INTO sessions (id, user_id, organization_id, jti, refresh_token_id,
-                                  id_token_hint, client_ip, user_agent, expires_at,
-                                  last_activity_at, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-             RETURNING id, user_id, organization_id, jti, refresh_token_id, id_token_hint,
-                       client_ip, user_agent, expires_at, last_activity_at, is_active,
-                       created_at, updated_at",
-        )
-        .bind(session.id)
-        .bind(session.user_id)
-        .bind(session.organization_id)
-        .bind(&session.jti)
-        .bind(&session.refresh_token_id)
-        .bind(&session.id_token_hint)
-        .bind(&session.client_ip)
-        .bind(&session.user_agent)
-        .bind(session.expires_at)
-        .bind(session.last_activity_at)
-        .bind(session.is_active)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(Error::from_sqlx)?;
+        // Insert inside a tenant transaction bound to the session's own
+        // organization: preselection sessions carry the nil org, whose bound
+        // GUC admits exactly nil-org rows under FORCE RLS (spec 214). Under
+        // the legacy bypass pool this is behavior-identical.
+        let organization_id = session.organization_id;
+        let mut tx = begin_tenant(&self.pool, organization_id).await?;
+        let created = self.create_in_tx(tx.executor(), session).await?;
+        tx.commit().await?;
         Ok(created)
     }
 
@@ -165,24 +151,28 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn revoke(&self, id: Uuid) -> Result<()> {
-        let result = sqlx::query("UPDATE sessions SET is_active = false WHERE id = $1")
+        // Pre-tenant revocation via SECURITY DEFINER function (spec 214):
+        // safe under FORCE RLS with no tenant GUC once the pool flips.
+        let revoked: bool = sqlx::query_scalar("SELECT flora_revoke_session_by_id($1)")
             .bind(id)
-            .execute(&self.pool)
+            .fetch_one(&self.pool)
             .await
             .map_err(Error::from_sqlx)?;
-        if result.rows_affected() == 0 {
+        if !revoked {
             return Err(Error::Database("session not found".to_owned()));
         }
         Ok(())
     }
 
     async fn revoke_by_jti(&self, jti: &str) -> Result<bool> {
-        let result = sqlx::query("UPDATE sessions SET is_active = false WHERE jti = $1")
-            .bind(jti)
-            .execute(&self.pool)
-            .await
-            .map_err(Error::from_sqlx)?;
-        Ok(result.rows_affected() > 0)
+        // Compose the definer lookups (spec 214): resolve the session via
+        // the secdef lookup, then revoke by id via its definer function.
+        // Works with no tenant GUC under FORCE RLS at any preselection.
+        let Some(session) = self.find_by_jti(jti).await? else {
+            return Ok(false);
+        };
+        self.revoke(session.id).await?;
+        Ok(true)
     }
 
     async fn revoke_all_for_user(&self, user_id: Uuid) -> Result<()> {
@@ -195,16 +185,17 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn revoke_all_for_user_except_jti(&self, user_id: Uuid, except_jti: &str) -> Result<u64> {
-        let result = sqlx::query(
-            "UPDATE sessions SET is_active = false
-             WHERE user_id = $1 AND jti <> $2 AND is_active = true",
-        )
-        .bind(user_id)
-        .bind(except_jti)
-        .execute(&self.pool)
-        .await
-        .map_err(Error::from_sqlx)?;
-        Ok(result.rows_affected())
+        // Cross-tenant revocation via SECURITY DEFINER function (spec 214):
+        // the user's sessions may span the nil preselection tenant and
+        // several organizations, none of which a single GUC can cover.
+        let revoked: i64 =
+            sqlx::query_scalar("SELECT flora_revoke_sessions_for_user_except($1, $2)")
+                .bind(user_id)
+                .bind(except_jti)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(Error::from_sqlx)?;
+        Ok(u64::try_from(revoked).unwrap_or(0))
     }
 
     async fn revoke_for_user_and_organization(
