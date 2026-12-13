@@ -40,7 +40,7 @@ jobs:
           echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  /tmp/cog.tar.gz" | sha256sum -c -
           tar -xzf /tmp/cog.tar.gz -C /tmp/cog-install
           echo "/tmp/cog-install/x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
-          cog --version
+          /tmp/cog-install/x86_64-unknown-linux-musl/cog --version
 
       - name: Derive suggested version and changelog draft
         shell: bash
@@ -58,12 +58,14 @@ jobs:
             MODE="bootstrap: no tag reachable from HEAD; suggested tag is the promoted Cargo version"
           elif [ "$(vercmp "$LT" "$CURRENT")" = "eq" ]; then
             RANGE="$LAST_TAG..HEAD"
-            if cog bump --auto --dry-run --skip-untracked > release-prep/cog-bump.out 2> release-prep/cog-bump.err; then
-              CAND="$(grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' release-prep/cog-bump.out | tail -n 1 | sed 's/^v//' || true)"
-            else
-              CAND=""
-            fi
-            if [ -z "$CAND" ]; then
+            COG_RC=0
+            cog bump --auto --dry-run --skip-untracked > release-prep/cog-bump.out 2> release-prep/cog-bump.err || COG_RC=$?
+            CAND="$(grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' release-prep/cog-bump.out | tail -n 1 | sed 's/^v//' || true)"
+            if [ "$COG_RC" != "0" ] && ! grep -qi 'no conventional commit' release-prep/cog-bump.err release-prep/cog-bump.out; then
+              SUGGESTED="$CURRENT"
+              MODE="anomaly: cog bump failed rc=$COG_RC (see cog-bump.err artifact)"
+              INVALID=1
+            elif [ -z "$CAND" ]; then
               SUGGESTED="$CURRENT"
               MODE="tagged: no releasable commits since $LAST_TAG (nothing new to release)"
             elif [ "$(vercmp "$CAND" "$LT")" = "gt" ]; then
@@ -125,6 +127,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for f in release-prep/check-result.txt release-prep/invalid-result.txt release-prep/suggested-version.txt; do
+            if [ ! -f "$f" ]; then
+              echo "::error::release-prep missing expected output: $f (derivation step did not complete)"
+              exit 1
+            fi
+          done
           FAIL=0
           [ "$(cat release-prep/check-result.txt)" = "FAIL" ] && FAIL=1 || true
           [ "$(cat release-prep/invalid-result.txt)" = "1" ] && FAIL=1 || true
