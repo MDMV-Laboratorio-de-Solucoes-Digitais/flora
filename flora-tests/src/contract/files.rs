@@ -1072,6 +1072,111 @@ mod db_files {
     }
 
     #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 216)"]
+    async fn db_quota_concurrent_uploads_serialize() -> anyhow::Result<()> {
+        // Spec 216: four simultaneous 6-byte uploads against a 10-byte
+        // aggregate quota must serialize on the advisory quota locks —
+        // exactly one accepted, the rest rejected, no blob orphans. The
+        // scenario repeats with fresh tenants to shake out scheduling luck.
+        let Some((state, config)) = db_state_with_config(|config| {
+            config.storage.org_quota_bytes = 10;
+            config.storage.workspace_quota_bytes = 10;
+        })
+        .await?
+        else {
+            return Ok(());
+        };
+        let pool = (*state.db_pool).clone();
+        let boundary = "flora-quota-concurrent";
+        let contents: [&[u8]; 4] = [b"aaaaaa", b"bbbbbb", b"cccccc", b"dddddd"];
+        for round in 0..3 {
+            let seed = seed_user_org_workspace(&state, state.config.as_ref()).await?;
+            let app = files_app(state.clone());
+            let mut handles = Vec::new();
+            for (i, content) in contents.iter().enumerate() {
+                let name = format!("round{round}-{i}.txt");
+                let body = multipart_body(
+                    boundary,
+                    &[],
+                    Some(("file", name.as_str(), "text/plain", content)),
+                );
+                let req = Request::builder()
+                    .method("POST")
+                    .uri(format!(
+                        "/api/v1/files/upload?workspace_id={}",
+                        seed.workspace.id
+                    ))
+                    .header("authorization", format!("Bearer {}", seed.token))
+                    .header("x-organization-id", seed.org.id.to_string())
+                    .header(
+                        header::CONTENT_TYPE,
+                        format!("multipart/form-data; boundary={boundary}"),
+                    )
+                    .body(Body::from(body))?;
+                let app = app.clone();
+                handles.push(tokio::spawn(async move { app.oneshot(req).await }));
+            }
+            let mut created = 0;
+            let mut rejected = 0;
+            for handle in handles {
+                let resp = handle.await??;
+                let status = resp.status();
+                let payload = json_body(resp).await?;
+                match status {
+                    StatusCode::CREATED => created += 1,
+                    StatusCode::PAYLOAD_TOO_LARGE => {
+                        assert_eq!(payload["error"], "file_too_large");
+                        rejected += 1;
+                    }
+                    other => anyhow::bail!("round {round}: unexpected upload status {other}"),
+                }
+            }
+            assert_eq!(
+                created, 1,
+                "round {round}: exactly one concurrent upload fits"
+            );
+            assert_eq!(
+                rejected, 3,
+                "round {round}: the other three must be rejected"
+            );
+            let file_repo = PgFileRepository::new(pool.clone());
+            let page = file_repo
+                .find_by_workspace_id(
+                    seed.org.id,
+                    seed.workspace.id,
+                    Pagination {
+                        limit: 100,
+                        offset: 0,
+                    },
+                )
+                .await?;
+            assert_eq!(
+                page.items.len(),
+                1,
+                "round {round}: only the winner persists"
+            );
+            let root = std::path::Path::new(config.storage.local_path.as_str());
+            assert_eq!(
+                count_files_in_dir(&root.join(".tmp")).await?,
+                0,
+                "round {round}: no orphan .part blob"
+            );
+            let files_dir = root
+                .join("orgs")
+                .join(seed.org.id.to_string())
+                .join("workspaces")
+                .join(seed.workspace.id.to_string())
+                .join("files");
+            assert_eq!(
+                count_files_in_dir(&files_dir).await?,
+                1,
+                "round {round}: only the accepted upload has a stored blob"
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 181)"]
     async fn db_viewer_cannot_upload_and_admin_deletes_file() -> anyhow::Result<()> {
         let Some((state, config)) = db_state().await? else {
