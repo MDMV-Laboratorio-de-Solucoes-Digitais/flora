@@ -442,17 +442,8 @@ pub trait FileRepository: Send + Sync + std::fmt::Debug {
     /// Update a file.
     async fn update(&self, id: Uuid, file: File) -> crate::Result<File>;
 
-    /// Soft-delete a file.
-    async fn soft_delete(&self, id: Uuid) -> crate::Result<()>;
-
     /// Soft-delete a file on an existing tenant-bound connection.
     async fn soft_delete_in_tx(&self, conn: &mut PgConnection, id: Uuid) -> crate::Result<()>;
-
-    /// Restore a soft-deleted file.
-    async fn restore(&self, id: Uuid) -> crate::Result<()>;
-
-    /// Purge soft-deleted files older than the given date.
-    async fn purge_old(&self, older_than: DateTime<Utc>) -> crate::Result<usize>;
 }
 
 /// Repository trait for Notification operations.
