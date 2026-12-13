@@ -11,3 +11,7 @@ Roadmap: `test-roadmap.md`. Venue: git local no checkout `dev@c0f1974de5`.
 | 5 CI + ACR | coletados no PR (tríade) | pendente no head |
 
 Conteúdo que a próxima promoção levará (diff `main..dev` pré-reconciliação, 36 arquivos): spec 217-load (workflow + harness docs), spec 218 release-prep (workflow + cog.toml + SDD) e bump `0.40.0` (Cargo.toml/lock) — exatamente os merges #894/#895/#901 já validados em `dev`.
+
+## Errata pós-ACR (2026-12-13, append-only)
+
+O passo 3 ("diff vazio") vale em `442935a05a`, antes dos commits de docs desta validação; no head final do PR o diff contra `dev` é exatamente estes 2 arquivos de docs (26 inserções) — a igualdade de árvores no merge commit é a prova de neutralidade de conteúdo (reconfirmada pela ACR: tree `442935a05a` = tree `c0f1974de5`). O passo 4 (oráculo) executou PASS na árvore mergeada (15 legs/170), reproduzido também pela ACR.
