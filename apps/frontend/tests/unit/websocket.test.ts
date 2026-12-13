@@ -282,6 +282,46 @@ describe('WsClient', () => {
 		expect(listener.mock.calls).toEqual([['conv-1'], ['conv-2']]);
 	});
 
+	it('runs dm catchup listeners again when ResyncRequired arrives mid-session', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		const listener = vi.fn();
+		client.onDmCatchup(listener);
+		client.connect();
+		client.subscribeDm('conv-1');
+		client.subscribeDm('conv-2');
+		sockets[0].open();
+		expect(listener.mock.calls).toEqual([['conv-1'], ['conv-2']]);
+
+		listener.mockClear();
+		client.onEnvelope({ type: 'ResyncRequired', payload: { skipped: 7 } });
+		expect(listener.mock.calls).toEqual([['conv-1'], ['conv-2']]);
+
+		// Missing payload must not break the handler.
+		listener.mockClear();
+		client.onEnvelope({ type: 'ResyncRequired' });
+		expect(listener.mock.calls).toEqual([['conv-1'], ['conv-2']]);
+	});
+
+	it('syncs the active channel from the last known cursor on ResyncRequired', async () => {
+		const { WsClient } = await import('../../src/lib/api/websocket');
+		const client = new WsClient();
+		requestMock.mockReset();
+		requestMock.mockResolvedValue([]);
+		client.connect();
+		sockets[0].open();
+		client.lastKnownMessageId = 'm-1';
+		client.setActiveChannel('chan-1');
+		// setActiveChannel already syncs once; clear and prove ResyncRequired re-runs it.
+		requestMock.mockClear();
+
+		client.onEnvelope({ type: 'ResyncRequired', payload: { skipped: 3 } });
+
+		expect(requestMock).toHaveBeenCalledWith(
+			expect.stringContaining('/api/v1/channels/chan-1/messages?after=m-1')
+		);
+	});
+
 	it('stops dm catchup delivery after cleanup and on later opens', async () => {
 		const { WsClient } = await import('../../src/lib/api/websocket');
 		const client = new WsClient();

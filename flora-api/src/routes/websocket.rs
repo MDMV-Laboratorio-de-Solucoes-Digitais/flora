@@ -149,6 +149,12 @@ pub enum WsServerMessage {
         /// The channel ID where the message was sent.
         channel_id: Uuid,
     },
+    /// The hub lagged and dropped events for this socket (spec 223): the
+    /// client must resync via REST catch-up instead of trusting its stream.
+    ResyncRequired {
+        /// How many hub events were skipped for this connection.
+        skipped: u64,
+    },
     /// Pong response to ping.
     Pong,
     /// Error message.
@@ -973,6 +979,10 @@ async fn handle_socket(
                     }
                     Err(RecvError::Lagged(skipped)) => {
                         tracing::warn!(%user_id, %org_id, skipped, "WebSocket hub lagged; client should catch up");
+                        let response = WsServerMessage::ResyncRequired { skipped };
+                        if send_ws_response(&mut socket, response).await.is_err() {
+                            break;
+                        }
                     }
                     Err(RecvError::Closed) => break,
                 }
@@ -1066,6 +1076,16 @@ mod tests {
         };
         let err_json = serde_json::to_string(&err).unwrap_or_default();
         assert!(err_json.contains("FORBIDDEN"));
+    }
+
+    #[test]
+    fn test_ws_resync_required_serialization() {
+        let msg = WsServerMessage::ResyncRequired { skipped: 42 };
+        let json = serde_json::to_string(&msg).unwrap_or_default();
+        assert_eq!(
+            json,
+            "{\"type\":\"ResyncRequired\",\"payload\":{\"skipped\":42}}"
+        );
     }
 
     #[test]
