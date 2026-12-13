@@ -4,9 +4,9 @@
 //! connected WebSocket clients on the same node.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
@@ -15,7 +15,7 @@ use uuid::Uuid;
 pub const HUB_CAPACITY: usize = 256;
 
 /// Canonical realtime event kinds for persisted messages.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
 pub enum RealtimeEvent {
     /// A new message was persisted.
@@ -150,7 +150,7 @@ pub fn resolve_sender_name(display_name: &str, email: &str) -> Option<String> {
 }
 
 /// Subscription target an envelope is addressed to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HubTarget {
     /// A channel subscription.
     Channel(Uuid),
@@ -160,8 +160,17 @@ pub enum HubTarget {
     Organization,
 }
 
-/// Envelope published through the in-process hub.
-#[derive(Debug, Clone)]
+/// This process's stable hub identity, stamped on every locally-originated
+/// envelope so the multi-node relay can suppress its own echoes (spec 224).
+#[must_use]
+pub fn node_id() -> Uuid {
+    static NODE_ID: OnceLock<Uuid> = OnceLock::new();
+    *NODE_ID.get_or_init(Uuid::now_v7)
+}
+
+/// Envelope published through the in-process hub and, when messaging is
+/// enabled, relayed to peer nodes over Valkey (spec 224).
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HubEnvelope {
     /// Organization scope for tenant isolation.
     pub organization_id: Uuid,
@@ -169,22 +178,25 @@ pub struct HubEnvelope {
     pub target: HubTarget,
     /// Event payload.
     pub event: RealtimeEvent,
+    /// Process that originated this envelope (echo suppression for relay).
+    pub origin: Uuid,
 }
 
 impl HubEnvelope {
     /// Creates a new channel-scoped hub envelope.
     #[must_use]
-    pub const fn new(organization_id: Uuid, channel_id: Uuid, event: RealtimeEvent) -> Self {
+    pub fn new(organization_id: Uuid, channel_id: Uuid, event: RealtimeEvent) -> Self {
         Self {
             organization_id,
             target: HubTarget::Channel(channel_id),
             event,
+            origin: node_id(),
         }
     }
 
     /// Creates a new conversation-scoped hub envelope.
     #[must_use]
-    pub const fn for_conversation(
+    pub fn for_conversation(
         organization_id: Uuid,
         conversation_id: Uuid,
         event: RealtimeEvent,
@@ -193,18 +205,32 @@ impl HubEnvelope {
             organization_id,
             target: HubTarget::Conversation(conversation_id),
             event,
+            origin: node_id(),
         }
     }
 
     /// Creates a new organization-scoped hub envelope.
     #[must_use]
-    pub const fn for_org(organization_id: Uuid, event: RealtimeEvent) -> Self {
+    pub fn for_org(organization_id: Uuid, event: RealtimeEvent) -> Self {
         Self {
             organization_id,
             target: HubTarget::Organization,
             event,
+            origin: node_id(),
         }
     }
+}
+
+/// Whether this envelope originated in this process (relay-out predicate).
+#[must_use]
+pub fn originates_here(envelope: &HubEnvelope) -> bool {
+    envelope.origin == node_id()
+}
+
+/// Whether this envelope originated in another process (relay-in predicate).
+#[must_use]
+pub fn originates_elsewhere(envelope: &HubEnvelope) -> bool {
+    envelope.origin != node_id()
 }
 
 /// Creates a new realtime hub sender.
@@ -273,7 +299,10 @@ impl PresenceTracker {
 
 #[cfg(test)]
 mod tests {
-    use super::{PresenceTracker, Uuid, resolve_sender_name};
+    use super::{
+        HubEnvelope, HubTarget, MessageEventPayload, PresenceTracker, RealtimeEvent, Uuid, node_id,
+        originates_elsewhere, originates_here, resolve_sender_name,
+    };
 
     #[test]
     fn resolve_sender_name_prefers_trimmed_display_name() {
@@ -302,6 +331,93 @@ mod tests {
         assert!(!tracker.leave(user));
         assert!(tracker.leave(user));
         assert!(!tracker.leave(user));
+    }
+
+    fn sample_message_envelope() -> HubEnvelope {
+        let org_id = Uuid::now_v7();
+        let channel_id = Uuid::now_v7();
+        HubEnvelope::new(
+            org_id,
+            channel_id,
+            RealtimeEvent::NewMessage {
+                channel_id,
+                message: MessageEventPayload {
+                    id: Uuid::now_v7().to_string(),
+                    channel_id: channel_id.to_string(),
+                    sender_id: Uuid::now_v7().to_string(),
+                    sender_name: Some("Alice".to_string()),
+                    sender_avatar_url: None,
+                    content: "hello relay".to_string(),
+                    thread_id: None,
+                    is_edited: false,
+                    created_at: "2026-12-13T00:00:00Z".to_string(),
+                    updated_at: "2026-12-13T00:00:00Z".to_string(),
+                },
+            },
+        )
+    }
+
+    #[test]
+    fn envelope_serde_round_trip_preserves_message_and_origin() {
+        let env = sample_message_envelope();
+        let json = serde_json::to_string(&env).unwrap_or_default();
+        let back: HubEnvelope = serde_json::from_str(&json).unwrap_or_else(|_| {
+            HubEnvelope::for_org(
+                env.organization_id,
+                RealtimeEvent::PresenceChanged {
+                    user_id: env.organization_id,
+                    online: false,
+                },
+            )
+        });
+        assert_eq!(back.organization_id, env.organization_id);
+        assert_eq!(back.target, env.target);
+        assert_eq!(back.origin, env.origin);
+        assert!(matches!(back.event, RealtimeEvent::NewMessage { .. }));
+        assert!(json.contains("NewMessage"), "json: {json}");
+    }
+
+    #[test]
+    fn envelope_serde_round_trip_preserves_presence() {
+        let user_id = Uuid::now_v7();
+        let env = HubEnvelope::for_org(
+            Uuid::now_v7(),
+            RealtimeEvent::PresenceChanged {
+                user_id,
+                online: true,
+            },
+        );
+        let json = serde_json::to_string(&env).unwrap_or_default();
+        let back: HubEnvelope = serde_json::from_str(&json).unwrap_or_else(|_| {
+            HubEnvelope::for_org(
+                env.organization_id,
+                RealtimeEvent::PresenceChanged {
+                    user_id: env.organization_id,
+                    online: false,
+                },
+            )
+        });
+        assert_eq!(back.target, HubTarget::Organization);
+        assert!(matches!(
+            back.event,
+            RealtimeEvent::PresenceChanged {
+                user_id: routed,
+                online: true
+            } if routed == user_id
+        ));
+    }
+
+    #[test]
+    fn origin_predicates_partition_local_and_remote() {
+        let mut env = sample_message_envelope();
+        assert!(originates_here(&env));
+        assert!(!originates_elsewhere(&env));
+        env.origin = Uuid::now_v7();
+        if env.origin == node_id() {
+            env.origin = Uuid::now_v7();
+        }
+        assert!(!originates_here(&env));
+        assert!(originates_elsewhere(&env));
     }
 
     #[test]

@@ -162,8 +162,10 @@ impl AppState {
             match redis::Client::open(config.messaging.valkey_url.as_str()) {
                 Ok(client) => match client.get_connection_manager().await {
                     Ok(manager) => {
-                        let messaging =
-                            Arc::new(flora_messaging::MessagingService::new(manager.clone()));
+                        let messaging = Arc::new(flora_messaging::MessagingService::with_client(
+                            manager.clone(),
+                            client,
+                        ));
                         (Some(manager), Some(messaging))
                     }
                     Err(e) => {
@@ -183,6 +185,7 @@ impl AppState {
 
         let oidc_transactions = OidcTransactionStore::new(valkey.clone());
         let realtime_hub = realtime::create_hub();
+        spawn_hub_relays(messaging_service.clone(), &realtime_hub);
 
         tracing::info!(
             db = true,
@@ -230,5 +233,94 @@ where
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
             "AppState extractor not available".to_string(),
         ))
+    }
+}
+
+/// Spawns the multi-node hub relay pair when messaging is available
+/// (spec 224). The tasks are detached (process-lifetime, like the hub
+/// itself); handles are intentionally dropped. Without a messaging
+/// service the hub stays purely local, exactly as before.
+fn spawn_hub_relays(
+    messaging: Option<Arc<flora_messaging::MessagingService>>,
+    hub: &tokio::sync::broadcast::Sender<realtime::HubEnvelope>,
+) {
+    let Some(messaging) = messaging else {
+        return;
+    };
+    let out_rx = hub.subscribe();
+    let _relay_out = tokio::spawn(relay_hub_to_valkey(Arc::clone(&messaging), out_rx));
+    let _relay_in = tokio::spawn(relay_valkey_to_hub(messaging, hub.clone()));
+}
+
+/// Forwards locally-originated envelopes from the in-process hub to Valkey.
+async fn relay_hub_to_valkey(
+    messaging: Arc<flora_messaging::MessagingService>,
+    mut rx: tokio::sync::broadcast::Receiver<realtime::HubEnvelope>,
+) {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        match rx.recv().await {
+            Ok(envelope) if realtime::originates_here(&envelope) => {
+                match serde_json::to_string(&envelope) {
+                    Ok(payload) => {
+                        let published = tokio::time::timeout(
+                            std::time::Duration::from_secs(5),
+                            messaging.publish_hub(&payload),
+                        )
+                        .await;
+                        match published {
+                            Ok(Ok(())) => {}
+                            Ok(Err(err)) => {
+                                tracing::warn!(%err, "hub relay publish to Valkey failed");
+                            }
+                            Err(_) => {
+                                tracing::warn!("hub relay publish to Valkey timed out");
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        tracing::warn!(%err, "hub relay envelope serialization failed");
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(RecvError::Lagged(skipped)) => {
+                tracing::warn!(
+                    skipped,
+                    "hub relay lagged; cross-node delivery is best-effort"
+                );
+            }
+            Err(RecvError::Closed) => break,
+        }
+    }
+}
+
+/// Subscribes to the Valkey hub topic and republishes remote envelopes into
+/// the local hub, reconnecting with a short backoff when the stream ends.
+async fn relay_valkey_to_hub(
+    messaging: Arc<flora_messaging::MessagingService>,
+    hub: tokio::sync::broadcast::Sender<realtime::HubEnvelope>,
+) {
+    loop {
+        match messaging.subscribe_hub().await {
+            Ok(mut rx) => {
+                while let Some(payload) = rx.recv().await {
+                    match serde_json::from_str::<realtime::HubEnvelope>(&payload) {
+                        Ok(envelope) if realtime::originates_elsewhere(&envelope) => {
+                            realtime::publish(&hub, envelope);
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            tracing::warn!(%err, "hub relay envelope deserialization failed");
+                        }
+                    }
+                }
+                tracing::warn!("hub relay Valkey subscription ended; reconnecting");
+            }
+            Err(err) => {
+                tracing::warn!(%err, "hub relay Valkey subscribe failed; retrying");
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     }
 }
