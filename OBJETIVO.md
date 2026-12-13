@@ -605,4 +605,8 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   IA/agentes, integrações profundas, paridade Macro; Tauri/mobile ADR-0002).
 - **`[NV]`** Carga real, IdP externo, reexecução local dos 167 contratos DB
   e do E2E autenticado nesta base, Forgejo além do mirror.
+- **Correção 2026-12-13 (contratos DB):** ver
+  `.specify/validations/214-db-contracts-rerun/evidence.md` — os 167 contratos
+  DB foram reexecutados localmente em PG 18.7 descartável (15/15 legs nos
+  pisos, 0 falhas), fechando a metade DB do item (4); E2E autenticado segue `[NV]`.
 
