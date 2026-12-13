@@ -585,3 +585,7 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   `.specify/validations/214-db-contracts-rerun/evidence.md` — 167/167
   reexecutados localmente (15/15 legs nos pisos); metade DB do item (4)
   fechada, metade E2E autenticado segue `[NV]`.
+- **Correção 2026-12-13 (quota concorrente, spec 216):** serialização por
+  advisory locks provada sob uploads HTTP simultâneos (contrato novo, leg
+  `files` 10/10, oráculo 169) — ver `.specify/validations/216-quota-concurrency-proof/evidence.md`.
+  Resíduos restantes do item (5): purge↔DB, replay WS, hub multi-nó.
