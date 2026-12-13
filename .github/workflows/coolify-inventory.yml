@@ -28,21 +28,21 @@ jobs:
         run: |
           set -euo pipefail
           echo "== applications =="
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --max-time 30 \
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/applications" \
-            | jq -r '.[] | [.name, .fqdn // "", .status // "", (.docker_image // .git_repository // .build_pack // "unknown-source")] | @tsv'
+            | jq -r '.[] | [.name, .fqdn // "", .status // "", (.docker_registry_image_name // .docker_image // .git_repository // .build_pack // "unknown-source")] | @tsv'
       - name: List services and databases (structure only)
         shell: bash
         run: |
           set -euo pipefail
           echo "== services =="
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --max-time 30 \
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/services" \
-            | jq -r '.[] | [.name, .status // ""] | @tsv' || true
+            | jq -r '.[] | [.name, .status // ""] | @tsv' || echo "WARN: services list unavailable"
           echo "== databases =="
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --max-time 30 \
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/databases" \
-            | jq -r '.[] | [.name, .status // ""] | @tsv' || true
+            | jq -r '.[] | [.name, .status // ""] | @tsv' || echo "WARN: databases list unavailable"
