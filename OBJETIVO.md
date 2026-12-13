@@ -653,3 +653,37 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
      (NC-3) e reconfiguração dos apps Git-source se confirmada (215), pin de
      cache no validador de deploy (#874).
 
+
+## Estado verificado — 2026-12-13 (pós-214–221 + promoção #903; append-only)
+
+- **`[EV]`** `dev@e3448bc119` limpo; `main@5ae02468a3` contém bump `0.40.0`
+  + specs 217/218 (promoção #903 do SWE, 2026-12-13T13:54:53Z); 0 PRs
+  abertos; 0 tags/releases; versão `0.40.0`; specs 201, migrações 26,
+  pisos 15/**170** (oráculo PASS hoje). Produção `ok=true` (7×200) e
+  primeiro Release Prep real SUCCESS sugerindo `v0.40.0`.
+- **Checklist SEED — estado por item:**
+  1. **Flip RLS:** código completo e provado em ensaio (214 secdef sessão/
+     senha + 220 remoção pool-direct morto + 221 bootstrap/status/startup
+     secdef, probe 14). Falta o ato operacional do SWE: bootstrap + envs
+     `flora_app`/`MIGRATION_URL` em staging com canary, depois produção.
+  2. **IdP real:** fiação pronta (209/211); provedor Zitadel ainda não
+     provisionado pelo SWE — callback real `[NV]`.
+  3. **Carga/OOM:** gerador manual via Actions pronto (217) sobre o harness
+     da 210; execução real `[NV]` (atestação de caps + secret do SWE).
+  4. **Verificação final:** legs DB reexecutadas localmente por ciclo
+     (auth 34/34 e bootstrap 13/13 em 2026-12-13, entre outras) e E2E
+     autenticado verde no CI (`e2e-browser`) nos heads recentes; venue
+     local de E2E segue `[NV]` (travamentos registrados na spec 217/evidence).
+  5. **Resíduos de robustez:** fechados — quota concorrente (216),
+     pool-direct de sessões (220), bootstrap FORCE-safe (221). Abertos —
+     consistência purge↔DB, replay WS além do catch-up, hub multi-nó.
+  6. **Release:** bump `0.40.0` mergeado e promovido; release-prep automático
+     operante em produção. Falta a tag `v0.40.0` (ato do SWE) para o primeiro
+     GitHub Release + SBOM reais.
+  7. **Higiene/decisões:** envs de bootstrap fora do Coolify (B5, SWE),
+     agregador `if: always()` pós-flip (B3), auditoria pull-only NC-3
+     (operador) — todos pendentes de atos externos, sem mudança de código.
+- **Leitura do todo:** o SEED está implementado no código; o que falta é
+  prova operacional (flip, IdP real, carga, tag) e três resíduos de robustez.
+  P1/P2 inalterados (notas completas, e-mail, calls, CRM, IA, Tauri — fora
+  do Seed por decisão registrada).
