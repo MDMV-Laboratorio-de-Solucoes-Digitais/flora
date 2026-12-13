@@ -691,8 +691,8 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 ## Estado verificado — 2026-12-13 noite (pós-#933 e incidente da tag; append-only)
 
 - **`[EV]`** `main` contém o lote 220–224 em produção (promoção #933 do SWE;
-  deploys + probes `ok=true` verificados). `dev@bcc88dd777` limpo; único PR
-  aberto: #934 (fix do SBOM). Zero tags/releases no remoto.
+  deploys + probes `ok=true` verificados). `dev@bcc88dd777` limpo; fix do
+  SBOM em revisão no PR #934 à época desta nota. Zero tags/releases no remoto.
 - **Incidente da primeira tag (2026-12-13):** `v0.40.0` empurrada sob
   autorização; `release.yml` falhou na geração do SBOM (incompatibilidade
   `--describe`/`--override-filename` no cargo-cyclonedx 0.5.10 pinado,
