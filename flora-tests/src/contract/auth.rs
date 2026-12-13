@@ -2322,12 +2322,18 @@ mod db_oidc_lifecycle {
             "response must report the revoked session count: {changed_json}"
         );
 
-        let session_repo = PgSessionRepository::new((*state.db_pool).clone());
-        let active = session_repo.find_active_by_user_id(user.id).await?;
+        // Direct count (spec 220 removed the pool-direct find_active_by_user_id):
+        // exactly one active session must survive the rotation.
+        let active_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sessions \
+             WHERE user_id = $1 AND is_active = true AND expires_at > NOW()",
+        )
+        .bind(user.id)
+        .fetch_one(&*state.db_pool)
+        .await?;
         anyhow::ensure!(
-            active.len() == 1,
-            "exactly one active session must survive rotation, got {}",
-            active.len()
+            active_count == 1,
+            "exactly one active session must survive rotation, got {active_count}"
         );
 
         let refresh_a = post_json(
