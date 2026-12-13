@@ -208,6 +208,12 @@ def validate_text(filename: str, text: str) -> list[str]:
         errors.append(f"{filename}: registry cache-from ({repo}:buildcache) is missing or retargeted")
     if f"cache-to: type=registry,ref={cache_ref},mode=max" not in text:
         errors.append(f"{filename}: registry cache-to ({repo}:buildcache,mode=max) is missing or retargeted")
+    # 887: registry cache export needs the docker-container BuildKit driver;
+    # the runner-default docker driver fails the build without it.
+    if "uses: docker/setup-buildx-action@v3" not in text:
+        errors.append(f"{filename}: docker/setup-buildx-action@v3 step is missing (cache export needs a container driver)")
+    if "driver: docker-container" not in text:
+        errors.append(f"{filename}: buildx driver must be docker-container for registry cache export")
 
     # 181: gate-proof verifier, full history, and ordering before any side effect.
     if "  checks: read" not in text:
@@ -278,6 +284,10 @@ jobs:
         run: echo "::error::COOLIFY_STAGING_API_DEPLOY_WEBHOOK is not configured; refusing a deploy that would silently skip."
       - name: Log in to GHCR
         uses: docker/login-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker-container
       - name: Build and push linux/arm64 image
         uses: docker/build-push-action@v6
         with:
@@ -366,6 +376,11 @@ def self_test() -> int:
             "          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache\n",
             "",
         ),
+        "buildx setup removed": (
+            "      - name: Set up Docker Buildx\n        uses: docker/setup-buildx-action@v3\n        with:\n          driver: docker-container\n",
+            "",
+        ),
+        "buildx driver downgraded": ("driver: docker-container", "driver: docker"),
         # 215 follow-up: dispatch default, bearer token and curl --fail pins.
         "dispatch deploy default flipped": ("default: true", "default: false"),
         "coolify api token swapped": (
