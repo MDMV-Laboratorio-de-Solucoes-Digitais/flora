@@ -837,4 +837,126 @@ mod db_websocket {
         server.abort();
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 217)"]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "single-scenario contract mirroring the existing ws181 setup shape"
+    )]
+    async fn db_ws_broadcast_carries_sender_name() -> anyhow::Result<()> {
+        // Spec 217: the realtime broadcast enrichment resolves the author
+        // inside a tenant transaction, so subscribers receive sender_name
+        // (and the lookup would still work under the flora_app pool).
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::{
+            Message as WsMessage, client::IntoClientRequest, http::HeaderValue,
+        };
+        let Some((state, config)) = db_state().await? else {
+            return Ok(());
+        };
+        let (_subscriber, org, subscriber_token) = seed_member_ws(
+            &state,
+            &config,
+            "subscriber",
+            serde_json::json!(["message:read", "message:write"]),
+        )
+        .await?;
+        let writer_token = seed_extra_member_ws(
+            &state,
+            &config,
+            org.id,
+            "writer",
+            serde_json::json!(["message:write"]),
+        )
+        .await?;
+
+        let uniq = Uuid::now_v7().simple().to_string();
+        let ws_id = Uuid::now_v7();
+        let channel_id = Uuid::now_v7();
+        let _ = sqlx::query("INSERT INTO workspaces (id, organization_id, name) VALUES ($1,$2,$3)")
+            .bind(ws_id)
+            .bind(org.id)
+            .bind(format!("WS217 {uniq}"))
+            .execute(state.db_pool.as_ref())
+            .await?;
+        let _ = sqlx::query(
+            "INSERT INTO channels (id, workspace_id, organization_id, name, type)
+             VALUES ($1,$2,$3,$4,$5)",
+        )
+        .bind(channel_id)
+        .bind(ws_id)
+        .bind(org.id)
+        .bind("ws217")
+        .bind("Public")
+        .execute(state.db_pool.as_ref())
+        .await?;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        let server_state = state.clone();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, ws_router(server_state)).await;
+        });
+
+        // Subscriber socket: connect and subscribe before the writer sends.
+        let url = format!("ws://{addr}/api/v1/ws");
+        let mut request = url
+            .into_client_request()
+            .map_err(|e| anyhow::anyhow!("bad ws request: {e}"))?;
+        let _ = request.headers_mut().insert(
+            "Authorization",
+            HeaderValue::from_str(&format!("Bearer {subscriber_token}"))
+                .map_err(|_| anyhow::anyhow!("bad auth header"))?,
+        );
+        let (mut subscriber_socket, _response) = tokio_tungstenite::connect_async(request)
+            .await
+            .map_err(|e| anyhow::anyhow!("subscriber connect failed: {e}"))?;
+        let subscribe = serde_json::json!({
+            "type": "Subscribe",
+            "payload": { "channel_id": channel_id }
+        });
+        subscriber_socket
+            .send(WsMessage::Text(subscribe.to_string().into()))
+            .await
+            .map_err(|e| anyhow::anyhow!("subscribe send failed: {e}"))?;
+        tokio::time::sleep(tokio::time::Duration::from_millis(250)).await;
+
+        let sent =
+            send_and_collect(addr, &writer_token, channel_id, "broadcast-author-check").await?;
+        anyhow::ensure!(
+            sent.contains("MessageSent"),
+            "writer ws must be saved: {sent}"
+        );
+
+        let mut collected = String::new();
+        let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(5);
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(remaining, subscriber_socket.next()).await {
+                Ok(Some(Ok(WsMessage::Text(text)))) => {
+                    collected.push_str(&text);
+                    if collected.contains("broadcast-author-check") {
+                        break;
+                    }
+                }
+                Ok(Some(Ok(_))) => {}
+                Ok(None | Some(Err(_))) | Err(_) => break,
+            }
+        }
+        let _ = subscriber_socket.close(None).await;
+        server.abort();
+        anyhow::ensure!(
+            collected.contains("broadcast-author-check"),
+            "subscriber must receive the broadcast: {collected}"
+        );
+        anyhow::ensure!(
+            collected.contains("WS 181 Extra"),
+            "broadcast must carry the sender display name: {collected}"
+        );
+        Ok(())
+    }
 }
