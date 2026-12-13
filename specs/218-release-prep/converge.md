@@ -15,3 +15,11 @@ A ACR r1 devolveu INCORRECT com 1 HIGH + 3 MEDIUM verificados localmente antes d
 - **M3/L1 (opacidade e verde falso)**: stderr do cog preservado em arquivos do artefato (nada de `/dev/null`); o passo de derivação sempre escreve summary+outputs; upload com `if: ${{ !cancelled() }}`; passo final falha com `::error::` nomeando check/invalid — o artefato sobe antes do vermelho.
 - **L2**: job restrito a `refs/heads/main` (dispatch de outro ref é ignorado, não derivado).
 - Re-simulação com o passo extraído do YAML novo: bootstrap PASS (sugerida 0.40.0 na base pós-bump), tagged PASS (0.40.0), no-releasable honesto (0.39.0, mode nomeado), anomalia → gate rc=1. Instalação pinada executada ponta-a-ponta local (sha256 OK, `cog 7.0.0`).
+
+## Correção pós-ACR r2 (2026-12-13, append-only)
+
+A ACR r2 manteve INCORRECT por 1 HIGH residual: `cog --version` no mesmo passo que anexa ao `$GITHUB_PATH` (que só vale para passos seguintes) → rc=127 em env limpo `[EV]` reproduzido; o teste local anterior estava mascarado por um cog já presente no PATH do dev. Correções:
+- Install: verificação por path completo `/tmp/cog-install/x86_64-unknown-linux-musl/cog --version`; reteste em env limpo (`env -i`, sem cog no PATH) rc=0 `[EV]`.
+- Gate LOW: o passo final agora exige a presença de `check-result.txt`/`invalid-result.txt`/`suggested-version.txt` antes de julgar — arquivo ausente é `::error::` + rc=1 (testado `[EV]`), nunca verde falso.
+- Distinção de erro do cog: o sinal real de no-releasable no cog 7.0.0 é rc=1 + stderr `No conventional commit found to bump…` `[EV]` (range docs-only produz a variante prosa-em-stdout rc=0, também `[EV]`) — o padrão de detecção cobre os dois (`no conventional commit`, case-insensitive, out+err); rc≠0 sem esse sinal vira modo anomalia nomeado com gate vermelho.
+- Re-simulados bootstrap/tagged/no-releasable pós-fix: todos com modos e gates corretos `[EV]`. ACR r3 delimitada ao delta (teto de 3 rounds em risco alto: defeito de perda total de funcionalidade no runner).
