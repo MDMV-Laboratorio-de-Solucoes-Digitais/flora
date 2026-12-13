@@ -639,7 +639,7 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 
 ## Estado verificado — 2026-12-13 noite (pós-#933, tag e fix SBOM; append-only)
 
-- **`[EV]`** `main@abf7899487` (promoção #903…#933 do lote 220–224 mergeada
+- **`[EV]`** `main@abf7899487` (promoção #933 do lote 220–224 mergeada
   pelo SWE às 21:06:51Z); `dev@bcc88dd777` sincronizado (contém a
   reconciliação #932). Produção `ok=true` (7 probes 200) reexecutado após
   os deploys. Specs **204**, migrações 26, pisos 15/**170**.
