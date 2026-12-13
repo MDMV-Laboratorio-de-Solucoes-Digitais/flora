@@ -1,0 +1,10 @@
+# Cocogitto config (spec 218): used by local runs and by release-prep.yml.
+# The version source of truth remains Cargo.toml workspace.package.version;
+# cog only derives changelog + the *suggested* next version from history.
+tag_prefix = "v"
+
+[changelog]
+template = "remote"
+remote = "github.com"
+owner = "MDMV-Laboratorio-de-Solucoes-Digitais"
+repository = "flora"

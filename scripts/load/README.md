@@ -54,6 +54,30 @@ scripts/load/run-seed-load.sh
 echo "exit=$?"   # 0 = thresholds passed, 99 = threshold violation, 2 = refused
 ```
 
+## GitHub Actions generator (spec 217)
+
+`.github/workflows/load-staging.yml` encodes the off-box generator venue:
+manual dispatch only, standard `ubuntu-latest` runner (free for public repos),
+k6 installed by `grafana/setup-k6-action@v1`, and this same harness invoked
+unmodified against staging (`https://flora-staging.mdmv.qzz.io`) with the token
+from the `FLORA_LOAD_TOKEN` repository secret. Rate/duration/VU inputs default
+inside the harness caps; out-of-range values are refused by the harness (exit 2).
+
+Before dispatching a run that should count as validation, the operator must:
+
+1. **Attest the target caps** on the Coolify host (`docker stats` / cgroup
+   `memory.max` on the Flora services): if limits show `max`/unlimited, stop —
+   the drill is meaningless per §5.2 of the design research.
+2. **Mint an org-scoped token** for staging (password login →
+   `select-organization`) and store it as the `FLORA_LOAD_TOKEN` secret.
+   Never paste it into workflow inputs or logs (the harness prints only a
+   sha256 fingerprint prefix).
+3. Dispatch with conservative inputs first (e.g. rate 5, 30 s) and only then
+   raise toward the caps.
+
+The labeling rule below applies unchanged: without the caps attestation a run
+is bounded-smoke `[NV]` evidence, however green the workflow appears.
+
 ## Reading results — labeling rule
 
 - A run counts as **2 vCPU/4 GB load validation** only when every
