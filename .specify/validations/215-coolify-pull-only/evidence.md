@@ -9,8 +9,8 @@ cache *mechanism*, not arm64 durations.
 | 1 deploy validator | `deploy-workflows: PASS` (4 push-automated, branch-guarded, fail-closed) + `--self-test` PASS | PASS |
 | 2 gate-proof validator | `gate-proof-self-test: PASS` | PASS |
 | 3 gate integrity | PASS (15 legs / 168 floors unchanged) — re-run at PR time if head moves | PASS |
-| 4 API cache proof | build 1 cold: 14m48s total, RC 0. Build 2: **8.5s**, builder step 12 (`cargo build --release -p flora-api && cp …`) **CACHED**; final image contains `/usr/local/bin/flora-api` (15,391,632 bytes, executable) — the copy-out-of-mount step works | PASS |
-| 5 web cache proof | build 1: 10m43s RC 0. Build 2: **15s**, step 6 (`npm ci` with cache mount) **CACHED**; final image contains `docker-entrypoint.sh` and `/app/build/adapter-node.js` | PASS |
+| 4 API cache proof | build 1 cold: 14m48s total, RC 0 (mounts execute and the copy-out-of-mount produces `/app/flora-api-bin`). Build 2 (identical sources): **8.5s**, builder step 12 **CACHED** (layer-cache reuse — the warm-mount-on-changed-sources path is `[NV]` until CI); final image contains `/usr/local/bin/flora-api` (15,391,632 bytes, executable) | PASS |
+| 5 web cache proof | build 1: 10m43s RC 0. Build 2: **15s**, step 6 (`npm ci` with cache mount) **CACHED** (layer reuse; warm-mount path `[NV]` until CI); final image contains `docker-entrypoint.sh` and `/app/build/adapter-node.js` | PASS |
 | 6 diff audit | 4 workflows (cache params only), 2 Dockerfiles (mounts only), runbook audit table, SDD artifacts — no tag/gate/webhook/secret lines touched | PASS |
 
 Notes:
