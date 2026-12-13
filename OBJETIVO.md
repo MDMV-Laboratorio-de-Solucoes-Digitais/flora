@@ -687,3 +687,26 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   prova operacional (flip, IdP real, carga, tag) e três resíduos de robustez.
   P1/P2 inalterados (notas completas, e-mail, calls, CRM, IA, Tauri — fora
   do Seed por decisão registrada).
+
+## Estado verificado — 2026-12-13 noite (pós-#933 e incidente da tag; append-only)
+
+- **`[EV]`** `main` contém o lote 220–224 em produção (promoção #933 do SWE;
+  deploys + probes `ok=true` verificados). `dev@bcc88dd777` limpo; único PR
+  aberto: #934 (fix do SBOM). Zero tags/releases no remoto.
+- **Incidente da primeira tag (2026-12-13):** `v0.40.0` empurrada sob
+  autorização; `release.yml` falhou na geração do SBOM (incompatibilidade
+  `--describe`/`--override-filename` no cargo-cyclonedx 0.5.10 pinado,
+  nunca exercitado desde a preparação no ciclo 031). Sem draft/release
+  criado; tag removida. Fix em #934 (SBOM do crate `flora-api`, provado
+  localmente com a tool pinada); recriação da tag após promoção do fix.
+- **Checklist SEED — estado:**
+  1. Flip RLS: código completo (214/220/221); ato operacional pendente.
+  2. IdP real: fiação pronta; provedor não provisionado.
+  3. Carga real: gerador pronto (217); execução `[NV]` (caps+secret).
+  4. Verificação: contínua por PR (tríades) + legs reexecutadas por ciclo.
+  5. Resíduos de robustez: **fechados** (quota 216, pool-direct 220,
+     bootstrap 221, purge 222, replay 223, hub multi-nó 224 — todos em
+     produção via #933).
+  6. Release: bump promovido; **tag pendente do fix #934** (promoção +
+     recriação) para o primeiro release+SBOM reais.
+  7. Higiene: NC-3/B5/B3 pendentes de atos do SWE (pós-flip no caso B3).
