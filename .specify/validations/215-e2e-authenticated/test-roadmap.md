@@ -1,7 +1,8 @@
 # Test roadmap — 215 authenticated E2E local run
 
-Scope: checklist item (4) remainder — authenticated Playwright E2E executed locally
-on the definitive head (`dev@7fe13a9c38` + this evidence branch, docs-only delta).
+Scope: checklist item (4) remainder — authenticated Playwright E2E on the definitive
+heads (`ea9180c7c6`, `e673d305eb`, via remote CI; local venue attempted separately,
+see evidence.md) + this evidence branch (docs-only delta on `dev@e9307cde96`).
 Venue: headless Chromium (Playwright `chromium` project), API and web booted by
 `playwright.config.ts` webServers (API `cargo run -q -p flora-api`, web
 `npm run build && npm run preview` on 127.0.0.1:4173), disposable PostgreSQL 18.7
