@@ -108,3 +108,14 @@ bun run test:e2e
 - `flora-api/src/{main,routes/mod,extractors/auth,tenant,state/app_state,realtime}.rs` — startup chain, route map, session authority, BOLA guards, DI wiring, hub.
 - `apps/frontend/{vite.config.ts,docker-entrypoint.sh,playwright.config.ts,playwright/global-setup.ts,src/lib/api/client.ts}` + `apps/frontend/AGENTS.md` — runes/Vitest config, runtime `config.js` generation, E2E servers/session minting, API origin resolution; MWG pin and lockfile rules.
 - Release tags `vX.Y.Z` assert via `cargo metadata` that all crates (inheriting the workspace version) share one version; the release workflow SBOMs and drafts. No root `verify.sh`, nextest, or coverage tool. `deny.toml` + `supply-chain/` hold the crates.io-only, license-allowlisted policy; both `bun.lock` and `package-lock.json` must stay in sync when frontend deps change.
+
+## Consolidação 2026-12-12 (herança do checkout `dev@492bed37e0`)
+
+Preserved from the local session that was consolidated into this tree (each item re-verified against the merged code):
+
+- `flora-tests/src/holdout/` is `#[cfg(test)]`-gated; 9 of its 15 tests carry `#[ignore]` (DB-backed, run manually with `--ignored`) and none is a `FLOORS` leg (the floors track only the `contract::` filters in `rust.yml`) — don't add it to the DB floors.
+- Editing `rust.yml` path filters or advisory `if:` conditions also requires syncing the versioned `shared` set in `scripts/ci/ci-path-policy.json`; required jobs must never gain a `changes` gate, an extra job/step `if:` (only PR-only `dependency-review` may have one), or `continue-on-error` — the canaries fail on exactly that.
+- Focused tests: `bun run test:unit -- --run --project server tests/unit/jwt.test.ts` (single file) and `bun run test:e2e -- tests/e2e/seed-flow.e2e.ts` (single spec; Playwright boots API + web itself).
+- Session minter lives at `flora-core/src/bin/flora-mint-session.rs` (`--features dev-mint`); `apps/frontend/playwright/global-setup.ts` builds it and `seed.setup.ts` runs it.
+- No root lefthook: only `apps/frontend/lefthook.yml` (single svelte-check pre-commit hook, inert unless lefthook is installed).
+- At consolidation time the `FLOORS` dict in `check_gate_integrity.py` summed **167**, not the 162 copied above — the dynamic oracle wins; always re-derive.
