@@ -28,6 +28,11 @@ pub trait UserRepository: Send + Sync + std::fmt::Debug {
     /// the hash-free `find_by_email` (spec 213).
     async fn find_for_password_auth_by_email(&self, email: &str) -> crate::Result<Option<User>>;
 
+    /// Find a user by ID including the password hash, for the
+    /// password-change path only (spec 214). Goes through the SECURITY
+    /// DEFINER lookup so it works with no tenant GUC under FORCE RLS.
+    async fn find_by_id_for_password_auth(&self, id: Uuid) -> crate::Result<Option<User>>;
+
     /// Find a user by ID.
     async fn find_by_id(&self, id: Uuid) -> crate::Result<Option<User>>;
 
@@ -61,6 +66,17 @@ pub trait UserRepository: Send + Sync + std::fmt::Debug {
     /// Returns `true` when a row was updated; `false` when the user is
     /// unknown or the stored hash no longer matches the expected one.
     async fn replace_password_hash(
+        &self,
+        id: Uuid,
+        expected_current_hash: &str,
+        password_hash: &str,
+        updated_at: DateTime<Utc>,
+    ) -> crate::Result<bool>;
+
+    /// Definer-backed variant of `replace_password_hash` for the
+    /// password-change path (spec 214): same CAS semantics, callable with
+    /// no tenant GUC under FORCE RLS. Returns `true` when a row updated.
+    async fn replace_password_hash_via_definer(
         &self,
         id: Uuid,
         expected_current_hash: &str,

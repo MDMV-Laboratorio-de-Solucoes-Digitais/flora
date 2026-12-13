@@ -60,6 +60,19 @@ UUIDs (identificadores, não segredos): API produção `9q3wuuwkur2kl27py0si785n
 
 - Git `main` (promovido de `dev` em 2026-11-23), healthcheck **habilitado** em `/config.js`; env `FLORA_API_BASE_URL=https://flora-api.mdmv.qzz.io`; app `running:healthy`. Deployment anterior preservado para rollback.
 
+### Auditoria pull-only (spec 215, NC-3 — preencher pelo operador)
+
+Os workflows buildam e publicam imagens no GHCR (tags de ambiente + SHA) **antes** do webhook; o que cada app executa ao recebê-lo (pull da imagem vs. rebuild do Git no servidor) depende desta configuração, que vive só no Coolify. Preencher a partir da tela de cada app + log do deployment mais recente. Enquanto não preenchido, o estado é `[NV] — auditoria pendente`: não afirmar economia de build no servidor sem esta tabela.
+
+| App (UUID) | Fonte no snapshot 2026-11-23 | Fonte auditada (data) | Tag/digest referenciada | `force` no webhook | Pull GHCR OK? | Build no log do deploy? |
+|---|---|---|---|---|---|---|
+| API produção (`9q3wuuwkur2kl27py0si785n`) | Git `main` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
+| API staging (`bkmc2irzasaopemcprvajiin`) | Git `dev` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
+| Web produção (`uvykanlrkyp5dzrkktaj5bup`) | Git `main` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
+| Web staging (`vww7nxjbnrly3mjsdueyajjw`) | Git `dev` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
+
+Regra de decisão (spec 215, opção pull-only): qualquer app ainda Git-source deve ser reconfigurada para a imagem GHCR publicada pelo workflow correspondente (tag de ambiente), **depois** de validar a credencial de pull no host — o precedente de 2026-11-20 (`401` no pull do GHCR privado) é o motivo da fallback para build via Git e não pode se repetir como surpresa. Rollback de qualquer troca: voltar a origem Git registrada acima. Registros datados de builds Rust no servidor (30–50 min, 2026-12-06) devem ser substituídos por esta auditoria com data.
+
 ## 4. Cloudflare — DNS e CORS
 
 Zona `mdmv.qzz.io`. Registro criado: `flora-staging-web.mdmv.qzz.io` é CNAME proxied para `flora-staging.mdmv.qzz.io`; resolução confirmada por DNS-over-HTTPS (`172.67.192.193`). O OCI `flora-staging-web.mdmv.qzz.io` aponta para a app web de staging; CORS é aplicado pela API Flora (`FLORA_APP__CORS_ORIGINS`), não pelo Cloudflare.

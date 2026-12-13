@@ -43,10 +43,10 @@ FLOORS = {
     "auth": 34,
     "messaging": 14,
     "dms": 25,
-    "websocket": 12,
+    "websocket": 13,
     "search": 9,
     "notifications": 6,
-    "files": 9,
+    "files": 10,
     "tasks": 14,
     "workspace": 5,
     "rbac": 7,
@@ -54,7 +54,7 @@ FLOORS = {
     "notes": 3,
     "hitl": 3,
     "ratelimit": 3,
-    "tenant_isolation": 10,
+    "tenant_isolation": 11,
 }
 
 JOB_RE = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):\s*$")

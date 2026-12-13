@@ -236,6 +236,21 @@ impl UserRepository for PgUserRepository {
         Ok(user)
     }
 
+    async fn find_by_id_for_password_auth(&self, id: Uuid) -> Result<Option<User>> {
+        // Only the password-change path may call this: full row including
+        // password_hash via the dedicated definer function (spec 214).
+        let user = sqlx::query_as::<_, User>(
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM flora_lookup_user_by_id_for_password_auth($1)",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(Error::from_sqlx)?;
+        Ok(user)
+    }
+
     async fn find_by_id(&self, id: Uuid) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
             "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
@@ -330,6 +345,27 @@ impl UserRepository for PgUserRepository {
         .await
         .map_err(Error::from_sqlx)?;
         Ok(result.rows_affected() > 0)
+    }
+
+    async fn replace_password_hash_via_definer(
+        &self,
+        id: Uuid,
+        expected_current_hash: &str,
+        password_hash: &str,
+        updated_at: DateTime<Utc>,
+    ) -> Result<bool> {
+        // CAS via SECURITY DEFINER function (spec 214): callable with no
+        // tenant GUC under FORCE RLS, unlike the pool-direct update above.
+        let replaced: bool =
+            sqlx::query_scalar("SELECT flora_replace_password_hash($1, $2, $3, $4)")
+                .bind(id)
+                .bind(expected_current_hash)
+                .bind(password_hash)
+                .bind(updated_at)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(Error::from_sqlx)?;
+        Ok(replaced)
     }
 
     async fn set_oidc_subject_if_absent(

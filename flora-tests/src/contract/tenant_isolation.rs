@@ -459,14 +459,188 @@ mod db {
         .fetch_one(&pool)
         .await?;
         anyhow::ensure!(
-            owned == 7,
-            "migration must transfer all 7 functions: {owned}"
+            owned == 8,
+            "migration must transfer all 8 lookup functions: {owned}"
         );
         let mut tx = pool.begin().await?;
         set_app_role(&mut tx).await?;
         assert_secdef_lookups(&mut tx, &fx).await?;
         tx.rollback().await?;
         assert_secdef_denied(&pool, &fx).await?;
+        Ok(())
+    }
+
+    /// Grants the contract app role EXECUTE on the session-write and
+    /// password-change definer functions (spec 214). Ownership and the
+    /// definer's table UPDATEs are the migration's job, asserted by the contract.
+    async fn grant_secdef_writes(pool: &PgPool) -> anyhow::Result<()> {
+        let _ = sqlx::query(
+            "GRANT EXECUTE ON FUNCTION flora_revoke_session_by_id(uuid) TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        let _ = sqlx::query(
+            "GRANT EXECUTE ON FUNCTION flora_revoke_sessions_for_user_except(uuid, text) TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        let _ = sqlx::query(
+            "GRANT EXECUTE ON FUNCTION flora_lookup_user_by_id_for_password_auth(uuid) TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        let _ = sqlx::query(
+            "GRANT EXECUTE ON FUNCTION flora_replace_password_hash(uuid, text, text, timestamptz) TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn assert_secdef_password_change(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        fx: &SecdefSeed,
+    ) -> anyhow::Result<()> {
+        // Password-change definer path (FR-010): lookup by id returns the
+        // hash; CAS rejects a wrong expected hash and accepts the right one.
+        let hash_by_id: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT password_hash FROM flora_lookup_user_by_id_for_password_auth($1)",
+        )
+        .bind(fx.user_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        anyhow::ensure!(
+            matches!(&hash_by_id, Some(Some(hash)) if hash.as_str() == "$argon2id$contract-test-hash"),
+            "password-auth lookup by id must return the stored hash: {hash_by_id:?}"
+        );
+        let replaced_wrong: bool =
+            sqlx::query_scalar("SELECT flora_replace_password_hash($1, $2, $3, $4)")
+                .bind(fx.user_id)
+                .bind("wrong-expected-hash")
+                .bind("$argon2id$rotated-hash")
+                .bind(Utc::now())
+                .fetch_one(&mut **tx)
+                .await?;
+        anyhow::ensure!(!replaced_wrong, "CAS must reject a wrong expected hash");
+        let replaced: bool =
+            sqlx::query_scalar("SELECT flora_replace_password_hash($1, $2, $3, $4)")
+                .bind(fx.user_id)
+                .bind("$argon2id$contract-test-hash")
+                .bind("$argon2id$rotated-hash")
+                .bind(Utc::now())
+                .fetch_one(&mut **tx)
+                .await?;
+        anyhow::ensure!(replaced, "CAS must accept the stored hash");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (spec 214)"]
+    async fn db_secdef_session_writes_without_guc() -> anyhow::Result<()> {
+        // Spec 214: session writes must work under FORCE RLS with no tenant
+        // GUC — revocations via SECURITY DEFINER functions, preselection
+        // session creation inside a TenantTx bound to the nil org.
+        let raw_pool = PgPool::connect(&database_url()?).await?;
+        ensure_secdef_role(&raw_pool).await?;
+        raw_pool.close().await;
+
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        grant_secdef_lookups(&pool).await?;
+        grant_secdef_writes(&pool).await?;
+        let fx = seed_secdef_fixture(&state, &config, &pool).await?;
+
+        // Extra active sessions for the same user: one org-scoped to keep,
+        // one org-scoped to revoke, one nil-org preselection to revoke.
+        let keep_id = Uuid::now_v7();
+        let revoke_id = Uuid::now_v7();
+        let nil_id = Uuid::now_v7();
+        let keep_jti = format!("keep-{keep_id}");
+        for (id, org_id, jti) in [
+            (keep_id, fx.org_id, keep_jti.clone()),
+            (revoke_id, fx.org_id, format!("revoke-{revoke_id}")),
+            (nil_id, Uuid::nil(), format!("nil-{nil_id}")),
+        ] {
+            let _ = sqlx::query(
+                "INSERT INTO sessions (id, user_id, organization_id, jti, expires_at, last_activity_at, is_active)
+                 VALUES ($1, $2, $3, $4, now() + interval '1 hour', now(), true)",
+            )
+            .bind(id)
+            .bind(fx.user_id)
+            .bind(org_id)
+            .bind(jti)
+            .execute(&pool)
+            .await?;
+        }
+
+        let mut tx = pool.begin().await?;
+        set_app_role(&mut tx).await?;
+        // Revoke by id works with no GUC (nil-org session included).
+        let revoked_nil: bool = sqlx::query_scalar("SELECT flora_revoke_session_by_id($1)")
+            .bind(nil_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        anyhow::ensure!(revoked_nil, "revoke by id must find the nil-org session");
+        // Revoke-all-except revokes the org session and the seeded login
+        // session, but spares the kept jti.
+        let revoked_count: i64 =
+            sqlx::query_scalar("SELECT flora_revoke_sessions_for_user_except($1, $2)")
+                .bind(fx.user_id)
+                .bind(&keep_jti)
+                .fetch_one(&mut *tx)
+                .await?;
+        anyhow::ensure!(
+            revoked_count == 2,
+            "expected exactly the seeded + extra org sessions revoked: {revoked_count}"
+        );
+        // Preselection session creation inside a nil-bound tenant tx.
+        let _ = sqlx::query(
+            "SELECT set_config('app.current_organization_id', '00000000-0000-0000-0000-000000000000', true)",
+        )
+        .execute(&mut *tx)
+        .await?;
+        let session_repo = PgSessionRepository::new(pool.clone());
+        let now = Utc::now();
+        let created = session_repo
+            .create_in_tx(
+                &mut tx,
+                Session {
+                    id: Uuid::now_v7(),
+                    user_id: fx.user_id,
+                    organization_id: Uuid::nil(),
+                    jti: format!("created-nil-{}", Uuid::now_v7()),
+                    refresh_token_id: None,
+                    id_token_hint: None,
+                    client_ip: None,
+                    user_agent: None,
+                    expires_at: now + Duration::hours(1),
+                    last_activity_at: now,
+                    is_active: true,
+                    created_at: now,
+                    updated_at: now,
+                },
+            )
+            .await?;
+        anyhow::ensure!(
+            created.organization_id.is_nil(),
+            "created preselection session must carry the nil org"
+        );
+        assert_secdef_password_change(&mut tx, &fx).await?;
+        tx.commit().await?;
+
+        // Verify final flags as the superuser pool.
+        for (id, expected_active, label) in [
+            (nil_id, false, "nil-org session revoked"),
+            (revoke_id, false, "org session revoked by except-jti sweep"),
+            (keep_id, true, "kept session still active"),
+        ] {
+            let active: bool = sqlx::query_scalar("SELECT is_active FROM sessions WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await?;
+            anyhow::ensure!(active == expected_active, "{label}");
+        }
         Ok(())
     }
 

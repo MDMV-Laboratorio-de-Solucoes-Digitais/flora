@@ -483,3 +483,173 @@ permanece como registro do momento da medição; nenhuma linha foi reescrita.
 
 Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stack pesada/microsserviços para VPS barata; sem reuso incompatível com AGPL ou engenharia reversa; sem declarar verde sem evidência; deploy/produção, tag/release, segredos e serviços pagos exigem autorização explícita. Tauri é **futuro/deferido** (ADR-0002), não um “nunca”.
 
+## Estado verificado — 2026-12-12 (auditoria completa do operador; append-only)
+
+- **`[EV]`** Checkout local `dev@492bed37e0` (ciclo 199) com suíte não-DB verde
+  (`cargo test --workspace` 208 passed / 169 ignored), gate de integridade PASS
+  (15 legs / 156 contratos descobertos) e produção respondendo 200 em todos os
+  probes (`check_endpoints.py ok=true`). Remoto à frente: `github/dev@3609a901a4`
+  (+208 commits, ciclos 200–224) e `github/main@13d9a8d4c3` com CI + deploy de
+  produção verdes hoje; **0 PRs abertos**; 5 worktrees (1 ativo e sujo no ciclo
+  225/207, 3 antigos limpos 537 commits atrás). Falhas recentes de CI/CD são
+  concentradas nos workflows de deploy Coolify (build arm64), não nos required
+  checks dos heads atuais.
+- **P0 — revalidação:** pilares implementados (identidade/tenancy, canais/
+  threads/DMs REST, tarefas, arquivos, busca PG FTS, notificações in-app,
+  operabilidade compose/health/metrics). O que ainda falta para o P0 estar
+  *totalmente* fechado:
+  1. **Ativação RLS em runtime** (ADR-0006): pool `flora_app` `NOBYPASSRLS` +
+     lookup de sessão `SECURITY DEFINER` — decisão Tier 4; hoje o isolamento
+     efetivo é aplicacional.
+  2. **Fiação IdP→tenant**: `idp_org_id` pronto no schema/repositório, sem uso
+     no callback OIDC; IdP real (Zitadel) nunca exercitado fora do mock.
+  3. **DMs completas**: realtime, não-lidos, edição/exclusão e anexos.
+  4. **Resíduos**: quota agregada concorrente e consistência purge storage↔DB,
+     replay WS além do catch-up, hub multi-nó autoritativo, convite por e-mail.
+  5. **Verificação operacional**: carga/OOM em 2 vCPU/4 GB, E2E autenticado em
+     staging/produção; release real (tag `vX.Y.Z` lockstep) segue ato humano.
+- **P1 — o que falta:** documentos/notas completos, permissões finas e
+  compartilhamento, import/export amplo, digest/e-mail opcional e
+  observabilidade real (exporter OTLP) — estimativa inalterada de ~25% dos
+  itens declarados (auditoria de 02/dez).
+- **P2 — inalterado/adiado por decisão:** cliente de email completo,
+  calls/transcrição, CRM/databases, canvas, agentes/IA, integrações profundas
+  e paridade Macro; Tauri/desktop/mobile deferido por ADR-0002.
+- **`[NV]`** Estado dos ciclos 200–224 remotos além dos subjects dos commits,
+  execução E2E em produção, e qualquer afirmação sobre Forgejo além do workflow
+  de mirror verde.
+
+## Estado verificado — 2026-12-12 (rechecagem ao vivo ~23:14Z; append-only)
+
+- **`[EV]`** Checkout local `dev@492bed37e0` (ciclo 199) segue a base auditada
+  acima; `github/dev@ab21396184` está 439 commits à frente e
+  `github/main@d9522380c9` é seu ancestral. Produção
+  (`check_endpoints.py` com as URLs do runbook) responde `ok=true` (7 probes
+  200), rodando o código remoto — não este checkout. PR aberto: `#856`
+  (promoção `dev → main`, ciclo 231 "SECURITY DEFINER prep").
+- **O que falta para o objetivo P0 estar total e definitivamente fechado**
+  (nada disto é novo; é a lista da auditoria de hoje mais cedo, revalidada):
+  1. **Ativação RLS em runtime** (ADR-0006 passo 2): pool `flora_app`
+     `NOBYPASSRLS` + lookup de sessão `SECURITY DEFINER`. Hoje as policies
+     existem e a Fase 0 de código (`TenantTx`) está concluída, mas o runtime
+     conecta como superuser/`BYPASSRLS` — o isolamento efetivo é o filtro
+     aplicacional `WHERE organization_id`. Decisão Tier 4/SE.
+  2. **Fiação IdP→tenant** no callback OIDC: `organizations.idp_org_id`
+     existe no schema/repositório; em `flora-api/src` só o `INSERT` do
+     bootstrap o referencia — nenhuma leitura no callback. IdP real
+     (Zitadel) só exercitado via mock (`[NV]` externo).
+  3. **DMs**: substancialmente completas neste checkout — REST 1:1, UI
+     `/dms` com realtime WS, não-lidos, edição/exclusão, anexos
+     upload/download, presença online/offline e catch-up/load-older
+     (ciclos 184/208/212; suplantam o "DMs parcial" da auditoria de 02/dez).
+     Resta a prova: leg DB `dms` (24) e E2E autenticado não foram
+     reexecutados nesta base (ver item 5).
+  4. **Resíduos de robustez**: quota agregada concorrente, consistência
+     purge storage↔DB, replay WS além do catch-up, hub multi-nó
+     autoritativo e convite por e-mail (UI morta removida no ciclo 051;
+     nenhum endpoint de convite).
+  5. **Verificação operacional e release**: carga/OOM em 2 vCPU/4 GB, E2E
+     autenticado em staging/produção com IdP real, exporter OTLP, e release
+     real (tag `vX.Y.Z` em lockstep nos 6 manifestos; hoje `0.39.0`, sem
+     tags/releases) — ato humano/SWE.
+- **P1 inalterado (~25% dos itens):** documentos/notas completos além do
+  CRUD de notas atual, permissões finas/compartilhamento, import/export
+  amplo, digest/e-mail opcional, observabilidade real (OTLP).
+- **P2 inalterado/adiado por decisão:** cliente de e-mail completo,
+  calls/transcrição, CRM/databases, canvas, agentes/IA, integrações
+  profundas e paridade Macro; Tauri/desktop/mobile deferido por ADR-0002
+  (reentrada exige novo ADR com 4 gates — não é "nunca", é "não no Seed").
+- **`[NV]`** Alcance real do ciclo 231/SECURITY DEFINER no remoto (só
+  subjects vistos), contratos DB/E2E/carga nesta base local e Forgejo além
+  do mirror.
+- **Correção 2026-12-12 (cargo):** `cargo test --workspace` fresco nesta
+  base = **208 passed / 169 ignored (13 suites)** `[EV]`; contratos DB
+  (156 em floors) seguem não executados localmente sem PG.
+
+## Estado verificado — 2026-12-13 (base consolidada; append-only)
+
+- **`[EV]`** Base `dev@a826f7c34a` sincronizada com o remoto (`main@4730f5ac3f`
+  via PR #856 do SWE; consolidação via PR #857), árvore limpa, 0 PRs abertos,
+  0 tags/releases, versão `0.39.0`. Specs 194 (até `213-secdef-prep`), pisos
+  DB 15 legs/**167**, 24 migrações. CI verde em `dev`/`main`; produção
+  `check_endpoints.py` `ok=true` reexecutado hoje.
+- **O que já não bloqueia (feito em código nas specs 209/211/213, nesta base):**
+  fiação `idp_org_id` no callback (claim configurável + membership no DB) e
+  funções `SECURITY DEFINER` pré-tenant com bootstrap de grants — restam as
+  ativações operacionais (abaixo), não a implementação.
+- **Falta para a etapa SEED estar completa, total e definitivamente
+  implementada (checklist de fechamento):**
+  1. **Ativação RLS em runtime** (decisão B2 do SWE registrada 2026-12-12):
+     bootstrap secdef + pool `flora_app NOBYPASSRLS` em staging, canary,
+     então produção. Até lá o isolamento efetivo é aplicacional.
+  2. **Prova com IdP real** (B4 decidida: Zitadel de staging dedicado):
+     provisionar issuer/client/redirect e exercitar callback+claim ponta a
+     ponta; hoje só mock `[EV]`.
+  3. **Carga/OOM reais em 2 vCPU/4 GB** (B7 decidida): usar o harness
+     fail-closed da spec 210 num host Seed-class com gerador off-box;
+     a execução real segue `[NV]`.
+  4. **Verificação operacional final no head definitivo:** contratos DB
+     (**167**) e E2E autenticado reexecutados (hoje o verde é o do CI
+     remoto por PR `[EV gh]`, não reexecução local nesta base).
+  5. **Resíduos de robustez:** quota agregada concorrente, consistência
+     purge storage↔DB, replay WS além do catch-up, hub multi-nó autoritativo.
+  6. **Release real:** tag `v0.39.0` sobre a `main` (B6 decidida; ato SWE) —
+     o `release.yml` exige lockstep dos 6 manifestos + SBOM.
+  7. **Higiene/decisões registradas:** envs de bootstrap fora do Coolify
+     (B5 decidida) e janela do agregador `if: always()` após B1+B2
+     (B1 já executada; B3 agendada).
+- **P1:** import/export avançou (specs 190/198–199/204–206: export de
+  workspace e importação de tarefas); restam documentos completos além das
+  notas, permissões finas/compartilhamento amplo, digest/e-mail e OTLP real.
+- **P2 inalterado/adiado por decisão** (e-mail completo, calls, CRM, canvas,
+  IA/agentes, integrações profundas, paridade Macro; Tauri/mobile ADR-0002).
+- **`[NV]`** Carga real, IdP externo, reexecução local dos 167 contratos DB
+  e do E2E autenticado nesta base, Forgejo além do mirror.
+- **Correção 2026-12-13 (contratos DB):** ver
+  `.specify/validations/214-db-contracts-rerun/evidence.md` — os 167 contratos
+  DB foram reexecutados localmente em PG 18.7 descartável (15/15 legs nos
+  pisos, 0 falhas), fechando a metade DB do item (4); E2E autenticado segue `[NV]`.
+- **Correção 2026-12-13 (quota concorrente, spec 216):** o resíduo "quota
+  concorrente" do item (5) está **implementado e provado** — advisory locks
+  ordenados org→workspace na tx de quota (`create_with_quota_on`) e o contrato
+  `db_quota_concurrent_uploads_serialize` (4 uploads simultâneos de 6B contra
+  quota 10, ×3 rodadas: exatamente um 201, três 413, um blob, zero `.tmp`)
+  verde no PG descartável (leg `files` 10/10, oráculo 169). Seguem abertos
+  neste item: consistência purge↔DB, replay WS além do catch-up e hub
+  multi-nó autoritativo.
+
+## Estado verificado — 2026-12-13 (pós-214/215/216; append-only)
+
+- **`[EV]`** Base `dev@770e74e450` sincronizada; `main@4730f5ac3f` contém o
+  código até o PR #856 (specs 214/215/216 estão em `dev`, ainda não promovidas).
+  Árvore limpa, 0 PRs abertos, sem tags/releases, versão `0.39.0`. Contagens:
+  specs 197 (máx. `216-quota-concurrency-proof`), assessments 187,
+  validations 233, releases 207, bugs 13, migrações **25**, pisos DB 15/**169**.
+- **`[EV]`** CI: heads de `dev`/`main` anteriores verdes; no head `770e74e`
+  os runs de Rust CI/deploys de staging estavam em andamento na leitura
+  (frontend/mirror já SUCCESS). Produção `check_endpoints.py` `ok=true`
+  reexecutado hoje (7 probes 200) — rodando o código da `main`.
+- **Specs 214–216 entregues:** ativação RLS em código (pool de migração
+  separado + probe de 11 funções secdef + escritas de sessão/senha
+  FORCE-safe, com ensaio verde em PG descartável sob `flora_app`); cache de
+  build nos deploys (registry `:buildcache` ×4 workflows + mounts BuildKit,
+  prova local API 14m48s→8,5s e web 10m43s→15s em rebuild) + tabela de
+  auditoria pull-only no runbook (NC-3 segue `[NV]` até o operador preencher);
+  prova de quota concorrente (acima).
+- **Falta para o SEED estar completa, total e definitivamente implementada:**
+  1. **Flip operacional da RLS** (B2): aplicar bootstrap + envs `flora_app`/
+     `MIGRATION_URL` em staging, canary, produção — código pronto (214),
+     ato do SWE.
+  2. **IdP real** (B4): Zitadel de staging provisionado pelo SWE e exercício
+     do callback ponta a ponta; hoje só mock.
+  3. **Carga/OOM reais** em host Seed-class com gerador off-box (spec 210):
+     harness pronto, execução `[NV]` por capacidade.
+  4. **Resíduos de robustez:** purge↔DB, replay WS além do catch-up, hub
+     multi-nó autoritativo, inventário de leituras pool-diretas pré-flip.
+  5. **Release:** tag `v0.39.0` (ou a versão que o SWE decidir com a 214/215/216
+     já em `dev`) sobre a `main`.
+  6. **Higiene/decisões:** envs de bootstrap fora do Coolify (B5), janela do
+     agregador `if: always()` após B1+B2 (B3), auditoria pull-only preenchida
+     (NC-3) e reconfiguração dos apps Git-source se confirmada (215), pin de
+     cache no validador de deploy (#874).
+

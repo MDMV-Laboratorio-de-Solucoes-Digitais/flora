@@ -163,6 +163,16 @@ def validate_text(filename: str, text: str) -> list[str]:
         )
     if WEBHOOK_IF not in text:
         errors.append(f"{filename}: webhook step must fire on push ({DEPLOY_IF})")
+    # 215 follow-up: manual dispatch must default to deploying, the webhook
+    # step must carry the Coolify bearer token, and curl must fail on HTTP
+    # errors — otherwise an image can publish while the deploy silently
+    # never fires (or fires unauthenticated) and the run stays green.
+    if "default: true" not in text:
+        errors.append(f"{filename}: workflow_dispatch deploy input must default to true")
+    if "secrets.COOLIFY_API_TOKEN" not in text:
+        errors.append(f"{filename}: Coolify API token is missing from the webhook step env")
+    if "curl --fail" not in text:
+        errors.append(f"{filename}: webhook curl must use --fail so HTTP errors fail the step")
 
     found_webhooks = [name for name in sorted(WEBHOOKS) if name in text]
     if found_webhooks != [webhook]:
@@ -189,6 +199,21 @@ def validate_text(filename: str, text: str) -> list[str]:
         errors.append(f"{filename}: continue-on-error makes the deploy step vacuous")
     if "packages: write" not in text:
         errors.append(f"{filename}: packages: write permission is required for GHCR push")
+
+    # 215/874: registry build cache is pinned per image repo so it cannot be
+    # silently removed or retargeted onto a deployable env/SHA tag.
+    repo = tag.split(":", 1)[0]
+    cache_ref = f"ghcr.io/mdmv-laboratorio-de-solucoes-digitais/{repo}:buildcache"
+    if f"cache-from: type=registry,ref={cache_ref}" not in text:
+        errors.append(f"{filename}: registry cache-from ({repo}:buildcache) is missing or retargeted")
+    if f"cache-to: type=registry,ref={cache_ref},mode=max" not in text:
+        errors.append(f"{filename}: registry cache-to ({repo}:buildcache,mode=max) is missing or retargeted")
+    # 887: registry cache export needs the docker-container BuildKit driver;
+    # the runner-default docker driver fails the build without it.
+    if "uses: docker/setup-buildx-action@v3" not in text:
+        errors.append(f"{filename}: docker/setup-buildx-action@v3 step is missing (cache export needs a container driver)")
+    if "driver: docker-container" not in text:
+        errors.append(f"{filename}: buildx driver must be docker-container for registry cache export")
 
     # 181: gate-proof verifier, full history, and ordering before any side effect.
     if "  checks: read" not in text:
@@ -230,6 +255,12 @@ on:
     branches:
       - dev
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Trigger the Coolify webhook after publishing the image"
+        type: boolean
+        required: false
+        default: true
 concurrency:
   group: fixture
   cancel-in-progress: false
@@ -253,9 +284,20 @@ jobs:
         run: echo "::error::COOLIFY_STAGING_API_DEPLOY_WEBHOOK is not configured; refusing a deploy that would silently skip."
       - name: Log in to GHCR
         uses: docker/login-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker-container
+      - name: Build and push linux/arm64 image
+        uses: docker/build-push-action@v6
+        with:
+          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache
+          cache-to: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache,mode=max
       - name: Trigger deploy
         if: ${{ github.event_name == 'push' || inputs.deploy }}
-        run: echo ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging
+        env:
+          API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+        run: echo curl --fail ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging
 """
 
 
@@ -279,12 +321,12 @@ def self_test() -> int:
         "pull_request trigger added": ("  push:\n", "  pull_request:\n"),
         "wrong source branch": ("refs/heads/dev", "refs/heads/main"),
         "webhook skipped on manual dispatch": (
-            "if: ${{ github.event_name == 'push' || inputs.deploy }}\n        run: echo ghcr.io",
-            "if: ${{ github.event_name == 'push' }}\n        run: echo ghcr.io",
+            "if: ${{ github.event_name == 'push' || inputs.deploy }}",
+            "if: ${{ github.event_name == 'push' }}",
         ),
         "webhook skipped on push": (
-            "if: ${{ github.event_name == 'push' || inputs.deploy }}\n        run: echo ghcr.io",
-            "if: ${{ inputs.deploy }}\n        run: echo ghcr.io",
+            "if: ${{ github.event_name == 'push' || inputs.deploy }}",
+            "if: ${{ inputs.deploy }}",
         ),
         "fail-closed step ignores push": (
             "if: ${{ (github.event_name == 'push' || inputs.deploy) && env.DEPLOY_WEBHOOK == '' }}",
@@ -307,8 +349,8 @@ def self_test() -> int:
             "::error::WEBHOOK missing",
         ),
         "mutable latest tag": (
-            "        run: echo ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging",
-            "        run: echo ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:latest",
+            "        run: echo curl --fail ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:staging",
+            "        run: echo curl --fail ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:latest",
         ),
         "foreign environment tag": ("flora:staging", "flora:production"),
         # 181: the four gate-proof mutations named in the approved plan.
@@ -324,6 +366,28 @@ def self_test() -> int:
         "wait pin removed": (" --wait-seconds 1800", ""),
         "checks read removed": ("  checks: read\n", ""),
         "shallow checkout": ("          fetch-depth: 0\n", ""),
+        # 874: build-cache lines are pinned per image repo.
+        "build cache-to removed": (
+            "          cache-to: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache,mode=max\n",
+            "",
+        ),
+        "build cache retargeted to deployable tag": ("flora:buildcache", "flora:staging"),
+        "build cache-from removed": (
+            "          cache-from: type=registry,ref=ghcr.io/mdmv-laboratorio-de-solucoes-digitais/flora:buildcache\n",
+            "",
+        ),
+        "buildx setup removed": (
+            "      - name: Set up Docker Buildx\n        uses: docker/setup-buildx-action@v3\n        with:\n          driver: docker-container\n",
+            "",
+        ),
+        "buildx driver downgraded": ("driver: docker-container", "driver: docker"),
+        # 215 follow-up: dispatch default, bearer token and curl --fail pins.
+        "dispatch deploy default flipped": ("default: true", "default: false"),
+        "coolify api token swapped": (
+            "secrets.COOLIFY_API_TOKEN",
+            "secrets.COOLIFY_OTHER_TOKEN",
+        ),
+        "webhook curl fail flag dropped": ("curl --fail", "curl"),
     }
     for label, change in mutations.items():
         mutated = change(SELF_TEST_BASE) if callable(change) else SELF_TEST_BASE.replace(*change)
