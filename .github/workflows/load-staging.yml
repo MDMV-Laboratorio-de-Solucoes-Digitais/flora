@@ -1,0 +1,58 @@
+name: Load Test — Staging (manual)
+
+# Manual-only load generation (spec 217): runs the fail-closed spec-210
+# harness from a standard GitHub-hosted runner (free for public repos), which
+# is off-box by construction. Production is denied by the harness itself;
+# this workflow never sets ALLOW_PROD_LOAD. A run only counts as load
+# validation when the operator has attested the staging host caps — see
+# scripts/load/README.md ("GitHub Actions generator").
+
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: "Requests/second (1-50)"
+        type: number
+        required: false
+        default: 5
+      duration_secs:
+        description: "Duration in seconds (1-300)"
+        type: number
+        required: false
+        default: 30
+      max_vus:
+        description: "Max virtual users (1-100)"
+        type: number
+        required: false
+        default: 40
+
+concurrency:
+  group: load-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ALLOW_LOAD: "1"
+      FLORA_LOAD_BASE_URL: https://flora-staging.mdmv.qzz.io
+      FLORA_LOAD_TOKEN: ${{ secrets.FLORA_LOAD_TOKEN }}
+      FLORA_LOAD_RATE: ${{ inputs.rate }}
+      FLORA_LOAD_DURATION_SECS: ${{ inputs.duration_secs }}
+      FLORA_LOAD_MAX_VUS: ${{ inputs.max_vus }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - name: Run seed load harness
+        run: scripts/load/run-seed-load.sh
+      - name: Upload k6 results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results
+          path: scripts/load/results/*.json
+          if-no-files-found: warn
