@@ -53,6 +53,7 @@ export type WsEnvelope =
 			type: 'DirectMessageDeleted';
 			payload?: { conversation_id?: string; message?: WsDmMessagePayload };
 	  }
+	| { type: 'ResyncRequired'; payload?: { skipped?: number } }
 	| { type: 'PresenceChanged'; payload?: { user_id?: string; online?: boolean } }
 	| { type: 'Pong'; payload?: Record<string, unknown> }
 	| { type: 'Error'; payload?: { code?: string; message?: string } & Record<string, unknown> }
@@ -126,6 +127,19 @@ export class WsClient {
 	socket: WebSocket | null = null;
 	reconnectAttempts = 0;
 
+	// Shared catch-up used on (re)connect and when the server reports a hub
+	// lag (spec 223): active channel via cursor sync, DMs via listeners.
+	private runCatchup() {
+		if (this.activeChannelId) {
+			void this.syncMissedMessages(this.activeChannelId);
+		}
+		for (const listener of this.dmCatchupListeners) {
+			for (const conversationId of this.dmSubscriptions) {
+				listener(conversationId);
+			}
+		}
+	}
+
 	private clearReconnectTimer() {
 		if (!this.reconnectTimer) {
 			return;
@@ -192,16 +206,11 @@ export class WsClient {
 			logger.info('websocket', 'Connected');
 			if (this.activeChannelId) {
 				this.sendSubscribe(this.activeChannelId);
-				void this.syncMissedMessages(this.activeChannelId);
 			}
 			for (const conversationId of this.dmSubscriptions) {
 				this.sendDmSubscribe(conversationId);
 			}
-			for (const listener of this.dmCatchupListeners) {
-				for (const conversationId of this.dmSubscriptions) {
-					listener(conversationId);
-				}
-			}
+			this.runCatchup();
 		});
 
 		this.socket.addEventListener('message', (event) => {
@@ -367,6 +376,10 @@ export class WsClient {
 				for (const listener of this.presenceListeners) {
 					listener(userId, isOnline);
 				}
+				return;
+			}
+			case 'ResyncRequired': {
+				this.runCatchup();
 				return;
 			}
 			case 'Error': {
