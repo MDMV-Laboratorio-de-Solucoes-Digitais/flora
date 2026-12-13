@@ -566,3 +566,47 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   base = **208 passed / 169 ignored (13 suites)** `[EV]`; contratos DB
   (156 em floors) seguem não executados localmente sem PG.
 
+## Estado verificado — 2026-12-13 (base consolidada; append-only)
+
+- **`[EV]`** Base `dev@a826f7c34a` sincronizada com o remoto (`main@4730f5ac3f`
+  via PR #856 do SWE; consolidação via PR #857), árvore limpa, 0 PRs abertos,
+  0 tags/releases, versão `0.39.0`. Specs 194 (até `213-secdef-prep`), pisos
+  DB 15 legs/**167**, 24 migrações. CI verde em `dev`/`main`; produção
+  `check_endpoints.py` `ok=true` reexecutado hoje.
+- **O que já não bloqueia (feito em código nas specs 209/211/213, nesta base):**
+  fiação `idp_org_id` no callback (claim configurável + membership no DB) e
+  funções `SECURITY DEFINER` pré-tenant com bootstrap de grants — restam as
+  ativações operacionais (abaixo), não a implementação.
+- **Falta para a etapa SEED estar completa, total e definitivamente
+  implementada (checklist de fechamento):**
+  1. **Ativação RLS em runtime** (decisão B2 do SWE registrada 2026-12-12):
+     bootstrap secdef + pool `flora_app NOBYPASSRLS` em staging, canary,
+     então produção. Até lá o isolamento efetivo é aplicacional.
+  2. **Prova com IdP real** (B4 decidida: Zitadel de staging dedicado):
+     provisionar issuer/client/redirect e exercitar callback+claim ponta a
+     ponta; hoje só mock `[EV]`.
+  3. **Carga/OOM reais em 2 vCPU/4 GB** (B7 decidida): usar o harness
+     fail-closed da spec 210 num host Seed-class com gerador off-box;
+     a execução real segue `[NV]`.
+  4. **Verificação operacional final no head definitivo:** contratos DB
+     (**167**) e E2E autenticado reexecutados (hoje o verde é o do CI
+     remoto por PR `[EV gh]`, não reexecução local nesta base).
+  5. **Resíduos de robustez:** quota agregada concorrente, consistência
+     purge storage↔DB, replay WS além do catch-up, hub multi-nó autoritativo.
+  6. **Release real:** tag `v0.39.0` sobre a `main` (B6 decidida; ato SWE) —
+     o `release.yml` exige lockstep dos 6 manifestos + SBOM.
+  7. **Higiene/decisões registradas:** envs de bootstrap fora do Coolify
+     (B5 decidida) e janela do agregador `if: always()` após B1+B2
+     (B1 já executada; B3 agendada).
+- **P1:** import/export avançou (specs 190/198–199/204–206: export de
+  workspace e importação de tarefas); restam documentos completos além das
+  notas, permissões finas/compartilhamento amplo, digest/e-mail e OTLP real.
+- **P2 inalterado/adiado por decisão** (e-mail completo, calls, CRM, canvas,
+  IA/agentes, integrações profundas, paridade Macro; Tauri/mobile ADR-0002).
+- **`[NV]`** Carga real, IdP externo, reexecução local dos 167 contratos DB
+  e do E2E autenticado nesta base, Forgejo além do mirror.
+- **Correção 2026-12-13 (contratos DB):** ver
+  `.specify/validations/214-db-contracts-rerun/evidence.md` — os 167 contratos
+  DB foram reexecutados localmente em PG 18.7 descartável (15/15 legs nos
+  pisos, 0 falhas), fechando a metade DB do item (4); E2E autenticado segue `[NV]`.
+
