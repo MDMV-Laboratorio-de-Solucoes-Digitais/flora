@@ -553,3 +553,31 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   `cargo test --workspace` nesta base concluiu **208 passed / 169 ignored
   (13 suites)** `[EV]` — confirma a cifra da auditoria de hoje mais cedo;
   os 169 ignored não rodam sem PG (não executados aqui).
+
+## Estado verificado — 2026-12-13 (base consolidada `a826f7c`; append-only)
+
+- **`[EV]`** Checkout local `dev@a826f7c34a` **sincronizado** com `github/dev`;
+  `github/main@4730f5ac3f` (PR #856 mergeado pelo SWE em 2026-12-12T23:34:40Z;
+  PR #857 de consolidação mergeado em `dev` às 2026-12-13T00:05:40Z). Árvore
+  limpa; **0 PRs abertos**; sem tags/releases; versão workspace `0.39.0`.
+  Worktrees: 4 (principal limpa; 3 `impl/flora-*` limpas e preservadas).
+- **`[EV]`** Contagens nesta base: specs **194** (máx. `213-secdef-prep`),
+  assessments 184, validations 228, releases 204, bugs 13, ADRs 9, migrações
+  **24**; pisos DB **15 legs / 167** contratos (`FLOORS` em
+  `check_gate_integrity.py`).
+- **`[EV]`** CI: `dev@a826f7c` e `main@4730f5ac` com todos os runs recentes
+  SUCCESS (Rust CI, CI frontend, deploys staging/produção, mirror). Produção:
+  `check_endpoints.py` `ok=true` (7 probes 200), reexecutado em 2026-12-13.
+- **Escopo entregue nas specs 190–213 (já nesta base):** export de workspace,
+  ciclo de vida de senha (troca forçada/voluntária, revogação de sessões na
+  rotação, mapa de sessão expirada, página `/change-password`), eventos de
+  auditoria de auth, importação de tarefas (CSV/atribuição), endurecimento
+  DM (paginação `before`, races catch-up/load-older), harness de carga fail-
+  closed (spec 210), fiação IdP→tenant (spec 209 + hardening 211) e
+  preparação SECURITY DEFINER (spec 213).
+- **Progresso:** mantida a leitura de 02/dez `[INF]` por itens — Seed ~94%,
+  fases 8/13 (~62%), P0 ~90–95%; P1 avançou parcialmente (import/export de
+  tarefas/workspace entregue) sem recontagem fina item a item `[NV]`.
+- **`[NV]`** Execução real de carga/OOM em host Seed-class, IdP externo real,
+  contratos DB/E2E reexecutados localmente nesta base (verde remoto via CI
+  nos heads, `[EV gh]`), e estado do Forgejo além do mirror.
