@@ -14,3 +14,5 @@
 | FR-008 Tier 4 e gates intocados | PASS | nenhum push/tag/secret no diff; validadores verdes; oráculo 170 |
 
 `[NV]` Remote CI no head exato do PR e ACR (tríade); instalação do cog no runner via install-action; primeiro merge real em `main` disparando o prep (ensaio manual via dispatch disponível após o merge em `dev`).
+
+*Errata pós-ACR r1 (2026-12-13): FR-002 aprovada pelo mecanismo errado — o install-action pinado não tem manifest do cocogitto `[EV]`; mecanismo substituído por URL pinada + sha256 (ver converge/evidence). FR-006: o artefato entrega 4+ arquivos, não 3. Revalidação na ACR r2.*
