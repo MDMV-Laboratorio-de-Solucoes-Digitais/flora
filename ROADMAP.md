@@ -778,3 +778,9 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 **Ambiente `[EV]`:** `https://flora.mdmv.com.br/` 200 com landing/CTA absoluto; `https://flora.mdmv.qzz.io/` e staging 302 → `/login`; API health `{"status":"ok","search":false,"messaging":false}`; 4 apps Coolify `running:healthy`, limites 4g/2 CPU, ainda Git-source.
 
 **Progresso `[INF]` (inalterado, sem recontagem item a item):** Seed ~94–96%, fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Os atos abertos são operacionais/humanos, não código pendente.
+
+> **Correção append-only (2026-12-14 ~21:30Z, ACR PR #963 r1):** o título
+> "(5/8) B5 e DNS" desta seção mistura enumerações: "3 de 7" conta **atos
+> operacionais** (flip, B5, DNS, NC-3, IdP, carga, B3); no checklist canônico
+> de 8 itens do `OBJETIVO.md`, B5 mora no **item 7** e DNS no **item 8**. Os
+> fatos são os mesmos nos dois documentos; só os rótulos estavam trocados.
