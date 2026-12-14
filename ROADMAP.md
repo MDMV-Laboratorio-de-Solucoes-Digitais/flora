@@ -787,3 +787,8 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 ## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
 
 - **`[EV]`** Spec 227 (agregadores CI) implementada em revisão: `ci-gate`/`rust-gate` com `if: always()`, oráculo e canários pinando needs+shell dos agregadores (mutações detectadas), workflow de troca de proteção dry-run por default com payload PUT reconstruído e tipado (provado localmente com `gh` fake). Pré-condição do B3 (flip+canário) satisfeita; **a troca dos contextos required em si é a janela seguinte**, separada do merge do código.
+
+## Estado verificado — 2026-12-14 ~22:55Z (janela B3; append-only)
+
+- **`[EV]`** B3 **FECHADO**: contextos required de dev/main trocados para `[ci-gate, rust-gate]` via workflow `branch-protection-switch.yml` (dry-run 49413201936 → apply 49413351299 SUCCESS), verificação independente pela auditoria `--remote` (run 49413432067: `live required contexts match` nos dois branches). Evidência: `.specify/validations/241-b3-window/evidence.md`.
+- **Resta do Seed:** NC-3 (painel Coolify), IdP Zitadel (sem credencial no cofre — reverificado por nomes), carga `[EV]` (sem `docker stats`/host estável, p95 oscilante). Nenhum dos três é código pendente.
