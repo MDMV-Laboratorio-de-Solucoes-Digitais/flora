@@ -755,3 +755,9 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 - **`[EV]`** Sob autorização expressa do SWE, **B5 executado** (4 envs `FLORA_BOOTSTRAP__ADMIN_*` removidas do Flora Web produção; verificado zero restantes) e **DNS/domínio executado** (`flora.mdmv.com.br` A proxied na zona `mdmv.com.br`, resolvendo; segundo domínio adicionado no app via campo `domains`; `https://flora.mdmv.com.br/` 200 com a landing e CTAs absolutos; `https://flora.mdmv.qzz.io/` 302 → `/login`). Detalhe em `.specify/validations/237-seed-ops-window/evidence.md`.
 - **`[EV]`** Bloqueio físico/credencial para os outros 5 atos: flip RLS (API do Coolify sem execute/query/console/command/exec — 404 em GET e POST; sem SSH/host no cofre; Docker local é outro host); NC-3 (pull GHCR `denied` até com token local; sem acesso ao host para validar credencial); IdP (nenhum dotfile/secret Zitadel/OIDC); carga `[EV]` (sem `/stats`; p95 instável); B3 (pré-condição pós-flip não satisfeita). **Não é falta de autorização** — é alcance de rede/credencial.
 - **Checklist SEED — delta:** item 5 (B5) e item 8 (DNS/domínio) **fechados**; itens 1–4, 6–7 seguem pendentes com comandos exatos no evidence. Verificação pós-janela: health 200, ambos os hosts estáveis.
+
+> **Correção append-only (2026-12-14 ~20:00Z, ACR PR #957):** a linha acima
+> chamou "item 8 (DNS/domínio)" ao registrar a leitura consolidada de 7 itens
+> (onde DNS = item 6 e B3 = item 7). No inventário completo do `OBJETIVO.md`
+> (8 itens), DNS/domínio é o item 8 e B5/NC-3/B3 o item 7 — esta é a numeração
+> canônica; o estado factual (B5 + DNS fechados, cinco atos abertos) permanece.
