@@ -784,3 +784,11 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 
 - **`[EV]`** Checklist SEED: **item 5 (B5) e item 8 (DNS/domínio) FECHADOS** por execução direta com tokens do cofre (valores nunca lidos/impressos): envs de bootstrap removidas do Flora Web produção; `flora.mdmv.com.br` criado e servindo a landing 200; raiz qzz.io 302 → /login. Evidência: `.specify/validations/237-seed-ops-window/evidence.md`.
 - **Itens 1 (flip RLS), 2 (IdP), 3 (carga [EV]), 6 (NC-3) e 7 (B3) seguem abertos** por bloqueio físico/credencial (sem exec de DB/host, sem credencial Zitadel, sem `docker stats`, pull GHCR `denied`) — não por falta de autorização. Comandos/passos exatos no evidence para execução pelo SWE no host/painel. B3 depende do flip+canário (Q7).
+
+> **Correção append-only (2026-12-14 ~20:00Z, ACR PR #957):** o parágrafo acima
+> numerou os atos como "item 5 (B5)", "6 (NC-3)", "7 (B3)" e "8 (DNS)" por
+> engano. No inventário de 8 itens deste arquivo, B5/NC-3/B3 pertencem ao
+> **item 7 (Higiência)** e DNS/domínio ao **item 8 (Landing pública)**; o item 5
+> é "Resíduos de robustez" e o 6 é "Release", inalterados. A disposição
+> substancial não muda: fechados = **B5 (item 7) + DNS/domínio (item 8)**;
+> abertos = flip (item 1), IdP (item 2), carga [EV] (item 3), NC-3/B3 (item 7).
