@@ -11,3 +11,7 @@
 | FR-005 runbook segundo domínio | PASS | seção nova em `deploy-coolify-cloudflare.md` §4 (DNS+Coolify como ato do operador) |
 
 `[NV]` CI remoto no head exato do PR e ACR (tríade); DNS/TLS de `flora.mdmv.com.br` e domínio no painel Coolify — atos do operador (NC-1), fora deste PR. E2E Playwright completo não rodado localmente (advisory no CI; localhost intacto por construção + provado no preview).
+
+## Correção pós-ACR r1 (2026-12-14)
+
+Os 2 achados médios (SPA sem guarda; trailing-dot) e os 2 lows (HEAD; hook sem teste) da ACR r1 foram corrigidos e provados — detalhe e comandos em `evidence.md` (seção "Correção pós-ACR r1"). Vereditos FR-001…FR-005 acima seguem válidos e reforçados; `[NV]` inalterado.
