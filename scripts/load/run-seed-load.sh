@@ -49,6 +49,12 @@ done
 #    prefix is shown (031 §5.3 pattern).
 TOKEN="${FLORA_LOAD_TOKEN:-}"
 [ -n "$TOKEN" ] || die "FLORA_LOAD_TOKEN is required (org-scoped bearer token; keep it in env, never echo)."
+# A token carrying CR/LF would split the Authorization header in curl (the
+# preflight could pass on the first line while k6 rejects the value) —
+# refuse whitespace-bearing values outright (ACR bug 227 r1).
+case "$TOKEN" in
+*[[:space:]]*) die "FLORA_LOAD_TOKEN contains whitespace/CR/LF; use the raw token value." ;;
+esac
 FINGERPRINT="$(printf '%s' "$TOKEN" | sha256sum | cut -c1-12)" || die "failed to fingerprint token (sha256sum unavailable?)."
 echo "run-seed-load: target=$BASE_URL rate=$RATE/s duration=${DURATION_SECS}s maxVUs=$MAX_VUS token=sha256:${FINGERPRINT}…"
 
@@ -61,8 +67,14 @@ command -v k6 >/dev/null 2>&1 || die "k6 not found in PATH. Install it on the ge
 # 2026-12-14, run 49322147011: secret minted ~3h earlier, session expired,
 # workspaces checks 0/151 surfaced only in the aggregated k6 summary).
 command -v curl >/dev/null 2>&1 || die "curl not found in PATH (required for the token preflight)."
-PREFLIGHT_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H "Authorization: Bearer $TOKEN" "$BASE_URL/api/v1/workspaces" || true)"
-[ "$PREFLIGHT_CODE" = "200" ] || die "token preflight failed (HTTP ${PREFLIGHT_CODE:-000}); re-mint an org-scoped token (password login -> select-organization) and update FLORA_LOAD_TOKEN."
+# (--disable ignores ~/.curlrc so the preflight follows the same path as k6;
+# the header travels in argv for this one short-lived same-uid call — the
+# response body is discarded and never echoed.)
+PREFLIGHT_CODE="$(curl --disable -s -o /dev/null -w '%{http_code}' --max-time 15 -H "Authorization: Bearer $TOKEN" "$BASE_URL/api/v1/workspaces" || true)"
+case "$PREFLIGHT_CODE" in
+'' | *[!0-9]*) PREFLIGHT_CODE=000 ;;
+esac
+[ "$PREFLIGHT_CODE" = "200" ] || die "token preflight failed (HTTP $PREFLIGHT_CODE); re-mint an org-scoped token (password login -> select-organization) and update FLORA_LOAD_TOKEN."
 echo "run-seed-load: token preflight ok (HTTP 200)"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || die "cannot resolve script directory."
