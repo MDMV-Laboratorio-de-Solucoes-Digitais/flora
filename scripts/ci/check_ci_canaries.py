@@ -168,13 +168,13 @@ def collect(texts: dict[str, str], roadmap: str) -> list[str]:
     aggregator_pins = {
         "ci-gate": (
             ["frontend-build"],
-            ["FRONTEND_BUILD_RESULT", '!= "success"', "exit 1"],
+            ['"$FRONTEND_BUILD_RESULT" != "success"', '!= "success"', "exit 1"],
         ),
         "rust-gate": (
             ["rust-build", "db-tests", "dependency-review"],
             [
-                "RUST_BUILD_RESULT",
-                "DB_TESTS_RESULT",
+                '"$RUST_BUILD_RESULT" != "success"',
+                '"$DB_TESTS_RESULT" != "success"',
                 "DEPENDENCY_REVIEW_RESULT",
                 "pull_request",
                 "success|skipped) ;;",
