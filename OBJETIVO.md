@@ -722,3 +722,8 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
      (NC-1 `[NV]`; o nome não resolvia em 2026-12-13).
   Itens 1–3 e 6–7 inalterados desde a nota de 2026-12-13 noite (flip, IdP,
   carga, tag já publicada e imutabilidade ligada na sessão anterior, NC-3/B5).
+- **`[EV]` (2026-12-14 tarde)** Harness de carga corrigido (bug
+  `load-harness-vu-sizing`): pool de VUs pré-alocado no cap; `dropped=0` nos
+  runs positivos e 133 no controle negativo faminto (thresholds intactos).
+  Item 3 segue `[NV]` como validação: restam a atestação de caps do SWE e a
+  estabilidade do host de staging (p95 oscilou 200→983ms no mesmo dia).
