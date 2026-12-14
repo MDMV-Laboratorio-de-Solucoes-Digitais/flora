@@ -769,3 +769,13 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   predominantemente prova/operacional, não implementação; por isso o Seed só
   é "total e definitivamente implementado" após os 7 atos acima com evidência
   `[EV]` de canary/carga e a configuração de proteção do agregador (B3).
+
+> **Correção append-only (2026-12-14 ~18:55Z, ACR PR #954):** a linha acima
+> ("CI obrigatório verde no head da promoção") foi redigida no instante da
+> auditoria, quando `CI`/`Mirror` já haviam concluído SUCCESS mas `Rust CI`
+> ainda estava `in_progress` — portanto a afirmação completa não era `[EV]` naquele
+> momento. Leitura correta: `CI`/`Mirror` SUCCESS e gates de Rust
+> `in_progress` `[NV]` até a conclusão observada (Rust CI concluiu
+> `completed/success` às ~18:50Z; os dois deploys seguem `in_progress` `[NV]`
+> nesta correção). Nada é reescrito: esta entrada corrige o rótulo da linha
+> anterior conforme a regra de evidência append-only.
