@@ -733,3 +733,39 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   (spec 226) mergeada pelo SWE; INBOX #495 dispositionado `blocked_tier4`
   pela Autonoma (itens 2–6 não executados por ela). Itens 1–3 e 6–8 seguem
   pendentes de atos humanos/SWE como registrados.
+
+## Estado verificado — 2026-12-14 ~18:45Z (auditoria de estado; append-only)
+
+- **`[EV]`** Promoção #953 mergeada pelo SWE às 18:42:41Z (`main@401bc4c88da4`);
+  `dev@249fdccf753a` limpo, 0 PRs abertos, CI obrigatório verde no head da
+  promoção (`CI`/`Mirror` SUCCESS; `Rust CI` ainda em curso `[NV]`). Release
+  `v0.40.0` publicada, tag imutável habilitada no repositório.
+- **`[EV]`** Spec 225 em produção: raiz `302 → /login` em prod e staging, health
+  200. `flora.mdmv.com.br` ainda não resolve (DNS/Traefik pendentes).
+- **Checklist SEED — inventário final desta auditoria:**
+  1. **Flip RLS:** código pronto e ensaiado (214/220/221, probe 14); **falta o
+     ato humano** no Coolify (papéis + `DATABASE_URL flora_app` +
+     `MIGRATION_URL`), staging primeiro com canary, produção só depois.
+  2. **IdP real:** fiação pronta (209/211), Zitadel não provisionado; callback
+     real `[NV]`.
+  3. **Carga/OOM:** harness pronto e endurecido (spec 217 + bugs de VU e de
+     preflight de token); validação 2vCPU/4GB `[NV]` — faltam caps atestados
+     (`docker stats`) e host estável (p95 200→983ms no mesmo dia).
+  4. **Verificação final:** legs DB reexecutadas por ciclo (170 pisos / 15
+     legs, oráculo PASS) + E2E autenticado verde no CI; canary autenticado nos
+     dois ambientes executado na janela de zero/bootstrapped `[EV]`.
+  5. **Resíduos de robustez:** fechados (216, 220–224, purge 222, replay 223,
+     hub 224); janitor de retenção/domain events seguem sem consumidor
+     nomeado — fora do Seed por decisão registrada.
+  6. **Release:** `v0.40.0` publicada (SBOM conferido, imutabilidade ligada);
+     próxima tag depende de promoção futura — ato humano.
+  7. **Higiene:** NC-3, B5, B3 — atos humanos; INBOX #495 à Autonoma foi
+     dispositionado `blocked_tier4` por ela (nenhum item 2–6 executado por
+     agente; fila permanece com o SWE/operador).
+  8. **Landing pública:** código em produção (302 interno); DNS/domínio
+     `flora.mdmv.com.br` pendente (ato humano no Cloudflare/Coolify).
+- **Leitura `[INF]`:** percentual herdado (Seed ~94–96%, fases 8/13 ≈ 62%, P0
+  ~90–95%, P1 ~25–30%, P2 0%) sem recontagem item a item. O que "falta" é
+  predominantemente prova/operacional, não implementação; por isso o Seed só
+  é "total e definitivamente implementado" após os 7 atos acima com evidência
+  `[EV]` de canary/carga e a configuração de proteção do agregador (B3).
