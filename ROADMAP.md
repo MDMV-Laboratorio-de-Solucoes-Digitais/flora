@@ -761,3 +761,8 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 > (onde DNS = item 6 e B3 = item 7). No inventário completo do `OBJETIVO.md`
 > (8 itens), DNS/domínio é o item 8 e B5/NC-3/B3 o item 7 — esta é a numeração
 > canônica; o estado factual (B5 + DNS fechados, cinco atos abertos) permanece.
+
+## Estado verificado — 2026-12-14 ~21:00Z (flip RLS; append-only)
+
+- **`[EV]`** Item 1 do checklist Seed **FECHADO**: script de papéis executado pelo SWE nos bancos reset de staging e produção; envs `DATABASE_URL`→`flora_app` + `FLORA_DATABASE__MIGRATION_URL` aplicadas nas duas APIs via API do Coolify; deploys oficiais SUCCESS (runs 49387825367 / 49388493296); `/health/ready` 200; canary autenticado verde nos dois ambientes (login, org, select-org rotacionando, workspaces/tasks/channels/files 200). Detalhe: `.specify/validations/239-rls-flip/evidence.md`.
+- **`[EV]`** B5 e DNS/domínio (itens do checklist) seguem fechados desde 19:4xZ; NC-3 não é configurável pela API do Coolify (`build_pack` de imagem e campos de registry rejeitados — painel do operador); IdP sem credencial no cofre; carga `[EV]` sem `docker stats`.
