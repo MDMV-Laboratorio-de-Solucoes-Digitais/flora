@@ -1,9 +1,10 @@
 name: Coolify Inventory (read-only diagnosis)
 
-# One-off operational diagnosis (spec 226 NC-3): lists Coolify applications
-# and services structure WITHOUT printing any secret value. The API token
-# stays inside the runner env (secrets.COOLIFY_API_TOKEN); output is
-# filtered with jq to names/structure/limits fields only. Manual only.
+# One-off operational diagnosis (spec 226 NC-3): lists Coolify applications,
+# services, databases and recent deployments structure WITHOUT printing any
+# secret value. The API token stays inside the runner env
+# (secrets.COOLIFY_API_TOKEN); output is filtered with jq to
+# names/structure/limits fields only. Manual only.
 
 on:
   workflow_dispatch:
@@ -46,3 +47,19 @@ jobs:
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/databases" \
             | jq -r '.[] | [.name, .status // ""] | @tsv' || echo "WARN: databases list unavailable"
+      # Spec 226: deploy queue visibility without opening the panel. The
+      # GitHub-side webhook success only proves dispatch; the server-side
+      # Git-source rebuilds queue serially (see .specify/bugs/prod-deploy-queue/).
+      # Whitelist only: app name, status, short commit, timestamps — never
+      # commit messages, logs or any secret-bearing field. take=100 bounds the
+      # global newest-first window before the Flora filter runs. Per-row type
+      # guards keep one malformed row from discarding the whole section.
+      - name: List recent deployments (structure only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== deployments =="
+          curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_BASE_URL/api/v1/deployments?take=100" \
+            | jq -r '[.[] | select((.application_name // "") | if type == "string" then test("^Flora"; "i") else false end) | [.application_name, (.status // ""), ((.commit // "") | if type == "string" then .[0:12] else "" end), (.created_at // ""), (.finished_at // "")] | map(if type == "string" then . else "" end) | @tsv] | .[]' || echo "WARN: deployments list unavailable"
