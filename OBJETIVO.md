@@ -792,3 +792,7 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 > é "Resíduos de robustez" e o 6 é "Release", inalterados. A disposição
 > substancial não muda: fechados = **B5 (item 7) + DNS/domínio (item 8)**;
 > abertos = flip (item 1), IdP (item 2), carga [EV] (item 3), NC-3/B3 (item 7).
+
+## Estado verificado — 2026-12-14 ~21:00Z (flip RLS; append-only)
+
+- **`[EV]`** Item 1 (flip RLS) **FECHADO** nos dois ambientes, com canary autenticado verde sob FORCE RLS — ver `.specify/validations/239-rls-flip/evidence.md`. Itens 4 (B5) e 8 (DNS/domínio) já fechados. Item 7 (NC-3, B3): NC-3 depende do painel do Coolify (API rejeita troca de build_pack/registry); B3 agora tem pré-condição satisfeita. Itens 2 (IdP Zitadel) e 3 (carga `[EV]`) seguem sem credencial/atestacao de caps no host.
