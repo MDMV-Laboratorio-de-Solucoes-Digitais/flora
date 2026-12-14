@@ -17,7 +17,9 @@ export const INTERNAL_LOGIN_URL = 'https://flora.mdmv.qzz.io/login';
 const INTERNAL_HOST_SUFFIX = '.mdmv.qzz.io';
 
 function normalize(hostname: string): string {
-	return hostname.trim().toLowerCase();
+	// Ponto final de FQDN (`flora.mdmv.qzz.io.`) é forma válida preservada por
+	// `URL.hostname` — sem removê-lo os predicados falham em silêncio (ACR 225 r1).
+	return hostname.trim().toLowerCase().replace(/\.$/, '');
 }
 
 /** Host interno de trabalho: subdomínio de `mdmv.qzz.io` (apex excluído). */
