@@ -14,7 +14,9 @@
 	// hook do servidor — sem esta guarda a landing renderizaria no host interno.
 	$effect(() => {
 		const target = rootRedirectTarget(location.hostname, location.pathname);
-		if (target !== null) location.assign(target);
+		// replace (não assign): espelha o 302 do servidor e não deixa a entrada
+		// `/` armadilhada no histórico contra o botão Voltar (ACR 225 r2).
+		if (target !== null) location.replace(target);
 	});
 </script>
 
