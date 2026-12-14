@@ -16,3 +16,11 @@ Roadmap: `test-roadmap.md`. Diff de código: 5 arquivos (helper+hook novos, Site
 | 5 oráculo | `gate-integrity: PASS` — 15 legs / 170 pisos intactos | PASS |
 
 Nota: `POST /` com Host falsificado responde 403 do CSRF do próprio SvelteKit (sem Origin) — comportamento pré-existente do framework, fora do hook (que só intercepta GET); não é regressão desta spec.
+
+## Correção pós-ACR r1 (2026-12-14, append-only)
+
+ACR independente (contexto limpo) no head `eecfc6eb69`: **CORRECT**, sem critical/high; 2 médios + 2 lows determinísticos corrigidos em cima:
+- SPA para `/` escapava do hook → guarda client-side na rota marketing; prova browser: login → "Voltar ao início" → `FINAL_URL=/login`, `SHOWS_LOGIN_WELCOME=true`, `SHOWS_LANDING_H1=false` (Chromium headless, `--host-resolver-rules`, build do worktree).
+- Trailing-dot FQDN → `normalize()` + teste; provas curl: `Host: flora.mdmv.qzz.io.` `/` → 302; `Host: flora.mdmv.com.br.` → CTAs absolutos (2×).
+- HEAD → hook GET+HEAD; prova: `curl -I` interno → `302 location: /login`.
+- Teste do hook: `hooksServer.test.ts` 6 casos + trailing-dot no helper = 15 testes verdes nos 2 arquivos; `check` 0/0 e `lint` limpos após os fixes. Suíte completa do projeto `server` re-rodada no head final antes do push.
