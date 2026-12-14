@@ -25,18 +25,32 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 # Exact check names installed as required status checks on dev/main (ADR-0003).
+# 227 (B3): one aggregator context per workflow; workers remain validated
+# below through JOB_CHECKS so no gate loses coverage in the switch.
 REQUIRED = {
+    "ci-gate": "ci.yml",
+    "rust-gate": "rust.yml",
+}
+
+# Worker jobs whose presence/vacuity the oracle always validates, plus the
+# aggregators above.
+JOB_CHECKS = {
     "frontend-build": "ci.yml",
     "rust-build": "rust.yml",
     "db-tests": "rust.yml",
     "dependency-review": "rust.yml",
+    "ci-gate": "ci.yml",
+    "rust-gate": "rust.yml",
 }
 
-# The only allowed job-level `if:` on a required check: PR-only dependency review.
+# The only allowed job-level `if:` values: PR-only dependency review, and the
+# B3 aggregators (always() so a failed worker still reports a conclusion).
 # A skipped required check counts as success on GitHub; every other skip is a
 # vacuous gate. Keep this allowlist as narrow as possible and justify changes in ADR-0003.
 ALLOWED_JOB_IF = {
     "dependency-review": "if: github.event_name == 'pull_request'",
+    "ci-gate": "if: always()",
+    "rust-gate": "if: always()",
 }
 
 FLOORS = {
@@ -74,6 +88,56 @@ def _jobs(text: str) -> dict[str, list[str]]:
     return out
 
 
+# 227 (B3): aggregator jobs are pinned by exact needs plus their verdict
+# shell needles, so dropping a worker from needs or neutering the shell
+# (e.g. exit 0) fails this oracle instead of silently passing merges later.
+AGGREGATOR_PINS = {
+    "ci-gate": (
+        ["frontend-build"],
+        ['"$FRONTEND_BUILD_RESULT" != "success"', '!= "success"', "exit 1"],
+    ),
+    "rust-gate": (
+        ["rust-build", "db-tests", "dependency-review"],
+        [
+            '"$RUST_BUILD_RESULT" != "success"',
+            '"$DB_TESTS_RESULT" != "success"',
+            "DEPENDENCY_REVIEW_RESULT",
+            "pull_request",
+            "success|skipped) ;;",
+            "fail=1",
+            'exit "$fail"', 
+        ],
+    ),
+}
+
+
+def _needs_items(block: list[str]) -> list[str]:
+    items: list[str] = []
+    index = 0
+    while index < len(block):
+        stripped = block[index].strip()
+        if stripped.startswith("#") or not stripped.startswith("needs:"):
+            index += 1
+            continue
+        rest = stripped.removeprefix("needs:").strip()
+        if rest:
+            items.extend(re.findall(r"[A-Za-z0-9_-]+", rest))
+            index += 1
+            continue
+        index += 1
+        while index < len(block):
+            item = block[index].strip()
+            if item.startswith("#") or not item:
+                index += 1
+                continue
+            if item.startswith("- "):
+                items.append(item[2:].split("#", 1)[0].strip().strip("\"'"))
+                index += 1
+                continue
+            break
+    return items
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--remote", action="store_true", help="also compare live branch protection via gh")
@@ -83,14 +147,14 @@ def main(argv: list[str] | None = None) -> int:
     checks: list[str] = []
 
     texts: dict[str, str] = {}
-    for name in sorted({*REQUIRED.values(), "ci.yml", "rust.yml"}):
+    for name in sorted({*JOB_CHECKS.values(), "ci.yml", "rust.yml"}):
         path = WORKFLOWS / name
         if not path.is_file():
             failures.append(f"missing workflow: {name}")
             continue
         texts[name] = path.read_text(encoding="utf-8")
 
-    for check, filename in REQUIRED.items():
+    for check, filename in JOB_CHECKS.items():
         if filename not in texts:
             continue
         jobs = _jobs(texts[filename])
@@ -111,6 +175,17 @@ def main(argv: list[str] | None = None) -> int:
                 failures.append(f"{filename}:{check}: unexpected job-level if: {line!r}")
         if allowed and not job_ifs:
             failures.append(f"{filename}:{check}: expected the documented PR-only if: is gone")
+        pin = AGGREGATOR_PINS.get(check)
+        if pin is not None:
+            expected_needs, needles = pin
+            if _needs_items(block) != expected_needs:
+                failures.append(
+                    f"{filename}:{check}: aggregator needs {_needs_items(block)} != {expected_needs}"
+                )
+            joined = "\n".join(block)
+            for needle in needles:
+                if needle not in joined:
+                    failures.append(f"{filename}:{check}: aggregator logic missing {needle!r}")
         checks.append(f"job {check} present and non-vacuous")
 
     # Workflow-level path filters leave required checks PENDING on other pushes.

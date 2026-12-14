@@ -812,3 +812,6 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 > IdP, carga, B3), distinta da numeração do checklist — fechados nessa
 > enumeração: flip + B5 + DNS. Nenhum estado factual muda: itens 2 (IdP), 3
 > (carga [EV]) e 7 (NC-3, B3) seguem abertos; 1, 7-parcial (B5) e 8 fechados.
+## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
+
+- **`[EV]`** Item 7/B3: metade de código pronta (spec 227 em revisão) — agregadores e validadores verdes localmente; a troca dos contextos required para `[ci-gate, rust-gate]` permanece como janela posterior ao merge + prova em canário, com dry-run arquivado. Não confundir com B3 fechado.

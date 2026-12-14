@@ -784,3 +784,6 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 > operacionais** (flip, B5, DNS, NC-3, IdP, carga, B3); no checklist canônico
 > de 8 itens do `OBJETIVO.md`, B5 mora no **item 7** e DNS no **item 8**. Os
 > fatos são os mesmos nos dois documentos; só os rótulos estavam trocados.
+## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
+
+- **`[EV]`** Spec 227 (agregadores CI) implementada em revisão: `ci-gate`/`rust-gate` com `if: always()`, oráculo e canários pinando needs+shell dos agregadores (mutações detectadas), workflow de troca de proteção dry-run por default com payload PUT reconstruído e tipado (provado localmente com `gh` fake). Pré-condição do B3 (flip+canário) satisfeita; **a troca dos contextos required em si é a janela seguinte**, separada do merge do código.
