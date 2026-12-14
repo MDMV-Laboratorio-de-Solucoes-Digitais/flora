@@ -88,6 +88,56 @@ def _jobs(text: str) -> dict[str, list[str]]:
     return out
 
 
+# 227 (B3): aggregator jobs are pinned by exact needs plus their verdict
+# shell needles, so dropping a worker from needs or neutering the shell
+# (e.g. exit 0) fails this oracle instead of silently passing merges later.
+AGGREGATOR_PINS = {
+    "ci-gate": (
+        ["frontend-build"],
+        ["FRONTEND_BUILD_RESULT", '!= "success"', "exit 1"],
+    ),
+    "rust-gate": (
+        ["rust-build", "db-tests", "dependency-review"],
+        [
+            "RUST_BUILD_RESULT",
+            "DB_TESTS_RESULT",
+            "DEPENDENCY_REVIEW_RESULT",
+            "pull_request",
+            "success|skipped) ;;",
+            "fail=1",
+            'exit "$fail"', 
+        ],
+    ),
+}
+
+
+def _needs_items(block: list[str]) -> list[str]:
+    items: list[str] = []
+    index = 0
+    while index < len(block):
+        stripped = block[index].strip()
+        if stripped.startswith("#") or not stripped.startswith("needs:"):
+            index += 1
+            continue
+        rest = stripped.removeprefix("needs:").strip()
+        if rest:
+            items.extend(re.findall(r"[A-Za-z0-9_-]+", rest))
+            index += 1
+            continue
+        index += 1
+        while index < len(block):
+            item = block[index].strip()
+            if item.startswith("#") or not item:
+                index += 1
+                continue
+            if item.startswith("- "):
+                items.append(item[2:].split("#", 1)[0].strip().strip("\"'"))
+                index += 1
+                continue
+            break
+    return items
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--remote", action="store_true", help="also compare live branch protection via gh")
@@ -125,6 +175,17 @@ def main(argv: list[str] | None = None) -> int:
                 failures.append(f"{filename}:{check}: unexpected job-level if: {line!r}")
         if allowed and not job_ifs:
             failures.append(f"{filename}:{check}: expected the documented PR-only if: is gone")
+        pin = AGGREGATOR_PINS.get(check)
+        if pin is not None:
+            expected_needs, needles = pin
+            if _needs_items(block) != expected_needs:
+                failures.append(
+                    f"{filename}:{check}: aggregator needs {_needs_items(block)} != {expected_needs}"
+                )
+            joined = "\n".join(block)
+            for needle in needles:
+                if needle not in joined:
+                    failures.append(f"{filename}:{check}: aggregator logic missing {needle!r}")
         checks.append(f"job {check} present and non-vacuous")
 
     # Workflow-level path filters leave required checks PENDING on other pushes.
