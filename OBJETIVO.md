@@ -796,3 +796,7 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 ## Estado verificado — 2026-12-14 ~21:00Z (flip RLS; append-only)
 
 - **`[EV]`** Item 1 (flip RLS) **FECHADO** nos dois ambientes, com canary autenticado verde sob FORCE RLS — ver `.specify/validations/239-rls-flip/evidence.md`. Itens 4 (B5) e 8 (DNS/domínio) já fechados. Item 7 (NC-3, B3): NC-3 depende do painel do Coolify (API rejeita troca de build_pack/registry); B3 agora tem pré-condição satisfeita. Itens 2 (IdP Zitadel) e 3 (carga `[EV]`) seguem sem credencial/atestacao de caps no host.
+
+## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
+
+- **`[EV]`** Item 7/B3: metade de código pronta (spec 227 em revisão) — agregadores e validadores verdes localmente; a troca dos contextos required para `[ci-gate, rust-gate]` permanece como janela posterior ao merge + prova em canário, com dry-run arquivado. Não confundir com B3 fechado.
