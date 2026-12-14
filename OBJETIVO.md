@@ -815,3 +815,7 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 ## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
 
 - **`[EV]`** Item 7/B3: metade de código pronta (spec 227 em revisão) — agregadores e validadores verdes localmente; a troca dos contextos required para `[ci-gate, rust-gate]` permanece como janela posterior ao merge + prova em canário, com dry-run arquivado. Não confundir com B3 fechado.
+
+## Estado verificado — 2026-12-14 ~22:55Z (janela B3; append-only)
+
+- **`[EV]`** Item 7/B3 **FECHADO**: proteção agora exige `[ci-gate, rust-gate]` em dev e main (apply 49413351299; auditoria remota 49413432067 PASS nos dois). Checklist Seed: **4 de 7 atos fechados** (flip RLS, B5, DNS/domínio, B3). Abertos: item 2 (Zitadel — sem credencial no cofre), item 3 (carga `[EV]` — sem `docker stats`/host estável), item 7/NC-3 (troca de fonte só pelo painel do Coolify).
