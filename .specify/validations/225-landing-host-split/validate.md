@@ -15,3 +15,4 @@
 ## Correção pós-ACR r1 (2026-12-14)
 
 Os 2 achados médios (SPA sem guarda; trailing-dot) e os 2 lows (HEAD; hook sem teste) da ACR r1 foram corrigidos e provados — detalhe e comandos em `evidence.md` (seção "Correção pós-ACR r1"). Vereditos FR-001…FR-005 acima seguem válidos e reforçados; `[NV]` inalterado.
+- Pós-ACR r2: low do histórico corrigido (`location.replace`) e re-provado; veredito inalterado.
