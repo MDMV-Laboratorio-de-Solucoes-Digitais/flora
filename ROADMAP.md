@@ -706,3 +706,46 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 - **Progresso `[INF]`:** inalterado; o gargalo do Seed segue operacional
   (flip, DNS, NC-3/B5, caps da carga) — agora explicitamente Tier-4 humano
   também na Autonoma.
+
+## Estado verificado — 2026-12-14 ~18:45Z (auditoria de estado; append-only)
+
+**Inventário ao vivo `[EV]`:** `main@401bc4c88da4` (SWE mergeou a promoção #953 às
+18:42:41Z), `dev@249fdccf753a` limpo e sincronizado com `github/dev`; **0 PRs
+abertos** no GitHub; topologia `main` à frente de `dev` por 1 commit (merge da
+promoção #953) — reconciliação `main→dev` ainda pendente, padrão pós-promoção.
+Worktrees `impl/*` (3) preservadas; branch local `docs/hitl-proof-20261214`
+(base `c3f75d2f6`) e `chore/190-holdout-promotion`/`visual/154-157` não
+reconhecidas como desta sessão — intocadas, sem evidência de posse para herdar.
+Stash vazio. Release `v0.40.0` publicada (tag `32ed39283…` → commit
+`1a9ec91b65`); release Prep do merge #953 rodou SUCCESS (draft, tag humano).
+CI em `main` no head da promoção: `CI` e `Mirror` SUCCESS; `Rust CI` e os dois
+deploys ainda `in_progress` no momento da auditoria `[EV]` (conclusão `[NV]`).
+
+**Contagens `[EV]`:** specs **206**, migrações 26, assessments 195, validations
+248, releases 215, bugs 19, ADRs 9, pisos 15/**170** (oráculo PASS no ciclo 226).
+
+**Ambiente `[EV]`:** produção `https://flora-api.mdmv.qzz.io/health` 200 e
+`https://flora.mdmv.qzz.io/` **302 → /login** (spec 225 efetiva desde 16:56Z);
+staging `https://flora-staging-web.mdmv.qzz.io/` 302 → /login;
+`flora.mdmv.com.br` **não resolve** (DNS/Coolify pendentes). Inventário
+Coolify (16:20Z): 4 apps `running:healthy`, ainda Git-source; limites 4g/2
+CPU aplicados via API.
+
+**Progresso `[INF]` (leitura herdada, sem recontagem item a item):** Seed
+~94–96% dos itens declarados; fases 0–12: **8/13 (~62%)**; P0 ~90–95%;
+P1 ~25–30%; P2 ~0% (adiado por decisão). O percentual segue `[INF]` porque a
+maior parte do que falta é ato operacional/Tier-4, não código pendente.
+
+**Leitura consolidada do que falta para o Seed "total e definitivo" `[EV]`+
+`[INF]`:** (1) flip RLS (código pronto em 214/220/221; envs `flora_app` +
+`MIGRATION_URL` e script de papéis nos bancos reset — ato humano no Coolify);
+(2) IdP real Zitadel (fiação 209/211 pronta, credenciais não depositadas —
+`[NV]`); (3) carga/OOM em 2vCPU/4GB `[NV]` — harness corrigido (VU + preflight
+de token), faltam caps atestados por `docker stats` e host estável (p95
+oscilou 200→983ms em staging); (4) NC-3 pull-only GHCR nos 4 apps (ato humano,
+pull de prova primeiro); (5) B5 remover `FLORA_BOOTSTRAP__ADMIN_*` do Flora Web
+produção; (6) DNS/domínio `flora.mdmv.com.br`; (7) agregador único `if:
+always()` (B3) pós-flip/canário verde. Os itens 1–6 também foram delegados à
+Autonoma via INBOX PR #495 (Forgejo), que os dispositionou como
+`blocked_tier4` — constituição dela também proíbe deploy/mutação em produção;
+a fila é humana/SWE, confirmado por ela sem uso de valores de token.
