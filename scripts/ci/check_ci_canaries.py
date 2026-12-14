@@ -30,6 +30,13 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 ROADMAP = ROOT / "ROADMAP.md"
 
 REQUIRED_BY_FILE = {
+    "rust.yml": ("rust-gate",),
+    "ci.yml": ("ci-gate",),
+}
+# 227 (B3): workers keep full canary validation even after becoming
+# non-required aggregator inputs; REQUIRED_BY_FILE above names only the
+# protection contexts.
+WORKER_BY_FILE = {
     "rust.yml": ("rust-build", "db-tests", "dependency-review"),
     "ci.yml": ("frontend-build",),
 }
@@ -39,6 +46,8 @@ ADVISORY_EXPECTED_TOKENS = {
 }
 ALLOWED_REQUIRED_IF = {
     "dependency-review": "if: github.event_name == 'pull_request'",
+    "ci-gate": "if: always()",
+    "rust-gate": "if: always()",
 }
 CACHE_KEY_BY_JOB = {
     "rust-build": "flora-rust-build",
@@ -127,7 +136,12 @@ def collect(texts: dict[str, str], roadmap: str) -> list[str]:
     failures: list[str] = []
     jobs_by_file = {name: parse_jobs(text) for name, text in texts.items()}
 
-    for filename, required in REQUIRED_BY_FILE.items():
+    validated_by_file: dict[str, tuple[str, ...]] = {}
+    for source in (REQUIRED_BY_FILE, WORKER_BY_FILE):
+        for filename, jobs in source.items():
+            validated_by_file[filename] = validated_by_file.get(filename, ()) + jobs
+
+    for filename, required in validated_by_file.items():
         jobs = jobs_by_file.get(filename, {})
         for job in required:
             block = jobs.get(job)
