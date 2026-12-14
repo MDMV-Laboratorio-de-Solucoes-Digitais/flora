@@ -2,15 +2,15 @@ name: Branch Protection Switch (B3, dispatch only)
 
 # 227 (B3): switch the required status contexts on dev/main from the four
 # worker checks to the two aggregators (ci-gate, rust-gate). Dry-run by
-# default: prints the live contexts and the desired ones without mutating
-# anything. Applying (apply=true) PUTs the full protection object back with
-# only required_status_checks.contexts changed; every other setting is
-# preserved from the live GET. The PAT stays in GH_TOKEN env only.
+# default: builds and prints both PUT payloads without mutating anything.
+# Applying (apply=true) preflights both branches first, then PUTs both and
+# verifies (scripts/ci/branch_protection_switch.py). The PAT stays in the
+# step env (GH_TOKEN) only.
 on:
   workflow_dispatch:
     inputs:
       apply:
-        description: "Apply the switch (false = dry-run diff only)"
+        description: "Apply the switch (false = dry-run payloads only)"
         type: boolean
         required: false
         default: false
@@ -22,25 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - name: Show or apply required-context switch
         env:
           GH_TOKEN: ${{ secrets.FLORA_BRANCH_PROTECTION_TOKEN }}
           APPLY: ${{ inputs.apply }}
-        run: |
-          set -euo pipefail
-          for branch in dev main; do
-            echo "== $branch =="
-            live="$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch/protection" --jq '.required_status_checks.contexts | join(",")')"
-            echo "live contexts:   $live"
-            echo "desired contexts: ci-gate,rust-gate"
-            if [ "$APPLY" != "true" ]; then
-              echo "dry-run: no change applied (dispatch again with apply=true in the switch window)"
-              continue
-            fi
-            gh api "repos/$GITHUB_REPOSITORY/branches/$branch/protection" \
-              --jq '{required_status_checks:{strict:.required_status_checks.strict,contexts:["ci-gate","rust-gate"]},enforce_admins,required_pull_request_reviews,restrictions,required_conversation_resolution,required_linear_history,allow_force_pushes,allow_deletions,block_creations,required_signatures}' \
-              > /tmp/opencode-protection.json
-            gh api -X PUT "repos/$GITHUB_REPOSITORY/branches/$branch/protection" --input /tmp/opencode-protection.json >/dev/null
-            echo "applied. contexts now:"
-            gh api "repos/$GITHUB_REPOSITORY/branches/$branch/protection" --jq '.required_status_checks.contexts | join(",")'
-          done
+        run: python3 scripts/ci/branch_protection_switch.py
