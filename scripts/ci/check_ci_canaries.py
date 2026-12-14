@@ -163,6 +163,40 @@ def collect(texts: dict[str, str], roadmap: str) -> list[str]:
                     failures.append(f"{filename}:{job}: required job has continue-on-error")
                     break
 
+    # 227 (B3): pin aggregator needs and verdict shell so dropping a worker
+    # or neutering the exit logic is caught here (self-test mutations below).
+    aggregator_pins = {
+        "ci-gate": (
+            ["frontend-build"],
+            ["FRONTEND_BUILD_RESULT", '!= "success"', "exit 1"],
+        ),
+        "rust-gate": (
+            ["rust-build", "db-tests", "dependency-review"],
+            [
+                "RUST_BUILD_RESULT",
+                "DB_TESTS_RESULT",
+                "DEPENDENCY_REVIEW_RESULT",
+                "pull_request",
+                "success|skipped) ;;",
+                "fail=1",
+                'exit "$fail"', 
+            ],
+        ),
+    }
+    for filename, jobs in jobs_by_file.items():
+        for job, (expected_needs, needles) in aggregator_pins.items():
+            block = jobs.get(job)
+            if block is None:
+                continue
+            if needs_items(block) != expected_needs:
+                failures.append(
+                    f"{filename}:{job}: aggregator needs {needs_items(block)} != {expected_needs}"
+                )
+            joined = "\n".join(block)
+            for needle in needles:
+                if needle not in joined:
+                    failures.append(f"{filename}:{job}: aggregator logic missing {needle!r}")
+
     rust_jobs = jobs_by_file.get("rust.yml", {})
     for job, tokens in ADVISORY_EXPECTED_TOKENS.items():
         block = rust_jobs.get(job)
@@ -300,6 +334,35 @@ def self_test(texts: dict[str, str], roadmap: str) -> int:
     mutated(
         "advisory needs removed (supply-chain-vet)",
         head + sep + tail.replace("    needs: changes\n", "", 1),
+    )
+    mutated(
+        "rust-gate needs dropped db-tests (227)",
+        rust.replace(
+            "needs: [rust-build, db-tests, dependency-review]",
+            "needs: [rust-build, dependency-review]",
+            1,
+        ),
+    )
+    mutations.append(
+        (
+            "ci-gate shell neutered to exit 0 (227)",
+            {
+                "rust.yml": rust,
+                "ci.yml": ci.replace(
+                    'echo "::error::frontend-build result: $FRONTEND_BUILD_RESULT"\n            exit 1',
+                    'echo "::error::frontend-build result: $FRONTEND_BUILD_RESULT"\n            exit 0',
+                    1,
+                ),
+            },
+        )
+    )
+    mutated(
+        "rust-gate dependency-review failure accepted (227)",
+        rust.replace(
+            'case "$DEPENDENCY_REVIEW_RESULT" in\n              success|skipped) ;;',
+            'case "$DEPENDENCY_REVIEW_RESULT" in\n              success|skipped|failure) ;;',
+            1,
+        ),
     )
 
     failures = 0
