@@ -796,3 +796,10 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 ## Estado verificado — 2026-12-14 ~21:00Z (flip RLS; append-only)
 
 - **`[EV]`** Item 1 (flip RLS) **FECHADO** nos dois ambientes, com canary autenticado verde sob FORCE RLS — ver `.specify/validations/239-rls-flip/evidence.md`. Itens 4 (B5) e 8 (DNS/domínio) já fechados. Item 7 (NC-3, B3): NC-3 depende do painel do Coolify (API rejeita troca de build_pack/registry); B3 agora tem pré-condição satisfeita. Itens 2 (IdP Zitadel) e 3 (carga `[EV]`) seguem sem credencial/atestacao de caps no host.
+
+## Estado verificado — 2026-12-14 ~21:10Z (auditoria pós-flip; append-only)
+
+- **`[EV]`** Checklist SEED agora com **3 de 7 atos fechados**: item 1 (flip RLS nos dois ambientes, canary verde — `.specify/validations/239-rls-flip/evidence.md`), item 7/B5 (envs de bootstrap removidas) e item 8 (domínio público `flora.mdmv.com.br` servindo a landing, CTAs absolutos; raiz qzz.io 302).
+- **`[EV]`** Ambos os ambientes `running:healthy`, health ok, limites 4g/2 CPU aplicados; apps ainda Git-source (NC-3 não executável pela API).
+- **Faltam `[NV]`/atos humanos:** item 2 (Zitadel: nenhuma credencial no cofre), item 3 (carga `[EV]`: faltam `docker stats` + host estável), item 6 (NC-3: troca de fonte só no painel do Coolify, após validar pull GHCR), item 7/B3 (agregador `if: always()` + troca do contexto required — pré-condição satisfeita). Item 7/NC-3 e B3 pertencem ao item 7 do inventário; a grafia "Higiência" em correção anterior é typo de "Higiene" `[INF]`.
+- **`[EV]`** Único PR aberto #962 (promoção do registro do flip) está UNSTABLE apenas por check advisory de deploy (timeout de webhook); todos os required PASS. Nenhum gate foi enfraquecido.
