@@ -1,6 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { ExternalLink } from '@lucide/svelte';
+
+	import { loginHref } from '$lib/hostRouting';
+
 	import FloraMark from './FloraMark.svelte';
+
+	const loginUrl = $derived(loginHref(page.url.hostname));
 
 	type FooterLink = {
 		label: string;
@@ -14,7 +20,7 @@
 	const tiMailto =
 		'mailto:contato@mdmv.com.br?subject=Flora%20Workspace%20-%20resumo%20para%20o%20TI&body=Ol%C3%A1%2C%0A%0AEstou%20avaliando%20o%20Flora%20Workspace%2C%20da%20MDMV.%20A%20ideia%20%C3%A9%20reunir%20conversas%2C%20tarefas%2C%20arquivos%20e%20busca%20em%20um%20s%C3%B3%20lugar%2C%20instalado%20no%20nosso%20ambiente.%0A%0APodemos%20conversar%20sobre%20uma%20avalia%C3%A7%C3%A3o%3F%0A%0AObrigado.';
 
-	const columns: { title: string; links: FooterLink[] }[] = [
+	const columns: { title: string; links: FooterLink[] }[] = $derived([
 		{
 			title: 'Solução',
 			links: [
@@ -31,7 +37,7 @@
 				{ label: 'Falar com a MDMV', href: contactUrl, external: true },
 				{ label: 'Prefere e-mail?', href: mdmvMailto },
 				{ label: 'Enviar resumo para o TI', href: tiMailto },
-				{ label: 'Entrar', href: '/login' }
+				{ label: 'Entrar', href: loginUrl }
 			]
 		},
 		{
@@ -44,7 +50,7 @@
 				{ label: 'Arquitetura', href: `${repo}/tree/main/docs/adr`, external: true }
 			]
 		}
-	];
+	]);
 
 	const focusRing =
 		'focus-visible:ring-2 focus-visible:ring-sprout focus-visible:ring-offset-2 focus-visible:ring-offset-forest focus-visible:outline-none';

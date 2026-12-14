@@ -81,6 +81,16 @@ Zona `mdmv.qzz.io`. Registro criado: `flora-staging-web.mdmv.qzz.io` é CNAME pr
 
 Manter `flora-api` e `flora-staging` em origens separadas da web; confirmar que o preflight retorna `access-control-allow-origin` exatamente igual à origem (sem `*`). Não copiar dados de produção para staging.
 
+### Domínio público da landing — `flora.mdmv.com.br` (spec 225, ato do operador)
+
+A landing pública passa a viver no domínio da marca e a raiz do host interno vira login direto (comportamento no código: `hooks.server.ts` + `$lib/hostRouting` — em `*.mdmv.qzz.io` a raiz responde `302` para `/login`; em `flora.mdmv.com.br` serve a landing e os CTAs "Entrar" apontam para `https://flora.mdmv.qzz.io/login`). O código não cria o domínio; falta o ato no painel/DNS:
+
+1. **DNS** (provedor do `mdmv.com.br`, fora da zona `mdmv.qzz.io`): criar `flora.mdmv.com.br` apontando para o host Coolify (A/AAAA ou CNAME conforme o provedor). Em 2026-12-13 o nome **não resolvia** `[EV]` (assess `landing-flora-mdmv-com-br`, NC-1 `[NV]`).
+2. **Coolify**: no app **Flora Web** (produção), adicionar `https://flora.mdmv.com.br` como domínio adicional; o Traefik emite o certificado quando o DNS resolver.
+3. **Verificação**: `curl -I https://flora.mdmv.com.br/` → 200 com a landing; `curl -I https://flora.mdmv.qzz.io/` → `302` para `/login`; login OIDC/local em qzz.io inalterado (origem de callback não muda).
+
+Rollback: remover o domínio adicional no painel (a landing volta a ser alcançada só pelo qzz.io, cuja raiz segue em redirect enquanto o código estiver no ar — reverter a spec 225 restaura a raiz antiga).
+
 ## 5. Verificação determinística
 
 ```bash
