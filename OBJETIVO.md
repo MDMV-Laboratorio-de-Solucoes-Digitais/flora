@@ -779,3 +779,8 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 > `completed/success` às ~18:50Z; os dois deploys seguem `in_progress` `[NV]`
 > nesta correção). Nada é reescrito: esta entrada corrige o rótulo da linha
 > anterior conforme a regra de evidência append-only.
+
+## Estado verificado — 2026-12-14 ~19:40Z (janela operacional Seed; append-only)
+
+- **`[EV]`** Checklist SEED: **item 5 (B5) e item 8 (DNS/domínio) FECHADOS** por execução direta com tokens do cofre (valores nunca lidos/impressos): envs de bootstrap removidas do Flora Web produção; `flora.mdmv.com.br` criado e servindo a landing 200; raiz qzz.io 302 → /login. Evidência: `.specify/validations/237-seed-ops-window/evidence.md`.
+- **Itens 1 (flip RLS), 2 (IdP), 3 (carga [EV]), 6 (NC-3) e 7 (B3) seguem abertos** por bloqueio físico/credencial (sem exec de DB/host, sem credencial Zitadel, sem `docker stats`, pull GHCR `denied`) — não por falta de autorização. Comandos/passos exatos no evidence para execução pelo SWE no host/painel. B3 depende do flip+canário (Q7).
