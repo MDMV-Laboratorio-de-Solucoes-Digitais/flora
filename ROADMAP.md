@@ -766,3 +766,15 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 
 - **`[EV]`** Item 1 do checklist Seed **FECHADO**: script de papéis executado pelo SWE nos bancos reset de staging e produção; envs `DATABASE_URL`→`flora_app` + `FLORA_DATABASE__MIGRATION_URL` aplicadas nas duas APIs via API do Coolify; deploys oficiais SUCCESS (runs 49387825367 / 49388493296); `/health/ready` 200; canary autenticado verde nos dois ambientes (login, org, select-org rotacionando, workspaces/tasks/channels/files 200). Detalhe: `.specify/validations/239-rls-flip/evidence.md`.
 - **`[EV]`** B5 e DNS/domínio (itens do checklist) seguem fechados desde 19:4xZ; NC-3 não é configurável pela API do Coolify (`build_pack` de imagem e campos de registry rejeitados — painel do operador); IdP sem credencial no cofre; carga `[EV]` sem `docker stats`.
+
+## Estado verificado — 2026-12-14 ~21:10Z (auditoria pós-flip; append-only)
+
+**Inventário ao vivo `[EV]`:** `dev@8cfa52a6f66e` limpo e sincronizado com `github/dev`; `main@f69325656a1c` (última promoção mergeada #959); único PR aberto é **#962 (dev→main)** em estado **UNSTABLE** — todos os required checks PASS no head `8cfa52a6f66e`, um job **advisory** `build-and-push` falhou por `curl: (28) timeout` no webhook de staging (run 49391910754; fila do Coolify ocupada), não re-disparado para não duplicar deploy. Worktrees `impl/*` (3) preservadas; branches locais `docs/hitl-proof-20261214`, `chore/190-holdout-promotion`, `visual/154-157` não reconhecidas como desta sessão — intocadas. Stash vazio. Release `v0.40.0` publicada, tag imutável habilitada.
+
+**Contagens `[EV]`:** specs 206, migrações 26, assessments 195, validations 253, releases 215, bugs 19, ADRs 9, pisos 15/**170** (oráculo PASS).
+
+**Checklist Seed — 3 de 7 atos fechados `[EV]`:** (1) **flip RLS** nos dois ambientes com canary autenticado verde (`.specify/validations/239-rls-flip/`); (5/8) **B5** (envs de bootstrap removidas) e **DNS/domínio** (`flora.mdmv.com.br` 200, `flora.mdmv.qzz.io` 302 → `/login`). Restam quatro: **NC-3** (API do Coolify rejeita build_pack de imagem/campos de registry — só painel, após validar pull no host), **Zitadel** (nenhum dotfile/secret OIDC no cofre), **carga `[EV]`** (sem `docker stats`/host estável; p95 oscilou 200→983ms), **B3** (pré-condição flip+canário agora satisfeita; falta PR do agregador `if: always()` + janela de troca do required via `FLORA_BRANCH_PROTECTION_TOKEN`).
+
+**Ambiente `[EV]`:** `https://flora.mdmv.com.br/` 200 com landing/CTA absoluto; `https://flora.mdmv.qzz.io/` e staging 302 → `/login`; API health `{"status":"ok","search":false,"messaging":false}`; 4 apps Coolify `running:healthy`, limites 4g/2 CPU, ainda Git-source.
+
+**Progresso `[INF]` (inalterado, sem recontagem item a item):** Seed ~94–96%, fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Os atos abertos são operacionais/humanos, não código pendente.
