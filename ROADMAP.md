@@ -749,3 +749,9 @@ always()` (B3) pós-flip/canário verde. Os itens 1–6 também foram delegados 
 Autonoma via INBOX PR #495 (Forgejo), que os dispositionou como
 `blocked_tier4` — constituição dela também proíbe deploy/mutação em produção;
 a fila é humana/SWE, confirmado por ela sem uso de valores de token.
+
+## Estado verificado — 2026-12-14 ~19:40Z (janela operacional Seed; append-only)
+
+- **`[EV]`** Sob autorização expressa do SWE, **B5 executado** (4 envs `FLORA_BOOTSTRAP__ADMIN_*` removidas do Flora Web produção; verificado zero restantes) e **DNS/domínio executado** (`flora.mdmv.com.br` A proxied na zona `mdmv.com.br`, resolvendo; segundo domínio adicionado no app via campo `domains`; `https://flora.mdmv.com.br/` 200 com a landing e CTAs absolutos; `https://flora.mdmv.qzz.io/` 302 → `/login`). Detalhe em `.specify/validations/237-seed-ops-window/evidence.md`.
+- **`[EV]`** Bloqueio físico/credencial para os outros 5 atos: flip RLS (API do Coolify sem execute/query/console/command/exec — 404 em GET e POST; sem SSH/host no cofre; Docker local é outro host); NC-3 (pull GHCR `denied` até com token local; sem acesso ao host para validar credencial); IdP (nenhum dotfile/secret Zitadel/OIDC); carga `[EV]` (sem `/stats`; p95 instável); B3 (pré-condição pós-flip não satisfeita). **Não é falta de autorização** — é alcance de rede/credencial.
+- **Checklist SEED — delta:** item 5 (B5) e item 8 (DNS/domínio) **fechados**; itens 1–4, 6–7 seguem pendentes com comandos exatos no evidence. Verificação pós-janela: health 200, ambos os hosts estáveis.
