@@ -9,7 +9,8 @@ import { rootRedirectTarget } from '$lib/hostRouting';
  * request segue para o resolve normalmente (`/login`, `/callback`, `(app)`).
  */
 export const handle: Handle = async ({ event, resolve }) => {
-	if (event.request.method === 'GET') {
+	// GET e HEAD (documentos/bots de preview): o split cobre toda leitura da raiz.
+	if (event.request.method === 'GET' || event.request.method === 'HEAD') {
 		const target = rootRedirectTarget(event.url.hostname, event.url.pathname);
 		if (target !== null) {
 			return new Response(null, {
