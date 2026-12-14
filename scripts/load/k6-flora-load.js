@@ -29,7 +29,12 @@ export const options = {
       rate: RATE,
       timeUnit: '1s',
       duration: `${DURATION_SECS}s`,
-      preAllocatedVUs: Math.min(5, MAX_VUS),
+      // Pool nasce inteiro dentro do cap do operador: pré-alocar só 5 VUs
+      // fazia o scale-up sob demanda dropar a 1ª iteração agendada com o
+      // pool ocupado (run 49282216411: dropped=1 no 1º segundo, exit 99 com
+      // checks 300/300). Pré-alocar não gera requests — só elimina a janela
+      // de inicialização; rate e thresholds ficam intactos.
+      preAllocatedVUs: MAX_VUS,
       maxVUs: MAX_VUS,
     },
   },
