@@ -766,3 +766,7 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 
 - **`[EV]`** Item 1 do checklist Seed **FECHADO**: script de papéis executado pelo SWE nos bancos reset de staging e produção; envs `DATABASE_URL`→`flora_app` + `FLORA_DATABASE__MIGRATION_URL` aplicadas nas duas APIs via API do Coolify; deploys oficiais SUCCESS (runs 49387825367 / 49388493296); `/health/ready` 200; canary autenticado verde nos dois ambientes (login, org, select-org rotacionando, workspaces/tasks/channels/files 200). Detalhe: `.specify/validations/239-rls-flip/evidence.md`.
 - **`[EV]`** B5 e DNS/domínio (itens do checklist) seguem fechados desde 19:4xZ; NC-3 não é configurável pela API do Coolify (`build_pack` de imagem e campos de registry rejeitados — painel do operador); IdP sem credencial no cofre; carga `[EV]` sem `docker stats`.
+
+## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
+
+- **`[EV]`** Spec 227 (agregadores CI) implementada em revisão: `ci-gate`/`rust-gate` com `if: always()`, oráculo e canários pinando needs+shell dos agregadores (mutações detectadas), workflow de troca de proteção dry-run por default com payload PUT reconstruído e tipado (provado localmente com `gh` fake). Pré-condição do B3 (flip+canário) satisfeita; **a troca dos contextos required em si é a janela seguinte**, separada do merge do código.
