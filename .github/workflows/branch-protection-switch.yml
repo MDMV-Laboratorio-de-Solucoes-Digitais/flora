@@ -1,0 +1,30 @@
+name: Branch Protection Switch (B3, dispatch only)
+
+# 227 (B3): switch the required status contexts on dev/main from the four
+# worker checks to the two aggregators (ci-gate, rust-gate). Dry-run by
+# default: builds and prints both PUT payloads without mutating anything.
+# Applying (apply=true) preflights both branches first, then PUTs both and
+# verifies (scripts/ci/branch_protection_switch.py). The PAT stays in the
+# step env (GH_TOKEN) only.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply the switch (false = dry-run payloads only)"
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show or apply required-context switch
+        env:
+          GH_TOKEN: ${{ secrets.FLORA_BRANCH_PROTECTION_TOKEN }}
+          APPLY: ${{ inputs.apply }}
+        run: python3 scripts/ci/branch_protection_switch.py

@@ -443,3 +443,42 @@ jobs:
           name: playwright-report
           path: apps/frontend/playwright-report/
           retention-days: 3
+
+  # 227 (B3): single required context for this workflow. Runs even when a
+  # worker fails so the required check always reports a conclusion.
+  # dependency-review is PR-only: outside PRs it is skipped by its own if:,
+  # which the gate accepts; failure/cancelled always fail the gate.
+  rust-gate:
+    needs: [rust-build, db-tests, dependency-review]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every required Rust job succeeded
+        env:
+          RUST_BUILD_RESULT: ${{ needs.rust-build.result }}
+          DB_TESTS_RESULT: ${{ needs.db-tests.result }}
+          DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          fail=0
+          if [ "$RUST_BUILD_RESULT" != "success" ]; then
+            echo "::error::rust-build result: $RUST_BUILD_RESULT"
+            fail=1
+          fi
+          if [ "$DB_TESTS_RESULT" != "success" ]; then
+            echo "::error::db-tests result: $DB_TESTS_RESULT"
+            fail=1
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ "$DEPENDENCY_REVIEW_RESULT" != "success" ]; then
+              echo "::error::dependency-review result on PR: $DEPENDENCY_REVIEW_RESULT"
+              fail=1
+            fi
+          else
+            case "$DEPENDENCY_REVIEW_RESULT" in
+              success|skipped) ;;
+              *) echo "::error::dependency-review result: $DEPENDENCY_REVIEW_RESULT"; fail=1 ;;
+            esac
+          fi
+          exit "$fail"

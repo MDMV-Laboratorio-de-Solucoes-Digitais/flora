@@ -85,3 +85,21 @@ jobs:
             -f "context=gate-proof/$tree/frontend-build" \
             -f "target_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             -f "description=frontend-build succeeded on $GITHUB_SHA (tree $tree)"
+
+  # 227 (B3): single required context for this workflow. Runs even when the
+  # worker fails so the required check always reports a conclusion.
+  ci-gate:
+    needs: [frontend-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless frontend-build succeeded
+        env:
+          FRONTEND_BUILD_RESULT: ${{ needs.frontend-build.result }}
+        run: |
+          if [ "$FRONTEND_BUILD_RESULT" != "success" ]; then
+            echo "::error::frontend-build result: $FRONTEND_BUILD_RESULT"
+            exit 1
+          fi
+          echo "ci-gate ok: frontend-build succeeded"
