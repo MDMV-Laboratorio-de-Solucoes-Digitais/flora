@@ -1,6 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Menu, X } from '@lucide/svelte';
+
+	import { loginHref } from '$lib/hostRouting';
+
 	import FloraMark from './FloraMark.svelte';
+
+	const loginUrl = $derived(loginHref(page.url.hostname));
 
 	const links = [
 		{ label: 'Na prática', href: '#produto' },
@@ -54,7 +60,7 @@
 		</nav>
 
 		<div class="hidden items-center gap-2 lg:flex">
-			<a href="/login" class="{ghostClass} h-9">Entrar</a>
+			<a href={loginUrl} class="{ghostClass} h-9">Entrar</a>
 			<a
 				href="https://mdmv.com.br/#contato"
 				target="_blank"
@@ -107,7 +113,7 @@
 				</ul>
 
 				<div class="mt-5 grid grid-cols-2 gap-2.5">
-					<a href="/login" onclick={close} class="{ghostClass} h-10">Entrar</a>
+					<a href={loginUrl} onclick={close} class="{ghostClass} h-10">Entrar</a>
 					<a
 						href="https://mdmv.com.br/#contato"
 						target="_blank"

@@ -60,16 +60,18 @@ UUIDs (identificadores, não segredos): API produção `9q3wuuwkur2kl27py0si785n
 
 - Git `main` (promovido de `dev` em 2026-11-23), healthcheck **habilitado** em `/config.js`; env `FLORA_API_BASE_URL=https://flora-api.mdmv.qzz.io`; app `running:healthy`. Deployment anterior preservado para rollback.
 
-### Auditoria pull-only (spec 215, NC-3 — preencher pelo operador)
+### Auditoria pull-only (spec 215, NC-3 — auditada via API em 2026-12-13; completar colunas pelo painel)
 
-Os workflows buildam e publicam imagens no GHCR (tags de ambiente + SHA) **antes** do webhook; o que cada app executa ao recebê-lo (pull da imagem vs. rebuild do Git no servidor) depende desta configuração, que vive só no Coolify. Preencher a partir da tela de cada app + log do deployment mais recente. Enquanto não preenchido, o estado é `[NV] — auditoria pendente`: não afirmar economia de build no servidor sem esta tabela.
+Os workflows buildam e publicam imagens no GHCR (tags de ambiente + SHA) **antes** do webhook; o que cada app executa ao recebê-lo (pull da imagem vs. rebuild do Git no servidor) depende desta configuração, que vive só no Coolify. Auditoria executada via API em 2026-12-13 (run do workflow `coolify-inventory`): os quatro apps Flora estão Git-source — não afirmar economia de build no servidor enquanto a reconfiguração pull-only não for feita e verificada.
 
 | App (UUID) | Fonte no snapshot 2026-11-23 | Fonte auditada (data) | Tag/digest referenciada | `force` no webhook | Pull GHCR OK? | Build no log do deploy? |
 |---|---|---|---|---|---|---|
-| API produção (`9q3wuuwkur2kl27py0si785n`) | Git `main` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
-| API staging (`bkmc2irzasaopemcprvajiin`) | Git `dev` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
-| Web produção (`uvykanlrkyp5dzrkktaj5bup`) | Git `main` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
-| Web staging (`vww7nxjbnrly3mjsdueyajjw`) | Git `dev` | `[NV]` | `[NV]` | `[NV]` | `[NV]` | `[NV]` |
+| API produção (`9q3wuuwkur2kl27py0si785n`) | Git `main` | **Git** (`git_repository` presente; `docker_registry_image_name` ausente) — 2026-12-13 | `[NV]` (não exposto pela projeção) | `[NV]` | n/a — Git-source não puxa imagem | `[NV]` |
+| API staging (`bkmc2irzasaopemcprvajiin`) | Git `dev` | **Git** (idem) — 2026-12-13 | `[NV]` | `[NV]` | n/a — Git-source | `[NV]` |
+| Web produção (`uvykanlrkyp5dzrkktaj5bup`) | Git `main` | **Git** (idem) — 2026-12-13 | `[NV]` | `[NV]` | n/a — Git-source | `[NV]` |
+| Web staging (`vww7nxjbnrly3mjsdueyajjw`) | Git `dev` | **Git** (idem) — 2026-12-13 | `[NV]` | `[NV]` | n/a — Git-source | `[NV]` |
+
+**Auditoria executada em 2026-12-13** via workflow `coolify-inventory.yml` (dispatch manual, run 49177810527, SUCCESS): a API do Coolify foi consultada de dentro do GitHub Actions (token só no env do runner; saída filtrada por `jq` a campos de estrutura). Os quatro apps Flora (`Flora`, `Flora - Staging`, `Flora Web`, `Flora Web - Staging`) estão `running:healthy` e configurados como **Git-source** — ou seja, ao receber o webhook, o Coolify reconstrói do Git no servidor em vez de puxar a imagem GHCR publicada pelo workflow. Pela regra de decisão da spec 215, eles devem ser reconfigurados para a imagem GHCR (tag de ambiente) **depois** de validar a credencial de pull no host; até lá, não há economia de build no servidor a declarar. Serviços de banco `flora-prod-db-reset` e `flora-staging-db-reset` constam `running:healthy` (serviços reset presentes e saudáveis, preparados para o flip). Colunas tag/digest, `force` e log de build seguem `[NV]` — a projeção do inventário não as expõe; preencher pelo painel/log quando reconfigurar.
 
 Regra de decisão (spec 215, opção pull-only): qualquer app ainda Git-source deve ser reconfigurada para a imagem GHCR publicada pelo workflow correspondente (tag de ambiente), **depois** de validar a credencial de pull no host — o precedente de 2026-11-20 (`401` no pull do GHCR privado) é o motivo da fallback para build via Git e não pode se repetir como surpresa. Rollback de qualquer troca: voltar a origem Git registrada acima. Registros datados de builds Rust no servidor (30–50 min, 2026-12-06) devem ser substituídos por esta auditoria com data.
 
@@ -78,6 +80,16 @@ Regra de decisão (spec 215, opção pull-only): qualquer app ainda Git-source d
 Zona `mdmv.qzz.io`. Registro criado: `flora-staging-web.mdmv.qzz.io` é CNAME proxied para `flora-staging.mdmv.qzz.io`; resolução confirmada por DNS-over-HTTPS (`172.67.192.193`). O OCI `flora-staging-web.mdmv.qzz.io` aponta para a app web de staging; CORS é aplicado pela API Flora (`FLORA_APP__CORS_ORIGINS`), não pelo Cloudflare.
 
 Manter `flora-api` e `flora-staging` em origens separadas da web; confirmar que o preflight retorna `access-control-allow-origin` exatamente igual à origem (sem `*`). Não copiar dados de produção para staging.
+
+### Domínio público da landing — `flora.mdmv.com.br` (spec 225, ato do operador)
+
+A landing pública passa a viver no domínio da marca e a raiz do host interno vira login direto (comportamento no código: `hooks.server.ts` + `$lib/hostRouting` — em `*.mdmv.qzz.io` a raiz responde `302` para `/login`; em `flora.mdmv.com.br` serve a landing e os CTAs "Entrar" apontam para `https://flora.mdmv.qzz.io/login`). O código não cria o domínio; falta o ato no painel/DNS:
+
+1. **DNS** (provedor do `mdmv.com.br`, fora da zona `mdmv.qzz.io`): criar `flora.mdmv.com.br` apontando para o host Coolify (A/AAAA ou CNAME conforme o provedor). Em 2026-12-13 o nome **não resolvia** `[EV]` (assess `landing-flora-mdmv-com-br`, NC-1 `[NV]`).
+2. **Coolify**: no app **Flora Web** (produção), adicionar `https://flora.mdmv.com.br` como domínio adicional; o Traefik emite o certificado quando o DNS resolver.
+3. **Verificação**: `curl -I https://flora.mdmv.com.br/` → 200 com a landing; `curl -I https://flora.mdmv.qzz.io/` → `302` para `/login`; login OIDC/local em qzz.io inalterado (origem de callback não muda).
+
+Rollback: remover o domínio adicional no painel (a landing volta a ser alcançada só pelo qzz.io, cuja raiz segue em redirect enquanto o código estiver no ar — reverter a spec 225 restaura a raiz antiga).
 
 ## 5. Verificação determinística
 
