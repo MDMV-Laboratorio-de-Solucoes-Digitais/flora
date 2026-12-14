@@ -24,6 +24,12 @@ describe('isInternalWorkHost', () => {
 	it('normalizes case and surrounding whitespace', () => {
 		expect(isInternalWorkHost(' Flora.MDMV.QZZ.IO ')).toBe(true);
 	});
+
+	it('accepts the trailing-dot FQDN form', () => {
+		expect(isInternalWorkHost('flora.mdmv.qzz.io.')).toBe(true);
+		expect(rootRedirectTarget('flora.mdmv.qzz.io.', '/')).toBe('/login');
+		expect(loginHref('flora.mdmv.com.br.')).toBe(INTERNAL_LOGIN_URL);
+	});
 });
 
 describe('rootRedirectTarget', () => {
