@@ -25,18 +25,32 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 # Exact check names installed as required status checks on dev/main (ADR-0003).
+# 227 (B3): one aggregator context per workflow; workers remain validated
+# below through JOB_CHECKS so no gate loses coverage in the switch.
 REQUIRED = {
+    "ci-gate": "ci.yml",
+    "rust-gate": "rust.yml",
+}
+
+# Worker jobs whose presence/vacuity the oracle always validates, plus the
+# aggregators above.
+JOB_CHECKS = {
     "frontend-build": "ci.yml",
     "rust-build": "rust.yml",
     "db-tests": "rust.yml",
     "dependency-review": "rust.yml",
+    "ci-gate": "ci.yml",
+    "rust-gate": "rust.yml",
 }
 
-# The only allowed job-level `if:` on a required check: PR-only dependency review.
+# The only allowed job-level `if:` values: PR-only dependency review, and the
+# B3 aggregators (always() so a failed worker still reports a conclusion).
 # A skipped required check counts as success on GitHub; every other skip is a
 # vacuous gate. Keep this allowlist as narrow as possible and justify changes in ADR-0003.
 ALLOWED_JOB_IF = {
     "dependency-review": "if: github.event_name == 'pull_request'",
+    "ci-gate": "if: always()",
+    "rust-gate": "if: always()",
 }
 
 FLOORS = {
@@ -83,14 +97,14 @@ def main(argv: list[str] | None = None) -> int:
     checks: list[str] = []
 
     texts: dict[str, str] = {}
-    for name in sorted({*REQUIRED.values(), "ci.yml", "rust.yml"}):
+    for name in sorted({*JOB_CHECKS.values(), "ci.yml", "rust.yml"}):
         path = WORKFLOWS / name
         if not path.is_file():
             failures.append(f"missing workflow: {name}")
             continue
         texts[name] = path.read_text(encoding="utf-8")
 
-    for check, filename in REQUIRED.items():
+    for check, filename in JOB_CHECKS.items():
         if filename not in texts:
             continue
         jobs = _jobs(texts[filename])
