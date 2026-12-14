@@ -24,7 +24,8 @@ rule — the runner cannot verify them in code).
   explicit target, refuses the production hosts (`flora.mdmv.qzz.io`,
   `flora-api.mdmv.qzz.io`) unless `ALLOW_PROD_LOAD=1` is also set, enforces
   caps (`RATE ≤ 50/s`, `DURATION_SECS ≤ 300`, `MAX_VUS ≤ 100`), requires the
-  token via env (prints only a sha256 fingerprint), requires `k6` on PATH,
+  token via env (prints only a sha256 fingerprint), requires `k6` and
+  `curl` on PATH (curl serves the preflight),
   preflights the token with one authenticated `GET /api/v1/workspaces`
   (non-200 → exit `2` before k6 runs, no load generated), and writes results
   to `scripts/load/results/k6-<timestamp>-<pid>.json`
