@@ -797,6 +797,21 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 
 - **`[EV]`** Item 1 (flip RLS) **FECHADO** nos dois ambientes, com canary autenticado verde sob FORCE RLS — ver `.specify/validations/239-rls-flip/evidence.md`. Itens 4 (B5) e 8 (DNS/domínio) já fechados. Item 7 (NC-3, B3): NC-3 depende do painel do Coolify (API rejeita troca de build_pack/registry); B3 agora tem pré-condição satisfeita. Itens 2 (IdP Zitadel) e 3 (carga `[EV]`) seguem sem credencial/atestacao de caps no host.
 
+## Estado verificado — 2026-12-14 ~21:10Z (auditoria pós-flip; append-only)
+
+- **`[EV]`** Checklist SEED agora com **3 de 7 atos fechados**: item 1 (flip RLS nos dois ambientes, canary verde — `.specify/validations/239-rls-flip/evidence.md`), item 7/B5 (envs de bootstrap removidas) e item 8 (domínio público `flora.mdmv.com.br` servindo a landing, CTAs absolutos; raiz qzz.io 302).
+- **`[EV]`** Ambos os ambientes `running:healthy`, health ok, limites 4g/2 CPU aplicados; apps ainda Git-source (NC-3 não executável pela API).
+- **Faltam `[NV]`/atos humanos:** item 2 (Zitadel: nenhuma credencial no cofre), item 3 (carga `[EV]`: faltam `docker stats` + host estável), item 6 (NC-3: troca de fonte só no painel do Coolify, após validar pull GHCR), item 7/B3 (agregador `if: always()` + troca do contexto required — pré-condição satisfeita). Item 7/NC-3 e B3 pertencem ao item 7 do inventário; a grafia "Higiência" em correção anterior é typo de "Higiene" `[INF]`.
+- **`[EV]`** Único PR aberto #962 (promoção do registro do flip) está UNSTABLE apenas por check advisory de deploy (timeout de webhook); todos os required PASS. Nenhum gate foi enfraquecido.
+
+> **Correção append-only (2026-12-14 ~21:30Z, ACR PR #963 r1):** duas
+> inconsistências de numeração neste apêndice foram apontadas: (1) "item 6
+> (NC-3)" — no inventário canônico de 8 itens deste arquivo, o item 6 é
+> **Release**; NC-3, B5 e B3 pertencem ao **item 7 (Higiene)**. (2) a leitura
+> "3 de 7 atos" usa a enumeração operacional de 7 atos (flip, B5, DNS, NC-3,
+> IdP, carga, B3), distinta da numeração do checklist — fechados nessa
+> enumeração: flip + B5 + DNS. Nenhum estado factual muda: itens 2 (IdP), 3
+> (carga [EV]) e 7 (NC-3, B3) seguem abertos; 1, 7-parcial (B5) e 8 fechados.
 ## Estado verificado — 2026-12-14 ~22:00Z (B3 código; append-only)
 
 - **`[EV]`** Item 7/B3: metade de código pronta (spec 227 em revisão) — agregadores e validadores verdes localmente; a troca dos contextos required para `[ci-gate, rust-gate]` permanece como janela posterior ao merge + prova em canário, com dry-run arquivado. Não confundir com B3 fechado.
