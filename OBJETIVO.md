@@ -710,3 +710,15 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   6. Release: bump promovido; **tag pendente do fix #934** (promoção +
      recriação) para o primeiro release+SBOM reais.
   7. Higiene: NC-3/B5/B3 pendentes de atos do SWE (pós-flip no caso B3).
+
+## Estado verificado — 2026-12-14 (spec 225; append-only)
+
+- **`[EV]`** Spec **225** (landing host-split) em `dev` via PR #941 (tríade
+  completa, ACR CORRECT em 3 rodadas). Comportamento só vai ao ar com a
+  promoção `dev→main` (ato do SWE, PR escalado neste ciclo) + deploy.
+- **Checklist SEED — delta:**
+  8. Landing pública: código pronto (225); falta o ato do operador — DNS de
+     `flora.mdmv.com.br` ao host Coolify + domínio adicional no app Flora Web
+     (NC-1 `[NV]`; o nome não resolvia em 2026-12-13).
+  Itens 1–3 e 6–7 inalterados desde a nota de 2026-12-13 noite (flip, IdP,
+  carga, tag já publicada e imutabilidade ligada na sessão anterior, NC-3/B5).

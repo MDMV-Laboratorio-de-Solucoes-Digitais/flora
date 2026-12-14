@@ -8,6 +8,16 @@
 	import SiteFooter from '$lib/components/landing/SiteFooter.svelte';
 	import SiteNav from '$lib/components/landing/SiteNav.svelte';
 	import Tiers from '$lib/components/landing/Tiers.svelte';
+	import { rootRedirectTarget } from '$lib/hostRouting';
+
+	// Navegação SPA para `/` (ex.: "Voltar ao início" do login) não passa pelo
+	// hook do servidor — sem esta guarda a landing renderizaria no host interno.
+	$effect(() => {
+		const target = rootRedirectTarget(location.hostname, location.pathname);
+		// replace (não assign): espelha o 302 do servidor e não deixa a entrada
+		// `/` armadilhada no histórico contra o botão Voltar (ACR 225 r2).
+		if (target !== null) location.replace(target);
+	});
 </script>
 
 <svelte:head>

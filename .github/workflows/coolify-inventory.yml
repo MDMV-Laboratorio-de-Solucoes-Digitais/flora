@@ -1,0 +1,48 @@
+name: Coolify Inventory (read-only diagnosis)
+
+# One-off operational diagnosis (spec 226 NC-3): lists Coolify applications
+# and services structure WITHOUT printing any secret value. The API token
+# stays inside the runner env (secrets.COOLIFY_API_TOKEN); output is
+# filtered with jq to names/structure/limits fields only. Manual only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coolify-inventory
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COOLIFY_BASE_URL: https://coolify.mdmv.qzz.io
+      COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+    steps:
+      - name: List applications (structure only, no env values)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== applications =="
+          curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_BASE_URL/api/v1/applications" \
+            | jq -r '.[] | [.name, .fqdn // "", .status // "", (.docker_registry_image_name // .docker_image // .git_repository // .build_pack // "unknown-source")] | @tsv'
+      - name: List services and databases (structure only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== services =="
+          curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_BASE_URL/api/v1/services" \
+            | jq -r '.[] | [.name, .status // ""] | @tsv' || echo "WARN: services list unavailable"
+          echo "== databases =="
+          curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_BASE_URL/api/v1/databases" \
+            | jq -r '.[] | [.name, .status // ""] | @tsv' || echo "WARN: databases list unavailable"

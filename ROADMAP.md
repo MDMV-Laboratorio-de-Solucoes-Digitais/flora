@@ -654,3 +654,21 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 - **Progresso `[INF]`:** código do SEED completo (resíduos purge/replay/
   hub fechados e promovidos); restam só atos operacionais — tag (após o
   fix), flip, IdP real, carga real, NC-3/B5/B3. Sem recontagem fina `[NV]`.
+
+## Estado verificado — 2026-12-14 (spec 225 landing host-split; append-only)
+
+- **`[EV]`** Spec **225** mergeada em `dev` pelo PR #941 (merge `567d4b8d3a`,
+  head `7b4a8538d5`): mesmo build decide a raiz por host — landing pública em
+  `flora.mdmv.com.br`, raiz dos hosts internos `*.mdmv.qzz.io` em 302 para
+  `/login`, CTAs "Entrar" absolutos só no host público. Tríade completa: CI
+  remoto verde no head exato (obrigatórios + `e2e-browser` advisory PASS),
+  roteiro executado com capturas antes/depois versionadas, ACR independente
+  CORRECT em 3 rodadas (r1: SPA/trailing-dot/HEAD/teste-do-hook corrigidos;
+  r2: `location.replace`; micro: CONFIRMED).
+- **`[EV]`** Specs **205**, migrações 26, pisos 15/**170** (oráculo PASS).
+- **Pendente, ato do SWE:** promoção `dev→main` da 225 (PR preparado e
+  escalado neste ciclo) e, após deploy, DNS `flora.mdmv.com.br` → host +
+  segundo domínio no app Flora Web (runbook §4; NC-1 do assess). Até lá o
+  nome público não resolve e só o redirect interno vale.
+- **Progresso `[INF]`:** inalterado em termos de fase — foi um incremento de
+  superfície (divulgação × login), não um item do backlog operacional.
