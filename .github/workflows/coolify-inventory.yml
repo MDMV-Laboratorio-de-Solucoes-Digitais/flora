@@ -46,3 +46,17 @@ jobs:
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/databases" \
             | jq -r '.[] | [.name, .status // ""] | @tsv' || echo "WARN: databases list unavailable"
+      # Spec 226: deploy queue visibility without opening the panel. The
+      # GitHub-side webhook success only proves dispatch; the server-side
+      # Git-source rebuilds queue serially (see .specify/bugs/prod-deploy-queue/).
+      # Whitelist only: app name, status, short commit, timestamps — never
+      # commit messages, logs or any secret-bearing field.
+      - name: List recent deployments (structure only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== deployments =="
+          curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_BASE_URL/api/v1/deployments?take=20" \
+            | jq -r '[.[] | select(.application_name | test("^Flora"; "i")) | [.application_name, .status // "", (.commit // "")[0:12], .created_at // "", .finished_at // ""] | @tsv] | .[]' || echo "WARN: deployments list unavailable"
