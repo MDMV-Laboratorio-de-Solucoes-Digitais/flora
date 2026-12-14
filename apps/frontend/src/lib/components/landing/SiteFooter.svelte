@@ -1,6 +1,13 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { ExternalLink } from '@lucide/svelte';
+
+	import { loginHref } from '$lib/hostRouting';
+
 	import FloraMark from './FloraMark.svelte';
+
+	// O hostname é fixo durante a vida do footer (página pública única) — const basta.
+	const loginUrl = loginHref(page.url.hostname);
 
 	type FooterLink = {
 		label: string;
@@ -31,7 +38,7 @@
 				{ label: 'Falar com a MDMV', href: contactUrl, external: true },
 				{ label: 'Prefere e-mail?', href: mdmvMailto },
 				{ label: 'Enviar resumo para o TI', href: tiMailto },
-				{ label: 'Entrar', href: '/login' }
+				{ label: 'Entrar', href: loginUrl }
 			]
 		},
 		{
