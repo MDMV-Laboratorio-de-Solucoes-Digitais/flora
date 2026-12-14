@@ -12,3 +12,7 @@
 \* passos 5–6 arquivados nos comentários do PR #964 quando executados.
 
 Nota de janela: entre o merge deste PR em `dev` e a troca efetiva dos contextos required, a auditoria diária (`--remote`, advisory) reportará divergência — esperado e documentado na spec; a troca em si é o passo posterior com dry-run + apply separados.
+
+## Correção do passo 6 (append-only, 2026-12-14)
+
+O dispatch pré-merge do workflow novo retornou 404 (`workflow not found on the default branch` — exigência do GitHub para `workflow_dispatch`) e a tentativa local com o PAT do cofre retornou 403 (`Resource not accessible by personal access token` em `branches/dev/protection`). Ou seja: o dry-run **contra a proteção viva** só é executável pelo runner (secret `FLORA_BRANCH_PROTECTION_TOKEN`) depois que o workflow existir no branch default (pós-promoção). Até lá, a prova do passo 6 é a local com `gh` fake (passo 4) + o canário dos agregadores no próprio PR (passo 5). Nenhuma mutação de proteção foi tentada.
