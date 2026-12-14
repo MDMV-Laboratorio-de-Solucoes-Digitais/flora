@@ -727,3 +727,9 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
   runs positivos e 133 no controle negativo faminto (thresholds intactos).
   Item 3 segue `[NV]` como validação: restam a atestação de caps do SWE e a
   estabilidade do host de staging (p95 oscilou 200→983ms no mesmo dia).
+- **`[EV]` (2026-12-14 noite)** Preflight de token no harness de carga
+  (bug `load-token-preflight`): token inválido/expirado recusa com exit 2
+  antes de gerar carga (provado por stub local + dispatches). `#950`
+  (spec 226) mergeada pelo SWE; INBOX #495 dispositionado `blocked_tier4`
+  pela Autonoma (itens 2–6 não executados por ela). Itens 1–3 e 6–8 seguem
+  pendentes de atos humanos/SWE como registrados.
