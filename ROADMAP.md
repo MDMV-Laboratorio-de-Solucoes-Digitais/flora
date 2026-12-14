@@ -687,3 +687,22 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
 - **Progresso `[INF]`:** item 3 do checklist (carga) segue `[NV]` para
   validação — faltam a atestação de caps (`docker stats`) do SWE e um host
   estável; o harness agora mede o servidor, não o próprio arranque.
+
+## Estado verificado — 2026-12-14 noite (preflight de token; append-only)
+
+- **`[EV]`** Harness de carga ganha preflight de token (bug
+  `load-token-preflight`, em revisão neste ciclo): wrapper recusa com exit 2
+  antes do k6 quando o token org-scoped está inválido/expirado — provado
+  local (stub) e por dispatch negativo/positivo (runs 49349486644 /
+  49349638536; checks 302/302 e dropped=0 no positivo, falha só no p95=508ms
+  do servidor de staging).
+- **`[EV]`** Promoção #950 (spec 226) mergeada pelo SWE às 17:32:51Z
+  (`be7afdc3e`); reconciliação pós-950 segue neste ciclo.
+- **`[EV]`** INBOX à Autonoma (#495 no Forgejo) **mergeado com disposição
+  `blocked_tier4`**: a constituição dela também proíbe deploy/mutação em
+  produção — itens 1–5 não executados por ela (item 1 já se resolveu pela
+  fila, raiz 302 desde 16:56Z); itens 2–6 voltam à fila humana/SWE. Nenhum
+  token foi usado por ela para mutação.
+- **Progresso `[INF]`:** inalterado; o gargalo do Seed segue operacional
+  (flip, DNS, NC-3/B5, caps da carga) — agora explicitamente Tier-4 humano
+  também na Autonoma.
