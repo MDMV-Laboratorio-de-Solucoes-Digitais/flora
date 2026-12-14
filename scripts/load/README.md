@@ -15,6 +15,11 @@ rule — the runner cannot verify them in code).
   Thresholds (031 A1/A2/A3): `p(95)<300ms`, `p(99)<1000ms`, failures `<1%`,
   checks `100%`, achieved rate `>= 90%` of target (2 requests/iteration),
   zero dropped iterations. k6 exits `99` on threshold violation, `0` on pass.
+  The VU pool is fully pre-allocated within the operator's `MAX_VUS` cap
+  (`preAllocatedVUs: MAX_VUS`): pre-allocating only a few VUs made on-demand
+  scale-up drop the first scheduled iteration at startup (run 49282216411 —
+  exit `99` with checks 300/300 and p95 200ms). Arrival rate and thresholds
+  are unchanged, and a genuinely starved cap still fails `dropped_iterations`.
 - `run-seed-load.sh` — fail-closed wrapper: requires `ALLOW_LOAD=1`, an
   explicit target, refuses the production hosts (`flora.mdmv.qzz.io`,
   `flora-api.mdmv.qzz.io`) unless `ALLOW_PROD_LOAD=1` is also set, enforces

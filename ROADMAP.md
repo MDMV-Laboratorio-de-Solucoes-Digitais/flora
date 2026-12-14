@@ -672,3 +672,18 @@ Percentuais são por itens declarados, não por esforço. O Seed está próximo 
   nome público não resolve e só o redirect interno vale.
 - **Progresso `[INF]`:** inalterado em termos de fase — foi um incremento de
   superfície (divulgação × login), não um item do backlog operacional.
+
+## Estado verificado — 2026-12-14 tarde (fix load harness; append-only)
+
+- **`[EV]`** Bug do harness de carga corrigido em revisão neste ciclo
+  (`.specify/bugs/load-harness-vu-sizing/`): `preAllocatedVUs` agora nasce no
+  cap `MAX_VUS` do operador — `dropped_iterations=0` em 3/3 runs positivos
+  (o run 49282216411 falhava só por 1 drop no 1º segundo); controle negativo
+  com cap faminto falha com 133 drops (guarda A3 íntegra, thresholds intactos).
+- **`[EV]`** Resíduo novo de servidor no staging: p95 oscilou 200ms → 418ms →
+  983ms nos mesmos parâmetros conservadores (5/s), com falhas de
+  `/health/ready` sob carga e latência mínima subindo (~128ms → ~182ms).
+  Causa `[INF]` contenção no host; diagnóstico completo é do SWE.
+- **Progresso `[INF]`:** item 3 do checklist (carga) segue `[NV]` para
+  validação — faltam a atestação de caps (`docker stats`) do SWE e um host
+  estável; o harness agora mede o servidor, não o próprio arranque.
