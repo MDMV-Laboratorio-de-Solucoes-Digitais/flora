@@ -11,3 +11,7 @@ Notas:
 
 - O passo 3 substituiu o secret real por lixo apenas para o dispatch negativo e o restaurou por re-mint logo após (valores nunca impressos; restore conferido por nome/data na listagem de secrets).
 - A falha residual de p95 no passo 4 é do servidor de staging (mesma oscilação registrada no bug anterior), não do preflight — thresholds intactos, nenhuma carga gerada nos runs reprovados no preflight.
+
+## Correção pós-ACR r1 (append-only)
+
+ACR CORRECT com 1 médio (CR/LF no token parcelava o header do curl e o preflight podia passar onde o k6 falharia), 1 low (README sem `curl`) e 2 advisories. Corrigido: rejeição de whitespace/CR/LF no token antes do uso, `--disable` no curl do preflight (ignora `~/.curlrc`), sanitize do código HTTP para dígitos (`000` caso contrário), README com a dependência de `curl`. Re-prova local com stub: token CRLF → exit 2 sem invocar o k6; lixo → 401 exit 2; fresco → preflight ok, stub invocado. Advisory de argv aceito e documentado no código (chamada same-uid efêmera, corpo nunca impresso).
