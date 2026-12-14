@@ -24,3 +24,4 @@ ACR independente (contexto limpo) no head `eecfc6eb69`: **CORRECT**, sem critica
 - Trailing-dot FQDN → `normalize()` + teste; provas curl: `Host: flora.mdmv.qzz.io.` `/` → 302; `Host: flora.mdmv.com.br.` → CTAs absolutos (2×).
 - HEAD → hook GET+HEAD; prova: `curl -I` interno → `302 location: /login`.
 - Teste do hook: `hooksServer.test.ts` 6 casos + trailing-dot no helper = 15 testes verdes nos 2 arquivos; `check` 0/0 e `lint` limpos após os fixes. Suíte completa do projeto `server` re-rodada no head final antes do push.
+- Correção pós-ACR r2 (1 low): `location.assign` → `location.replace` na guarda SPA (armadilha do botão Voltar). Re-prova browser headless idêntica à da r1 (URL final `/login`, welcome visível, H1 ausente).
