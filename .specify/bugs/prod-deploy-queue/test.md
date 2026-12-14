@@ -14,3 +14,4 @@ Leitura: rebuilds Git-source no servidor são serializados (a API Rust leva a di
 
 Atualizações append-only: acrescentar linhas datadas quando `finished_at` da Web aparecer e a raiz virar 302.
 | 2026-12-14T16:4xZ (sonda direta) | API prod fora da lista ativa (concluído); **Flora Web `in_progress`** commit `89a7e2f47366` desde 15:33:18Z; raiz ainda 200 durante o build | fila avançando |
+| 2026-12-14T16:56Z | **Raiz de produção 302 → /login** — fila concluída (API → Web), spec 225 efetiva em produção sem redeploy manual | PASS — bug encerrado |
