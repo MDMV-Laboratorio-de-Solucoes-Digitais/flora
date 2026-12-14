@@ -13,3 +13,4 @@ Sem mudança de código de produto neste bug: o conserto de visibilidade é a sp
 Leitura: rebuilds Git-source no servidor são serializados (a API Rust leva a dianteira; a Web espera). Re-disparar o deploy só adiciona um item à fila. A correção estrutural dessa classe de espera é o item 2 do INBOX à Autonoma (NC-3: apps passam a puxar a imagem GHCR em vez de reconstruir) — fora do escopo deste repo/sessão.
 
 Atualizações append-only: acrescentar linhas datadas quando `finished_at` da Web aparecer e a raiz virar 302.
+| 2026-12-14T16:4xZ (sonda direta) | API prod fora da lista ativa (concluído); **Flora Web `in_progress`** commit `89a7e2f47366` desde 15:33:18Z; raiz ainda 200 durante o build | fila avançando |
