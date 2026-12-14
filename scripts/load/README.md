@@ -24,8 +24,11 @@ rule — the runner cannot verify them in code).
   explicit target, refuses the production hosts (`flora.mdmv.qzz.io`,
   `flora-api.mdmv.qzz.io`) unless `ALLOW_PROD_LOAD=1` is also set, enforces
   caps (`RATE ≤ 50/s`, `DURATION_SECS ≤ 300`, `MAX_VUS ≤ 100`), requires the
-  token via env (prints only a sha256 fingerprint), requires `k6` on PATH,
-  and writes results to `scripts/load/results/k6-<timestamp>-<pid>.json`
+  token via env (prints only a sha256 fingerprint), requires `k6` and
+  `curl` on PATH (curl serves the preflight),
+  preflights the token with one authenticated `GET /api/v1/workspaces`
+  (non-200 → exit `2` before k6 runs, no load generated), and writes results
+  to `scripts/load/results/k6-<timestamp>-<pid>.json`
   (gitignored; override with `FLORA_LOAD_RESULTS_DIR`). All refusals exit
   `2` before k6 runs. The k6 exit code is propagated (`99` = threshold
   violation).
@@ -45,7 +48,9 @@ rule — the runner cannot verify them in code).
    only in `FLORA_LOAD_TOKEN`, never echo it (the runner prints just a
    fingerprint). The token's session must already be organization-scoped;
    the script sends no `X-Organization-ID` header (org comes from the
-   verified session).
+   verified session). Sessions expire: an expired token now fails the
+   wrapper's preflight immediately (exit `2`, no load generated) instead of
+   surfacing mid-run as check failures (observed 2026-12-14, run 49322147011).
 
 ## Run
 
