@@ -89,13 +89,23 @@ jobs:
           fi
           while IFS="$(printf '\t')" read -r app_name app_uuid; do
             echo "-- $app_name ($app_uuid) deployments --"
-            curl --fail --silent --show-error --max-time 30 \
+            body_file=$(mktemp)
+            http_code=$(curl --silent --show-error --max-time 30 -o "$body_file" -w "%{http_code}" \
               -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
-              "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/deployments?take=20" \
-              | jq -r '(if type == "array" then . elif type == "object" and (.data | type == "array") then .data else [] end) | [.[] | [.application_name, (.status // ""), ((.commit // "") | if type == "string" then .[0:12] else "" end), (.created_at // ""), (.finished_at // "")] | map(if type == "string" then . else "" end) | @tsv] | .[]' || echo "WARN: deployments unavailable for $app_name"
+              "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/deployments?take=20" || true)
+            echo "http=$http_code"
+            jq -r '([., (.data? // null), (.deployments? // null), (.items? // null)] | map(select(type == "array")) | first // []) | [.[] | [.application_name, (.status // ""), ((.commit // "") | if type == "string" then .[0:12] else "" end), (.created_at // ""), (.finished_at // "")] | map(if type == "string" then . else "" end) | @tsv] | .[]' "$body_file" || echo "WARN: deployments shape unparsable for $app_name"
+            if [ "$http_code" != "200" ]; then
+              jq -r 'if type == "object" then (.message // "no-message-field") else "non-object-body" end' "$body_file" || true
+            fi
+            rm -f "$body_file"
             echo "-- $app_name env names --"
-            curl --fail --silent --show-error --max-time 30 \
+            body_file=$(mktemp)
+            http_code=$(curl --silent --show-error --max-time 30 -o "$body_file" -w "%{http_code}" \
               -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
-              "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/envs" \
-              | jq -r '(if type == "array" then . elif type == "object" and (.data | type == "array") then .data else [] end) | [.[] | select(type == "object" and (.key | type == "string")) | .key] | sort | .[]' || echo "WARN: envs unavailable for $app_name"
+              "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/envs" || true)
+            echo "http=$http_code"
+            jq -r 'if type == "object" then "keys=" + (keys | join(",")) else "type=" + type end' "$body_file" || true
+            jq -r '([., (.data? // null), (.envs? // null), (.environment? // null), (.variables? // null), (.items? // null)] | map(select(type == "array")) | first // []) | [.[] | select(type == "object" and (.key | type == "string")) | .key] | sort | .[]' "$body_file" || echo "WARN: envs shape unparsable for $app_name"
+            rm -f "$body_file"
           done <<< "$flora_apps"
