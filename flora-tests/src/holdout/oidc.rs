@@ -60,7 +60,7 @@ fn claims() -> IdTokenClaims {
     IdTokenClaims {
         sub: "holdout-sub".to_owned(),
         iss: ISSUER.to_owned(),
-        aud: AUDIENCE.to_owned(),
+        aud: vec![AUDIENCE.to_owned()],
         exp: chrono::Utc::now().timestamp() + 600,
         nonce: Some(NONCE.to_owned()),
         email: Some("holdout@example.test".to_owned()),

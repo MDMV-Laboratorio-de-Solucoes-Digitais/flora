@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — fix aud em lista do ID token OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fix aud em array do ID token (Zitadel)` · **session_id:** `orch-20261215T1710-oidc-aud-fix` · **Alvo:** worktree `oidc-aud-fix`, branch `fix/oidc-aud-array` (base `github/dev@dcc1b52ad`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-AUD` (CORREÇÃO) — `IdTokenClaims.aud: Vec<String>` com deserialização string-ou-lista.
+- **Consumidor:** operador em login SSO staging — após cookie (#971) e troca de código provados, o log mostra `invalid type: sequence, expected a string` na verificação do ID token `[EV]` 2026-12-15T16:49Z.
+- **Placar:** impacto 5 × confiança 5 × fechamento 5 × esforço⁻¹ 5 × risco⁻¹ 5 = **3125** (terceiro e último defeito de integração com o Zitadel real; destrava o callback).
+- **DoD:** token com `aud` lista verifica em teste (novo) e o de string continua verde; fmt/clippy/check de `flora-tests` limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-aud-array/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@dcc1b52ad` = `github/dev`; camadas anteriores provadas ao vivo (cookie `None` emitido, discovery 200, sonda de credenciais 400≠401); credenciais/valores nunca impressos.
+- **Fora de escopo:** `email_verified` e demais claims (próxima camada se o log acusar), produção, gates 2–4.
+
+---
+
 # STATE — sessão 2026-12-15 — fix cookie state OIDC cross-site (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - fix cookie state cross-site OIDC` · **session_id:** `orch-20261215T1520-oidc-cookie-fix` · **Alvo:** worktree `oidc-cookie-fix`, branch `fix/oidc-state-cookie-cross-site` (base `github/dev@2738d1616`)
