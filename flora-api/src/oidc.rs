@@ -32,6 +32,36 @@ pub struct VerifiedOidcIdentity {
     pub idp_org_id: Option<String>,
 }
 
+/// Deserializes the `aud` claim, which OIDC allows as a single string or a
+/// list of strings (Zitadel emits a list). Audience enforcement itself is
+/// done by `jsonwebtoken` validation; this only normalizes the stored claim.
+fn de_audience<'de, D>(deserializer: D) -> std::result::Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::String(single) => Ok(vec![single]),
+        serde_json::Value::Array(items) => {
+            let mut audiences = Vec::with_capacity(items.len());
+            for item in items {
+                match item {
+                    serde_json::Value::String(entry) => audiences.push(entry),
+                    _ => {
+                        return Err(<D::Error as serde::de::Error>::custom(
+                            "aud entries must be strings",
+                        ));
+                    }
+                }
+            }
+            Ok(audiences)
+        }
+        _ => Err(<D::Error as serde::de::Error>::custom(
+            "aud must be a string or array of strings",
+        )),
+    }
+}
+
 /// Claims consumed from a verified OIDC ID token.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IdTokenClaims {
@@ -39,8 +69,9 @@ pub struct IdTokenClaims {
     pub sub: String,
     /// Issuer of the token.
     pub iss: String,
-    /// Audience of the token.
-    pub aud: String,
+    /// Audience(s) of the token (normalized to a list; see `de_audience`).
+    #[serde(deserialize_with = "de_audience")]
+    pub aud: Vec<String>,
     /// Expiration time (Unix timestamp).
     pub exp: i64,
     /// One-time nonce bound to the authorization transaction.
@@ -600,6 +631,40 @@ mod tests {
     }
 
     #[test]
+    fn verifies_token_with_audience_array() {
+        // Zitadel emits `aud` as a JSON array; a string-only claim struct
+        // fails deserialization before validation ever runs.
+        let claims = json!({
+            "sub": "subject-1",
+            "iss": "https://issuer.test",
+            "aud": ["flora-client", "other-client"],
+            "exp": (Utc::now() + Duration::hours(1)).timestamp(),
+            "nonce": "nonce-1",
+            "email": "user@example.test",
+            "email_verified": true,
+            "name": "Test User",
+        });
+        let mut header = Header::new(jsonwebtoken::Algorithm::HS256);
+        header.kid = Some(KID.to_owned());
+        let token =
+            encode(&header, &claims, &EncodingKey::from_secret(SECRET)).expect("valid test token");
+        let verified = verify_id_token_inner(
+            &token,
+            "https://issuer.test",
+            "flora-client",
+            "nonce-1",
+            &jwks(),
+            true,
+        )
+        .expect("token with audience array");
+        assert_eq!(
+            verified.aud,
+            vec!["flora-client".to_owned(), "other-client".to_owned()]
+        );
+        assert_eq!(verified.sub, "subject-1");
+    }
+
+    #[test]
     fn rejects_tampered_token() {
         let mut token = token(
             jsonwebtoken::Algorithm::HS256,
@@ -965,7 +1030,7 @@ mod tests {
         IdTokenClaims {
             sub: "u1".to_owned(),
             iss: "i".to_owned(),
-            aud: "a".to_owned(),
+            aud: vec!["a".to_owned()],
             exp: 0,
             nonce: None,
             email: None,
