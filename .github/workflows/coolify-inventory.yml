@@ -106,6 +106,6 @@ jobs:
               "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/envs" || true)
             echo "http=$http_code"
             jq -r 'if type == "object" then "keys=" + (keys | join(",")) else "type=" + type end' "$body_file" || true
-            jq -r '([., (.data? // null), (.envs? // null), (.environment? // null), (.variables? // null), (.items? // null)] | map(select(type == "array")) | first // []) | [.[] | select(type == "object" and (.key | type == "string")) | .key] | sort | .[]' "$body_file" || echo "WARN: envs shape unparsable for $app_name"
+            jq -r '([., (.data? // null), (.envs? // null), (.environment? // null), (.variables? // null), (.items? // null)] | map(select(type == "array")) | first // []) | [.[] | select(type == "object" and (.key | type == "string")) | .key] | sort | unique | .[]' "$body_file" || echo "WARN: envs shape unparsable for $app_name"
             rm -f "$body_file"
           done <<< "$flora_apps"
