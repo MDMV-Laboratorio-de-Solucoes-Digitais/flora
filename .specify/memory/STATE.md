@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — NC-3 diagnóstico inventário Coolify (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - NC-3 diagnóstico inventário Coolify` · **session_id:** `orch-20261215T0430-nc3-inventory` · **Alvo:** worktree `nc3-inventory`, branch `fix/coolify-inventory-diagnosis` (base `github/dev@03a51df82`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `NC3-DIAG` (IMPLEMENTAÇÃO, observabilidade operacional) — estender o workflow read-only `coolify-inventory.yml` com `uuid`/`build_pack`/`docker_registry_image_tag`, deployments por app e **nomes** de envs (sem valores).
+- **Filtro de consumidor:** SWE/operador + agente precisam decidir, com `[EV]`, a causa do webhook 404 (run `49462187062`) e as tags dos apps `(GHCR)` para fechar a prova de Pull da NC-3; hoje só abrem o painel ou não decidem.
+- **Placar** (`impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`): 4×5×3×5×5 = **1500**. Zitadel (credencial externa do SWE) e carga `[EV]` (`docker stats` no host) têm consumidor real, mas fechamento 0 por bloqueio de capacidade/autorização — ficam escalados, não executáveis neste ciclo.
+- **DoD:** filtros jq provados em fixture sintética; `check_deploy_workflows.py` + oráculo PASS; run vivo do inventário na branch com uuids/tags/deployments/env-names dos 4 apps; tríade (CI verde no head exato + este roteiro + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** checkout limpo `dev@03a51df82` = `github/dev`; `main@7c8f3e9da`; 0 PRs abertos; sem stash; worktrees `impl/*` preservadas intocadas; INBOX Autonoma (triagem Flora) com itens 1–2 já concluídos em 2026-12-14 (B3 + flip) — adendo de disposição ao fechar.
+- **Fora de escopo:** deploy por agente, merge em `main`, rotação de segredo de webhook, env de painel (staging web sem `FLORA_API_BASE_URL` — `[EV]` por `config.js` com fallback `localhost:3000`; correção é ato do operador no painel).
+
+---
+
 # STATE — sessão 2026-12-12AJ (ciclo 231 — prep SECURITY DEFINER p/ ADR-0006, spec 213)
 
 **Atualizado:** 2026-12-12T21:44Z · **session_title:** `Flora - preparação SECURITY DEFINER p/ RLS (ciclo 231)` · **session_id:** `orch-20261212T2144-231-secdef-prep` · **Alvo:** worktree `231-secdef-prep` (base `github/dev@98f642b56b`, spec 213)
