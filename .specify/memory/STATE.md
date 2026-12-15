@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — fix cookie state OIDC cross-site (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fix cookie state cross-site OIDC` · **session_id:** `orch-20261215T1520-oidc-cookie-fix` · **Alvo:** worktree `oidc-cookie-fix`, branch `fix/oidc-state-cookie-cross-site` (base `github/dev@2738d1616`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-COOKIE` (CORREÇÃO) — `SameSite=None` condicional ao modo `Secure` no cookie `flora_oidc_state`.
+- **Consumidor:** operador em login SSO staging — hoje o callback morre antes do exchange (`/login?error=exchange_failed` `[EV]`) porque `qzz.io` está na Public Suffix List e o cookie `Lax` não atravessa web→API cross-site.
+- **Placar:** impacto 5 × confiança 4 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 4 = **1200**.
+- **DoD:** testes unitários secure/insecure/cleared verdes; fmt/clippy limpos no escopo; tríade (CI head exato + roteiro `.specify/bugs/oidc-state-cookie-cross-site/test.md` + ACR independente) antes do merge em `dev`. Contrato `SameSite=Lax` sob HTTP default permanece válido sem edição.
+- **Abertura `[EV]`:** `dev@2738d1616` = `github/dev`; discovery/envs de staging validadas e aplicadas no painel (inventário 49573327051); próxima hipótese sequencial (auth method Basic vs `client_secret_post`) tratada no painel em paralelo, não neste diff.
+- **Fora de escopo:** trocar o método de credencial no código, produção, gates 2–4.
+
+---
+
 # STATE — sessão 2026-12-15 — fix OIDC client_id numérico (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - fix OIDC client_id numérico (Figment)` · **session_id:** `orch-20261215T1435-oidc-numeric-fix` · **Alvo:** worktree `oidc-numeric-fix`, branch `fix/oidc-numeric-client-id` (base `github/dev@e1771635b`)

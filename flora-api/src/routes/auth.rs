@@ -34,10 +34,21 @@ const OIDC_STATE_COOKIE_PATH: &str = "/api/v1/auth";
 /// Must match the OIDC transaction TTL (600 s).
 const OIDC_STATE_COOKIE_TTL_SECS: i64 = 600;
 
+/// `SameSite` value for the state cookie. Split-origin deployments put the
+/// web and API on different subdomains under a public suffix (e.g. `qzz.io`
+/// on the Public Suffix List), which makes the callback fetch cross-site:
+/// browsers withhold `Lax` cookies there, breaking the state binding.
+/// `None` requires `Secure`, so it is only used when the deployment is
+/// HTTPS; plain-HTTP (local dev) keeps `Lax`.
+const fn state_cookie_same_site(secure: bool) -> &'static str {
+    if secure { "None" } else { "Lax" }
+}
+
 fn state_cookie(state: &str, secure: bool) -> String {
     let mut cookie = format!(
         "{OIDC_STATE_COOKIE}={state}; Path={OIDC_STATE_COOKIE_PATH}; \
-         Max-Age={OIDC_STATE_COOKIE_TTL_SECS}; HttpOnly; SameSite=Lax"
+         Max-Age={OIDC_STATE_COOKIE_TTL_SECS}; HttpOnly; SameSite={}",
+        state_cookie_same_site(secure)
     );
     if secure {
         cookie.push_str("; Secure");
@@ -47,7 +58,8 @@ fn state_cookie(state: &str, secure: bool) -> String {
 
 fn cleared_state_cookie(secure: bool) -> String {
     let mut cookie = format!(
-        "{OIDC_STATE_COOKIE}=; Path={OIDC_STATE_COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite=Lax"
+        "{OIDC_STATE_COOKIE}=; Path={OIDC_STATE_COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite={}",
+        state_cookie_same_site(secure)
     );
     if secure {
         cookie.push_str("; Secure");
@@ -757,4 +769,34 @@ async fn password_login(
         "must_change_password": user.must_change_password,
         "next_step": "select_or_create_organization"
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cleared_state_cookie, state_cookie};
+
+    #[test]
+    fn secure_state_cookie_uses_samesite_none_for_cross_site_callback() {
+        let cookie = state_cookie("state-value", true);
+        assert!(cookie.contains("flora_oidc_state=state-value"), "{cookie}");
+        assert!(cookie.contains("SameSite=None"), "{cookie}");
+        assert!(cookie.contains("; Secure"), "{cookie}");
+        assert!(!cookie.contains("SameSite=Lax"), "{cookie}");
+    }
+
+    #[test]
+    fn insecure_state_cookie_keeps_lax_for_local_http() {
+        let cookie = state_cookie("state-value", false);
+        assert!(cookie.contains("SameSite=Lax"), "{cookie}");
+        assert!(!cookie.contains("SameSite=None"), "{cookie}");
+        assert!(!cookie.contains("; Secure"), "{cookie}");
+    }
+
+    #[test]
+    fn cleared_cookie_mirrors_same_site_attributes() {
+        let cleared = cleared_state_cookie(true);
+        assert!(cleared.contains("SameSite=None"), "{cleared}");
+        assert!(cleared.contains("; Secure"), "{cleared}");
+        assert!(cleared.contains("Max-Age=0"), "{cleared}");
+    }
 }
