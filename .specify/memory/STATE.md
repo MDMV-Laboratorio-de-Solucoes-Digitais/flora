@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — emenda ADR-0008 Zitadel Cloud FREE (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - emenda ADR-0008 Zitadel Cloud FREE` · **session_id:** `orch-20261215T1145-adr8-emenda` · **Alvo:** worktree `adr8-emenda`, branch `docs/adr-0008-cloud-free-emenda` (base `github/dev@446ef8917`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `ADR8-EMENDA` (GOVERNANÇA) — emenda append-only ao ADR-0008: gate 1 satisfeito por Zitadel Cloud FREE no Seed, gates 2–4 intactos.
+- **Filtro de consumidor:** operador provisionando o IdP e o próximo ciclo de configuração OIDC leriam o gate 1 como "self-hosted obrigatório" — falso face à decisão registrada (ledger do Flora, 2026-12-13T12:28:09Z).
+- **Placar** (`impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`): 3×5×2×5×5 = **750**. Spec 191 (UI de troca forçada) ranqueia abaixo neste ciclo: `tasks.md` integralmente desmarcado contra o backend v1 já entregue no ciclo 209 (baseline stale — refresh read-only é pré-condição, candidato do próximo ciclo).
+- **DoD:** diff somente aditivo no ADR (texto original byte-intacto); afirmações runtime conferidas em `flora-api/src/oidc.rs`; oráculo PASS; tríade (CI verde no head exato + roteiro de conferência + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** Flora limpo `dev@446ef8917` = `github/dev`; `main@7c8f3e9da`; 0 PRs abertos; ledger herdado das sessões NC3-DIAG/webhook encerradas; rotação de webhooks segue no INBOX Autonoma (#520 mergeado) como pendência do operador — não depende deste ciclo.
+- **Fora de escopo:** provisionar Zitadel, depositar envs, tocar código OIDC, gates 2–4, spec 191.
+
+---
+
 # STATE — sessão 2026-12-15 — NC-3 diagnóstico inventário Coolify (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - NC-3 diagnóstico inventário Coolify` · **session_id:** `orch-20261215T0430-nc3-inventory` · **Alvo:** worktree `nc3-inventory`, branch `fix/coolify-inventory-diagnosis` (base `github/dev@03a51df82`)
