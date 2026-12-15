@@ -28,6 +28,28 @@ Saídas coladas na abertura do PR (passo "evidence" deste arquivo, append-only).
   `uvykanlrkyp5dzrkktaj5bup`, `vww7nxjbnrly3mjsdueyajjw`) e decide a hipótese
   do webhook 404.
 
+## Prova viva `[EV]` (2026-12-15, runs de inventário na branch, read-only)
+
+- Run `49517274234` (v1): apps `(GHCR)` com **UUIDs novos** —
+  `Flora dpkk7a7rdlkymgqwjg7ztmum`, `Flora - Staging mzrnn8wkittt52vkdaefx1ra`,
+  `Flora Web fznetwduiscfv40nydcxo0ca`, `Flora Web - Staging kjblv2kiaojfw8jb4ni4k7ph`
+  (todos diferentes dos UUIDs do runbook §3) → segredos
+  `COOLIFY_*_DEPLOY_WEBHOOK` antigos explicam o **404** do run `49462187062` `[INF forte]`;
+  `build_pack=dockerimage` e `docker_registry_image_tag` = `production`/`staging`
+  corretos nos 4 apps.
+- Run `49517499840` (v2): endpoint por-app `/applications/{uuid}/deployments`
+  responde **HTTP 404** nos 4 apps (rota inexistente nesta versão do Coolify —
+  seção degrada para diagnóstico `http=`, sem quebrar o inventário);
+  `/applications/{uuid}/envs` responde **HTTP 200** com nomes (valores nunca
+  impressos): prod API com `DATABASE_URL`, `FLORA_DATABASE__MIGRATION_URL`,
+  `FLORA_OIDC__ALLOWED_REDIRECT_URIS` etc.; **web de produção com
+  `FLORA_API_BASE_URL`**; **web de staging sem nenhuma env** (confirma o
+  fallback `localhost:3000` do `config.js`). Nomes duplicados (normal+preview)
+  → dedup `sort | unique` no commit seguinte, provado em fixture.
+- Deployments globais seguem vazios para Flora `[NV]` — causa não decidida
+  (apps recriados sem registros novos); a prova de Pull exige um Deploy de
+  painel pós-correção de env (ato do operador), não este inventário.
+
 ## Rollback
 
 Reverter o commit do workflow restaura o inventário anterior; nenhum estado
