@@ -141,7 +141,10 @@ pub(crate) fn require_endpoint<'a>(value: Option<&'a String>, name: &str) -> Res
     value
         .map(String::as_str)
         .filter(|endpoint| !endpoint.trim().is_empty())
-        .ok_or_else(|| Error::OidcProvider(format!("OIDC discovery missing {name}")))
+        .ok_or_else(|| {
+            tracing::warn!(endpoint = name, "OIDC discovery missing required endpoint");
+            Error::OidcProvider(format!("OIDC discovery missing {name}"))
+        })
 }
 
 /// Verifies a signed ID token against a JWKS and the expected transaction values.
@@ -205,16 +208,18 @@ fn verify_id_token_inner(
         tracing::warn!(error = %e, "Invalid id_token header");
         Error::OidcProvider("id_token header invalid".to_owned())
     })?;
-    let kid = header
-        .kid
-        .as_deref()
-        .ok_or_else(|| Error::OidcProvider("id_token header missing kid".to_owned()))?;
-    let jwk = jwks
-        .find(kid)
-        .ok_or_else(|| Error::OidcProvider("id_token kid not found in JWKS".to_owned()))?;
+    let kid = header.kid.as_deref().ok_or_else(|| {
+        tracing::warn!("id_token header missing kid");
+        Error::OidcProvider("id_token header missing kid".to_owned())
+    })?;
+    let jwk = jwks.find(kid).ok_or_else(|| {
+        tracing::warn!("id_token kid not found in JWKS");
+        Error::OidcProvider("id_token kid not found in JWKS".to_owned())
+    })?;
 
     // Never accept a symmetric key from a provider JWKS for an ID token.
     if !allow_symmetric && matches!(jwk.algorithm, AlgorithmParameters::OctetKey(_)) {
+        tracing::warn!("id_token signed with a symmetric JWK is not accepted");
         return Err(Error::OidcProvider(
             "id_token signed with a symmetric JWK is not accepted".to_owned(),
         ));
@@ -225,6 +230,7 @@ fn verify_id_token_inner(
     let algorithm_allowed = ALLOWED_ID_TOKEN_ALGORITHMS.contains(&header.alg)
         || (allow_symmetric && header.alg == jsonwebtoken::Algorithm::HS256);
     if !algorithm_allowed {
+        tracing::warn!(alg = ?header.alg, "id_token algorithm not allowed");
         return Err(Error::OidcProvider(
             "id_token algorithm not allowed".to_owned(),
         ));
@@ -236,6 +242,11 @@ fn verify_id_token_inner(
     if let Some(declared_algorithm) = declared_jwk_algorithm(jwk)
         && declared_algorithm != header.alg
     {
+        tracing::warn!(
+            alg = ?header.alg,
+            declared_alg = ?declared_algorithm,
+            "id_token algorithm does not match JWK alg"
+        );
         return Err(Error::OidcProvider(
             "id_token algorithm does not match JWK alg".to_owned(),
         ));
@@ -293,6 +304,7 @@ fn validate_provider_url(kind: &str, raw: &str) -> Result<Url> {
     })?;
 
     if !parsed.username().is_empty() || parsed.password().is_some() {
+        tracing::warn!(endpoint = kind, "OIDC endpoint embeds userinfo credentials");
         return Err(Error::OidcProvider(format!(
             "OIDC {kind} must not embed userinfo credentials"
         )));
@@ -310,6 +322,7 @@ fn validate_provider_url(kind: &str, raw: &str) -> Result<Url> {
     };
 
     if !is_allowed {
+        tracing::warn!(endpoint = kind, "OIDC endpoint transport not allowed");
         return Err(Error::OidcProvider(format!(
             "OIDC {kind} must use HTTPS (or loopback HTTP for development)"
         )));
@@ -348,6 +361,7 @@ pub async fn fetch_discovery(issuer: &str) -> Result<OidcDiscovery> {
     })?;
     let discovered_issuer = metadata.issuer.trim_end_matches('/');
     if discovered_issuer != issuer {
+        tracing::warn!("OIDC discovery issuer mismatch");
         return Err(Error::OidcProvider(
             "OIDC discovery issuer mismatch".to_owned(),
         ));
@@ -514,9 +528,10 @@ pub async fn exchange_code_and_verify_id_token(
         Error::OidcProvider("invalid OIDC token response".to_owned())
     })?;
 
-    let id_token = token_body["id_token"]
-        .as_str()
-        .ok_or_else(|| Error::OidcProvider("missing id_token".to_owned()))?;
+    let id_token = token_body["id_token"].as_str().ok_or_else(|| {
+        tracing::warn!("OIDC token response missing id_token");
+        Error::OidcProvider("missing id_token".to_owned())
+    })?;
 
     // 024: verify signature + iss/aud/exp/nonce against the provider's JWKS before
     // creating a user or issuing a Flora session.

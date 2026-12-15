@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — logs em todos os ramos silenciosos OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - logs nos demais ramos silenciosos OIDC` · **session_id:** `orch-20261215T2130-oidc-silent-branches` · **Alvo:** worktree `oidc-silent-fix`, branch `fix/oidc-silent-branches-log` (base `github/dev@da8abaed0`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-SILENT` (CORREÇÃO/observabilidade) — `warn!` seguro em todos os retornos `OidcProvider` ainda silenciosos de `oidc.rs`.
+- **Consumidor:** operador+(agente) na próxima tentativa SSO — o 503 persistente não nomeava ramo (advisory medium da ACR do #973 mapeou os candidatos: kid/alg/discovery/id_token).
+- **Placar:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **1500**.
+- **DoD:** varredura programática com 0 silenciosos; 16 testes OIDC verdes; fmt/clippy limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-silent-branches-logging/test.md` + ACR independente) antes do merge em `dev`. Nenhuma regra muda.
+- **Abertura `[EV]`:** `dev@da8abaed0` = `github/dev`; camadas provadas: cookie `None`, troca de código OK (callbacks 971ms), credenciais aceitas (sonda 400≠401), e-mail verificado no console.
+- **Fora de escopo:** corrigir a causa-raiz (depende do ramo nomeado), produção, gates 2–4.
+
+---
+
 # STATE — sessão 2026-12-15 — logs nos ramos silenciosos de claims OIDC (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - logs nos ramos silenciosos de claims OIDC` · **session_id:** `orch-20261215T2030-oidc-claims-log` · **Alvo:** worktree `oidc-claims-log`, branch `fix/oidc-claims-logging` (base `github/dev@55da0162e`)
