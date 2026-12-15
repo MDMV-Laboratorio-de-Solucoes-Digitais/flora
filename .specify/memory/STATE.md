@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — logs nos ramos silenciosos de claims OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - logs nos ramos silenciosos de claims OIDC` · **session_id:** `orch-20261215T2030-oidc-claims-log` · **Alvo:** worktree `oidc-claims-log`, branch `fix/oidc-claims-logging` (base `github/dev@55da0162e`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-CLAIMS-LOG` (CORREÇÃO/observabilidade) — `tracing::warn!` seguro (presença/booleano, sem valores) nos 4 ramos silenciosos de rejeição de claims.
+- **Consumidor:** operador+(agente) no próximo login SSO de staging — hoje o callback 503 não nomeia o ramo (`email_verified`/email/nonce/sub) no log `[EV]` 20:00Z.
+- **Placar:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **1500**.
+- **DoD:** 16 testes OIDC existentes verdes; fmt/clippy limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-claims-logging/test.md` + ACR independente) antes do merge em `dev`. Nenhuma regra de aceitação muda.
+- **Abertura `[EV]`:** `dev@55da0162e` = `github/dev`; camadas provadas ao vivo: cookie `None` emitido, discovery 200, sonda de credenciais 400≠401, troca de código OK (callback 503 silencioso), e-mail verificado no console.
+- **Fora de escopo:** alterar gates de claims, console Zitadel (checagem paralela do operador), produção.
+
+---
+
 # STATE — sessão 2026-12-15 — fix aud em lista do ID token OIDC (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - fix aud em array do ID token (Zitadel)` · **session_id:** `orch-20261215T1710-oidc-aud-fix` · **Alvo:** worktree `oidc-aud-fix`, branch `fix/oidc-aud-array` (base `github/dev@dcc1b52ad`)

@@ -262,9 +262,11 @@ fn verify_id_token_inner(
 
     let claims = data.claims;
     if claims.nonce.as_deref() != Some(expected_nonce) {
+        tracing::warn!("id_token nonce mismatch");
         return Err(Error::OidcProvider("id_token nonce mismatch".to_owned()));
     }
     if claims.sub.trim().is_empty() {
+        tracing::warn!("id_token missing sub");
         return Err(Error::OidcProvider("id_token missing sub".to_owned()));
     }
     Ok(claims)
@@ -528,6 +530,10 @@ pub async fn exchange_code_and_verify_id_token(
     )?;
 
     if claims.email_verified != Some(true) {
+        tracing::warn!(
+            email_verified = ?claims.email_verified,
+            "id_token email is not verified"
+        );
         return Err(Error::OidcProvider(
             "id_token email is not verified".to_owned(),
         ));
@@ -539,7 +545,10 @@ pub async fn exchange_code_and_verify_id_token(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_lowercase)
-        .ok_or_else(|| Error::OidcProvider("id_token missing email".to_owned()))?;
+        .ok_or_else(|| {
+            tracing::warn!("id_token missing email claim");
+            Error::OidcProvider("id_token missing email".to_owned())
+        })?;
 
     let name = claims
         .name
