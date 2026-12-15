@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — fix OIDC client_id numérico (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fix OIDC client_id numérico (Figment)` · **session_id:** `orch-20261215T1435-oidc-numeric-fix` · **Alvo:** worktree `oidc-numeric-fix`, branch `fix/oidc-numeric-client-id` (base `github/dev@e1771635b`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-NUMERIC` (CORREÇÃO) — desserialização tolerante número→string em `OidcConfig::client_id`/`client_secret`.
+- **Consumidor:** operador ligando o IdP real em staging — hoje o container nem sobe (rollback do Coolify `[EV]` 2026-12-15T10:31Z porque o Figment lê o client_id só-dígitos do Zitadel como `unsigned int`).
+- **Placar:** impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 5 × risco⁻¹ 5 = **2500** (destrava o Item 2 do fechamento do Seed, já com credenciais validadas no cofre e discovery ao vivo).
+- **DoD:** testes unitários numérico→string e string-verbatim verdes em `flora-core`; fmt/clippy escopo limpos; tríade (CI verde no head exato + roteiro em `.specify/bugs/oidc-numeric-client-id/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@e1771635b` = `github/dev`, 0 PRs abertos; checkout principal com paths alheios modificados (`AGENTS.md`, `ROADMAP.md`, `OBJETIVO.md`, `Cargo.lock`) preservados intocados; credenciais Zitadel validadas por metadados+discovery sem leitura de valores no chat.
+- **Fora de escopo:** aplicar envs (painel do operador), produção (autorização separada), gates 2–4 do ADR-0008, spec 191.
+
+---
+
 # STATE — sessão 2026-12-15 — emenda ADR-0008 Zitadel Cloud FREE (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - emenda ADR-0008 Zitadel Cloud FREE` · **session_id:** `orch-20261215T1145-adr8-emenda` · **Alvo:** worktree `adr8-emenda`, branch `docs/adr-0008-cloud-free-emenda` (base `github/dev@446ef8917`)
