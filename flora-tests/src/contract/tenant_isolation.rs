@@ -494,6 +494,16 @@ mod db {
         )
         .execute(pool)
         .await?;
+        let _ = sqlx::query(
+            "GRANT EXECUTE ON FUNCTION flora_bind_oidc_subject(uuid, text, timestamptz) TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
+        let _ = sqlx::query(
+            "GRANT EXECUTE ON FUNCTION flora_insert_user(uuid, text, text, text, timestamptz, boolean, text, text, jsonb, boolean) TO flora_rls_contract_app",
+        )
+        .execute(pool)
+        .await?;
         Ok(())
     }
 
@@ -641,6 +651,115 @@ mod db {
                 .await?;
             anyhow::ensure!(active == expected_active, "{label}");
         }
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (oidc secdef writes)"]
+    async fn db_secdef_oidc_user_writes_without_guc() -> anyhow::Result<()> {
+        // OIDC JIT provisioning writes must work under FORCE RLS with no
+        // tenant GUC: insert a membership-less user and bind its subject
+        // via SECURITY DEFINER functions (the pool-direct INSERT/UPDATE
+        // are rejected by the membership-based WITH CHECK under flora_app).
+        let raw_pool = PgPool::connect(&database_url()?).await?;
+        ensure_secdef_role(&raw_pool).await?;
+        raw_pool.close().await;
+
+        let (state, _config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        grant_secdef_lookups(&pool).await?;
+        grant_secdef_writes(&pool).await?;
+
+        let mut tx = pool.begin().await?;
+        set_app_role(&mut tx).await?;
+
+        let inserted_id = Uuid::now_v7();
+        let inserted_subject = format!("oidc-inserted-{inserted_id}");
+        let inserted_email = format!("oidc-insert-{inserted_id}@example.test");
+        let inserted: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, email, oidc_subject FROM flora_insert_user($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(inserted_id)
+        .bind(&inserted_email)
+        .bind(Some(inserted_subject.as_str()))
+        .bind(None::<&str>)
+        .bind(None::<chrono::DateTime<Utc>>)
+        .bind(false)
+        .bind("OIDC Write Test")
+        .bind(None::<&str>)
+        .bind(serde_json::json!({}))
+        .bind(true)
+        .fetch_all(&mut *tx)
+        .await?;
+        anyhow::ensure!(
+            inserted.len() == 1
+                && inserted[0].0 == inserted_id
+                && inserted[0].2.as_deref() == Some(inserted_subject.as_str()),
+            "definer insert must return the new membership-less user"
+        );
+
+        let looked_up: Option<(Uuid, String)> =
+            sqlx::query_as("SELECT id, email FROM flora_lookup_user_by_oidc_subject($1)")
+                .bind(&inserted_subject)
+                .fetch_optional(&mut *tx)
+                .await?;
+        anyhow::ensure!(
+            matches!(&looked_up, Some((id, email)) if *id == inserted_id && email == &inserted_email),
+            "inserted user must be visible via the definer lookup in the same tx"
+        );
+
+        // Bind path: a second inserted user with no subject yet.
+        let bind_id = Uuid::now_v7();
+        let bind_subject = format!("oidc-bound-{bind_id}");
+        let _ = sqlx::query(
+            "SELECT id FROM flora_insert_user($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(bind_id)
+        .bind(format!("oidc-bind-{bind_id}@example.test"))
+        .bind(None::<&str>)
+        .bind(None::<&str>)
+        .bind(None::<chrono::DateTime<Utc>>)
+        .bind(false)
+        .bind("OIDC Bind Test")
+        .bind(None::<&str>)
+        .bind(serde_json::json!({}))
+        .bind(true)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let bound: bool = sqlx::query_scalar("SELECT flora_bind_oidc_subject($1, $2, $3)")
+            .bind(bind_id)
+            .bind(&bind_subject)
+            .bind(Utc::now())
+            .fetch_one(&mut *tx)
+            .await?;
+        anyhow::ensure!(bound, "first bind must succeed without a GUC");
+        let rebound: bool = sqlx::query_scalar("SELECT flora_bind_oidc_subject($1, $2, $3)")
+            .bind(bind_id)
+            .bind(format!("oidc-rebind-{bind_id}"))
+            .bind(Utc::now())
+            .fetch_one(&mut *tx)
+            .await?;
+        anyhow::ensure!(!rebound, "second bind must be CAS-rejected");
+        let missing: bool = sqlx::query_scalar("SELECT flora_bind_oidc_subject($1, $2, $3)")
+            .bind(Uuid::now_v7())
+            .bind("oidc-missing-subject")
+            .bind(Utc::now())
+            .fetch_one(&mut *tx)
+            .await?;
+        anyhow::ensure!(!missing, "bind of unknown user must be false");
+        tx.commit().await?;
+
+        let stored: Option<Option<String>> =
+            sqlx::query_scalar("SELECT oidc_subject FROM users WHERE id = $1")
+                .bind(bind_id)
+                .fetch_optional(&pool)
+                .await?;
+        anyhow::ensure!(
+            matches!(&stored, Some(Some(subject)) if subject == &bind_subject),
+            "bound subject must persist after commit: {stored:?}"
+        );
         Ok(())
     }
 

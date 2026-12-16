@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — escritas secdef de usuário OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - escritas secdef de usuário OIDC (bind/insert)` · **session_id:** `orch-20261216T0245-oidc-secdef-writes` · **Alvo:** worktree `oidc-secdef-writes`, branch `fix/oidc-user-writes-secdef` (base `github/dev@4e7f59d19`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-SECDEF-WRITES` (CORREÇÃO) — migration com `flora_bind_oidc_subject` + `flora_insert_user` (SECURITY DEFINER, padrão 20261213), repo roteando `create`/`set_oidc_subject_if_absent`, probe de startup 14→16, espelho no bootstrap script e contrato novo (floor 11→12, total 171).
+- **Consumidor:** login SSO de staging — callback 500 silencioso `[EV]` (log 02:11Z): sob `flora_app`, o INSERT/JIT viola o WITH CHECK membership-based do RLS forçado em `users` (schema conferido no DB de staging pelo operador).
+- **Placar:** impacto 5 × confiança 5 × fechamento 5 × esforço⁻¹ 3 × risco⁻¹ 4 = **1500**.
+- **DoD:** contrato `db_secdef_oidc_user_writes_without_guc` cobre insert+lookup+bind CAS sob role app sem GUC; oráculo PASS com floor novo; fmt/clippy/testes verdes; tríade (CI head exato + roteiro `.specify/bugs/oidc-secdef-user-writes/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@4e7f59d19` = `github/dev`; único caller de `create()` é o JIT OIDC (`create_in_tx` cobre os fluxos tenant); probe atual exige 14 (nenhum teste trava o número fora `main.rs`).
+- **Fora de escopo:** membership/select-org (camada seguinte), produção, gates 2–4.
+
+---
+
 # STATE — sessão 2026-12-15 — fallback userinfo para claims do ID token (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - fallback userinfo para claims do ID token` · **session_id:** `orch-20261215T2135-oidc-userinfo-fix` · **Alvo:** worktree `oidc-userinfo-fix`, branch `fix/oidc-userinfo-fallback` (base `github/dev@e57489470`)
