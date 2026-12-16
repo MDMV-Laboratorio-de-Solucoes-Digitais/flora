@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Promoção #979 — fluxo OIDC</title>
+<style>
+  :root { --blue:#0077B6; --orange:#F77F00; --bg:#0b1220; --card:#111a2c; --line:#1f2d47; --text:#e8eef7; --muted:#9fb0c7; --green:#3fb950; }
+  * { box-sizing:border-box; margin:0; }
+  body { width:1400px; height:900px; background:var(--bg); color:var(--text);
+         font-family:'Inter','Segoe UI',system-ui,sans-serif; padding:36px 52px; }
+  header { display:flex; align-items:center; gap:16px; margin-bottom:8px; }
+  .mark { width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg,var(--blue),var(--orange));
+          display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px; }
+  .brand { font-size:22px; font-weight:800; letter-spacing:2px; }
+  .brand small { font-weight:500; color:var(--muted); letter-spacing:.5px; margin-left:10px; font-size:14px; }
+  h1 { font-size:27px; margin:4px 0 14px; }
+  .row { display:grid; grid-template-columns:34px 300px 1fr; gap:14px; align-items:center;
+         background:var(--card); border:1px solid var(--line); border-radius:12px; padding:9px 14px; margin-bottom:7px; }
+  .n { width:26px; height:26px; border-radius:8px; background:var(--blue); display:flex; align-items:center;
+       justify-content:center; font-weight:700; font-size:13px; }
+  .row.before .n { background:#5a2323; }
+  .what { font-weight:700; font-size:14px; }
+  .what small { display:block; font-weight:500; color:var(--muted); font-size:12px; margin-top:1px; }
+  .fix { color:var(--muted); font-size:13px; }
+  .fix b { color:var(--text); }
+  .done { color:var(--green); font-weight:700; }
+  footer { margin-top:10px; border-top:1px solid var(--line); padding-top:12px; color:var(--muted); font-size:12.5px;
+           display:flex; justify-content:space-between; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="mdmv-logo-white.svg" alt="MDMV" style="height:46px;width:auto" />
+    <div class="brand" style="font-size:18px;letter-spacing:1px"> <small>· Flora Workspace · O caminho do login SSO</small></div>
+  </header>
+  <h1>Cada camada que quebrou ao vivo — e a correção que a fechou</h1>
+
+  <div class="row"><div class="n">1</div><div class="what">Config sobe <small>Figment lê env sem aspas</small></div><div class="fix">client_id só-dígitos virava número → <b>desserialização tolerante número→string</b> (#970)</div></div>
+  <div class="row"><div class="n">2</div><div class="what">Cookie de state no retorno <small>web e API são sites distintos (qzz.io na PSL)</small></div><div class="fix"><b>SameSite=None; Secure</b> em HTTPS, mantendo Lax no HTTP local (#971)</div></div>
+  <div class="row"><div class="n">3</div><div class="what">Verificação do ID token <small>Zitadel emite aud como lista</small></div><div class="fix"><b>aud aceita string ou lista</b>; validação de audiência segue no jsonwebtoken (#972)</div></div>
+  <div class="row"><div class="n">4</div><div class="what">Falhas sem nome <small>callback 503 silencioso</small></div><div class="fix"><b>WARN seguro em todos os ramos de rejeição</b> de claims/kid/alg/discovery (#973, #974)</div></div>
+  <div class="row"><div class="n">5</div><div class="what">email_verified ausente <small>ID token omite claims de profile/email por padrão OIDC Core</small></div><div class="fix"><b>fallback userinfo</b> amarrado ao sub verificado, sem sobrescrever presente/false (#975)</div></div>
+  <div class="row"><div class="n">6</div><div class="what">Escrita do usuário JIT sob RLS <small>INSERT/UPDATE pool-diretos barrados pelo WITH CHECK</small></div><div class="fix"><b>funções SECURITY DEFINER</b> (bind/insert) + probe 14→16 + contrato DB (#976)</div></div>
+  <div class="row"><div class="n">7</div><div class="what">Lookup pré-membership <small>usuário sem membership invisível na tx da org</small></div><div class="fix"><b>lookup/insert via definer</b> no add-member e no provisionamento (#977)</div></div>
+  <div class="row"><div class="n">8</div><div class="what">UX de retorno <small>Enter inerte · criar org/workspace sem feedback</small></div><div class="fix"><b>form real no login</b> (#978) e <b>mensagens/slug corretos</b> (spec 228, #987)</div></div>
+
+  <footer>
+    <span>Flora · AGPL-3.0-or-later · <b>github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora</b></span>
+    <span>Todo PR: CI no head exato + roteiro + ACR independente</span>
+  </footer>
+</body>
+</html>
