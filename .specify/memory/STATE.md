@@ -13,6 +13,23 @@
 
 ---
 
+# STATE — sessão 2026-12-16 — runbook NC-3 com UUIDs atuais e mídia (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-16 · **session_title:** `Flora - runbook NC-3 com UUIDs atuais e mídia` · **session_id:** `orch-20261216T1640-runbook-nc3` · **Alvo:** worktree `runbook-nc3`, branch `docs/runbook-nc3-refresh` (base `github/dev@4a2397f89`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `RUNBOOK-NC3` (GOVERNANÇA) — atualiza `docs/governance/deploy-coolify-cloudflare.md`: UUIDs atuais dos 4 apps, nota de NC-3 concluída (pull-only, limites, pacotes públicos), probe 16 funções, deploy por painel enquanto webhooks não rotacionam; mídia didática `docs/media/runbook-nc3/` (identidade MDMV + logo, padrão #979).
+- **Falsidade demonstrada (elegibilidade GOVERNANÇA):** o runbook listava UUIDs antigos que causaram a caça ao webhook 404; afirmava apps Git-source e probe de 14 funções.
+- **Consumidor:** operador/agente que consulta o runbook antes de deploy ou diagnóstico de webhook.
+- **Placar:** impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **1125**.
+- **DoD:** tabela/notas com fatos `[EV]` (inventário 49541066482/49520155503, PRs #968/#976/#987); mídia HTML+PNG headless determinística com logo oficial; nenhum floor/gate tocado; tríade (CI head exato + mídia + ACR) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@4a2397f89` = `github/dev` (reconciliado pós-#979); `main@9a3e722ef`; 0 PRs abertos; checkout com paths alheios preservados (`AGENTS.md`, `Cargo.lock`, `OBJETIVO.md`, `ROADMAP.md`) e o assess não versionado.
+- **Tokens (pedido do operador):** inventário de escopo executado por metadados (67 arquivos, nenhum valor impresso): github 200×3 + 401×2; gitlab 200×1; cloudflare 401×5 + 400×3 (não-tokens); coolify 403×2; forgejo 403×3; 48 sem sonda (chaves de LLM, stripe-test, HMAC, ids, conn-strings).
+- **Fora de escopo:** rotacionar webhooks (Autonoma), mudar gates, deploy.
+
+---
+
 # STATE — sessão 2026-12-16 — Enter envia o login (form) (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-16 · **session_title:** `Flora - Enter envia login (form)` · **session_id:** `orch-20261216T0400-login-enter` · **Alvo:** worktree `login-enter`, branch `fix/login-enter-submit` (base `github/dev@69d27bbfa`)
