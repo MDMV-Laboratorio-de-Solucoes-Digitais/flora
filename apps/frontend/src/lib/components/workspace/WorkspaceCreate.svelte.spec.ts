@@ -5,6 +5,8 @@ import { render } from 'vitest-browser-svelte';
 
 import WorkspaceCreate from './WorkspaceCreate.svelte';
 
+const CAPTURES = '__screenshots__/spec228';
+
 function jsonResponse(body: unknown, status: number): Response {
 	return Response.json(body, { status });
 }
@@ -41,6 +43,7 @@ describe('WorkspaceCreate — criar workspace em settings (spec 228)', () => {
 		await expect.element(page.getByText('Workspace criado: Plataforma')).toBeInTheDocument();
 		const nameInput = document.querySelector<HTMLInputElement>('#workspace-name');
 		expect(nameInput?.value).toBe('');
+		await page.screenshot({ path: `${CAPTURES}/us2-workspace-success-depois.png` });
 	});
 
 	it('mostra a mensagem de falha quando a API recusa a criação', async () => {
@@ -51,6 +54,7 @@ describe('WorkspaceCreate — criar workspace em settings (spec 228)', () => {
 		await page.getByRole('button', { name: t['workspace.create'], exact: true }).click();
 
 		await expect.element(page.getByText(t['error.createWorkspace'])).toBeInTheDocument();
+		await page.screenshot({ path: `${CAPTURES}/us2-workspace-error-depois.png` });
 	});
 
 	it('mantém o botão desabilitado sem nome', async () => {
