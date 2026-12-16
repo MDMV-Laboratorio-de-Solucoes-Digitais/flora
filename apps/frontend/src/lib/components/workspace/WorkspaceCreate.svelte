@@ -42,7 +42,7 @@
 	</div>
 
 	{#if successMessage}
-		<div class="text-sm text-green-600">{successMessage}</div>
+		<div role="status" class="text-sm text-green-600">{successMessage}</div>
 	{/if}
 	{#if errorMessage}
 		<div role="alert" class="text-sm text-destructive">{errorMessage}</div>
