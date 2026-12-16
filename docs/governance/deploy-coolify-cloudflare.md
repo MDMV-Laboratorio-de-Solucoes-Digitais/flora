@@ -36,33 +36,35 @@ Os três novos webhooks foram provisionados como URLs de deploy do Coolify no fo
 
 ## 3. Coolify — configuração por app
 
-> **Atualização 2026-12-16 (NC-3 concluída no painel pelo operador).** Os quatro apps Flora agora são **Docker Image (pull-only)** do GHCR: `build_pack=dockerimage`, imagens `ghcr.io/.../flora{,-web}` com tags `production`/`staging`, pacotes GHCR **públicos** (manifest anônimo HTTP 200), limites de **4 GiB / 2 CPU** por app aplicados e verificados (`docker stats` `/4GiB`, `docker inspect` de caps) e a env do web de staging configurada. Evidência: runs `coolify-inventory` 49541066482/49520155503, PRs #968/#987, ledger da sessão `orch-20261215T1210-seed-restante`. A tabela de auditoria abaixo é o **snapshot histórico de 2026-12-13** (mantida append-only para trilha; não reflete mais a fonte dos apps). Nota operacional: enquanto os webhooks de deploy não forem rotacionados para os UUIDs atuais, o deploy automático por push falha com 404 e a atualização dos containers é feita por **Redeploy no painel**; o probe de startup exige hoje **16** funções `SECURITY DEFINER` (as 14 originais + 2 de escrita OIDC do #976), listadas em `flora-api/src/main.rs` e `scripts/db/bootstrap_tenant_roles.sql`.
+> **Atualização 2026-12-16 (NC-3: troca de fonte no painel concluída pelo operador; rotação dos webhooks ainda pendente).** Os quatro apps Flora agora são **Docker Image (pull-only)** do GHCR: `build_pack=dockerimage`, imagens `ghcr.io/.../flora{,-web}` com tags `production`/`staging`, pacotes GHCR **públicos** (manifest anônimo HTTP 200), limites de **4 GiB / 2 CPU** por app aplicados e verificados (`docker stats` `/4GiB` e tela Resource Limits do painel com CPU 2; o `docker inspect` registrado é o anterior à mudança, `Memory=0/NanoCpus=0`) e a env do web de staging configurada. Evidência: runs `coolify-inventory` 49541066482/49520155503, PRs #968 (inventário) e #976 (probe 16), ledger da sessão `orch-20261215T1210-seed-restante`. A tabela de auditoria abaixo é o **snapshot histórico de 2026-12-13** (mantida append-only para trilha; não reflete mais a fonte dos apps). Nota operacional: enquanto os webhooks de deploy não forem rotacionados para os UUIDs atuais, o deploy automático por push falha com 404 e a atualização dos containers é feita por **Redeploy no painel**; o probe de startup exige hoje **16** funções `SECURITY DEFINER` (as 14 originais + 2 de escrita OIDC do #976), listadas em `flora-api/src/main.rs` e `scripts/db/bootstrap_tenant_roles.sql`.
 
 UUIDs (identificadores, não segredos) **atuais** (lidos do inventário read-only em 2026-12-15/16; os apps foram recriados com fonte GHCR e ganharam novos identificadores): API produção `dpkk7a7rdlkymgqwjg7ztmum`, API staging `mzrnn8wkittt52vkdaefx1ra`, web produção `fznetwduiscfv40nydcxo0ca`, web staging `kjblv2kiaojfw8jb4ni4k7ph`. Os UUIDs antigos (`9q3wuuwkur2kl27py0si785n`, `bkmc2irzasaopemcprvajiin`, `uvykanlrkyp5dzrkktaj5bup`, `vww7nxjbnrly3mjsdueyajjw`) permanecem aqui só como referência histórica: webhooks de deploy que ainda os embutem respondem **HTTP 404** (observado nos runs de 2026-12-15) e precisam de rotação.
 
-### Staging — API (`Flora - Staging`)
+### Staging — API (`Flora - Staging`) `[SUPERSEDIDO 2026-12-16: hoje Docker Image GHCR pull-only — ver atualização acima]`
 
 - Origem: Git `dev`; porta 3000. Healthcheck **habilitado**: `GET /health`, intervalo 10 s, timeout 5 s, 5 tentativas.
 - Env agora presentes: `FLORA_APP__ENV=staging`, `FLORA_APP__BASE_URL=https://flora-staging.mdmv.qzz.io`, `FLORA_APP__CORS_ORIGINS=["https://flora-staging-web.mdmv.qzz.io"]`, `FLORA_APP__JWT_SECRET` (valor gerado no cofre local, não registrado; rotacionar se desejar), `DATABASE_URL` (staging).
 - Zero state: `GET /api/v1/bootstrap/status` → `{"available":true}` e zero organizações não-sistema.
 
-### Staging — Web (app criada `Flora Web - Staging`)
+### Staging — Web (app criada `Flora Web - Staging`) `[SUPERSEDIDO 2026-12-16: hoje Docker Image GHCR pull-only]`
 
 - Git `dev`, `base_directory=/apps/frontend`, `dockerfile_location=/Dockerfile`, porta 3000, auto-deploy desligado, healthcheck **habilitado** em `/config.js`.
 - Env: `FLORA_API_BASE_URL=https://flora-staging.mdmv.qzz.io`.
 - O primeiro build falhou por duplicação de caminho (`/apps/frontend/apps/frontend/Dockerfile`); corrigido para `/Dockerfile` relativo ao `base_directory` e redeploy disparado.
 
-### Produção — API (`Flora`)
+### Produção — API (`Flora`) `[SUPERSEDIDO 2026-12-16: hoje Docker Image GHCR pull-only]`
 
 - Git `main`, healthcheck **habilitado** em `/health` (antes: desabilitado com path `/`).
 - Env intacta: `FLORA_APP__ENV=production`, `FLORA_APP__BASE_URL=https://flora-api.mdmv.qzz.io`, `FLORA_APP__CORS_ORIGINS=["https://flora.mdmv.qzz.io"]`, JWT/DB de produção.
 - Variáveis temporárias `FLORA_BOOTSTRAP__ADMIN_EMAIL`/`ADMIN_PASSWORD` **removidas** e API redeployada em 2026-11-23 (ADR-0007 fechado).
 
-### Produção — Web (`Flora Web`)
+### Produção — Web (`Flora Web`) `[SUPERSEDIDO 2026-12-16: hoje Docker Image GHCR pull-only]`
 
 - Git `main` (promovido de `dev` em 2026-11-23), healthcheck **habilitado** em `/config.js`; env `FLORA_API_BASE_URL=https://flora-api.mdmv.qzz.io`; app `running:healthy`. Deployment anterior preservado para rollback.
 
 ### Auditoria pull-only (spec 215, NC-3 — auditada via API em 2026-12-13; completar colunas pelo painel)
+
+> **Supersessão (2026-12-16): a tabela, o parágrafo abaixo e a regra de decisão descrevem o estado de 2026-12-13 (Git-source). Os 4 apps já são pull-only do GHCR (atualização no topo da §3); este bloco fica como trilha histórica append-only.**
 
 Os workflows buildam e publicam imagens no GHCR (tags de ambiente + SHA) **antes** do webhook; o que cada app executa ao recebê-lo (pull da imagem vs. rebuild do Git no servidor) depende desta configuração, que vive só no Coolify. Auditoria executada via API em 2026-12-13 (run do workflow `coolify-inventory`): os quatro apps Flora estão Git-source — não afirmar economia de build no servidor enquanto a reconfiguração pull-only não for feita e verificada.
 
@@ -72,6 +74,8 @@ Os workflows buildam e publicam imagens no GHCR (tags de ambiente + SHA) **antes
 | API staging (`bkmc2irzasaopemcprvajiin`) | Git `dev` | **Git** (idem) — 2026-12-13 | `[NV]` | `[NV]` | n/a — Git-source | `[NV]` |
 | Web produção (`uvykanlrkyp5dzrkktaj5bup`) | Git `main` | **Git** (idem) — 2026-12-13 | `[NV]` | `[NV]` | n/a — Git-source | `[NV]` |
 | Web staging (`vww7nxjbnrly3mjsdueyajjw`) | Git `dev` | **Git** (idem) — 2026-12-13 | `[NV]` | `[NV]` | n/a — Git-source | `[NV]` |
+
+> **Supersessão (2026-12-16): este parágrafo e a regra de decisão abaixo descrevem o estado de 2026-12-13 (Git-source). Os 4 apps já são pull-only do GHCR (ver atualização no topo da §3); a tabela e a regra ficam como trilha histórica append-only.**
 
 **Auditoria executada em 2026-12-13** via workflow `coolify-inventory.yml` (dispatch manual, run 49177810527, SUCCESS): a API do Coolify foi consultada de dentro do GitHub Actions (token só no env do runner; saída filtrada por `jq` a campos de estrutura). Os quatro apps Flora (`Flora`, `Flora - Staging`, `Flora Web`, `Flora Web - Staging`) estão `running:healthy` e configurados como **Git-source** — ou seja, ao receber o webhook, o Coolify reconstrói do Git no servidor em vez de puxar a imagem GHCR publicada pelo workflow. Pela regra de decisão da spec 215, eles devem ser reconfigurados para a imagem GHCR (tag de ambiente) **depois** de validar a credencial de pull no host; até lá, não há economia de build no servidor a declarar. Serviços de banco `flora-prod-db-reset` e `flora-staging-db-reset` constam `running:healthy` (serviços reset presentes e saudáveis, preparados para o flip). Colunas tag/digest, `force` e log de build seguem `[NV]` — a projeção do inventário não as expõe; preencher pelo painel/log quando reconfigurar.
 
@@ -88,6 +92,7 @@ Manter `flora-api` e `flora-staging` em origens separadas da web; confirmar que 
 A landing pública passa a viver no domínio da marca e a raiz do host interno vira login direto (comportamento no código: `hooks.server.ts` + `$lib/hostRouting` — em `*.mdmv.qzz.io` a raiz responde `302` para `/login`; em `flora.mdmv.com.br` serve a landing e os CTAs "Entrar" apontam para `https://flora.mdmv.qzz.io/login`). O código não cria o domínio; falta o ato no painel/DNS:
 
 1. **DNS** (provedor do `mdmv.com.br`, fora da zona `mdmv.qzz.io`): criar `flora.mdmv.com.br` apontando para o host Coolify (A/AAAA ou CNAME conforme o provedor). Em 2026-12-13 o nome **não resolvia** `[EV]` (assess `landing-flora-mdmv-com-br`, NC-1 `[NV]`).
+   > **Correção append-only (2026-12-16): os passos 1–2 foram executados em 2026-12-14** — `flora.mdmv.com.br` resolve e responde 200 com a landing, e o domínio já está no app web de produção (`https://flora.mdmv.qzz.io` segue 302 para `/login`; evidência nas sondas da sessão e no ROADMAP/OBJETIVO do Flora). O registro de 2026-12-13 abaixo fica como histórico.
 2. **Coolify**: no app **Flora Web** (produção), adicionar `https://flora.mdmv.com.br` como domínio adicional; o Traefik emite o certificado quando o DNS resolver.
 3. **Verificação**: `curl -I https://flora.mdmv.com.br/` → 200 com a landing; `curl -I https://flora.mdmv.qzz.io/` → `302` para `/login`; login OIDC/local em qzz.io inalterado (origem de callback não muda).
 
