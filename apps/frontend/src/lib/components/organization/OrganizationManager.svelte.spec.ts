@@ -1,5 +1,5 @@
 import { t } from '$lib/i18n';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -42,6 +42,10 @@ describe('OrganizationManager — criar organização em settings (spec 228)', (
 		expect(init?.method).toBe('POST');
 		expect(JSON.parse(String(init?.body))).toEqual({ name: 'Acme Corp', slug: 'acme-corp' });
 		await expect.element(page.getByText('Organização criada: Acme Corp')).toBeInTheDocument();
+		const nameAfter = document.querySelector<HTMLInputElement>('#org-name');
+		const slugAfter = document.querySelector<HTMLInputElement>('#org-slug');
+		expect(nameAfter?.value).toBe('');
+		expect(slugAfter?.value).toBe('');
 	});
 
 	it('mostra a mensagem traduzida quando a API rejeita o pedido', async () => {
@@ -56,6 +60,17 @@ describe('OrganizationManager — criar organização em settings (spec 228)', (
 
 	it('mantém o botão desabilitado sem nome ou slug', async () => {
 		render(OrganizationManager);
+		await expect
+			.element(page.getByRole('button', { name: t['org.create'], exact: true }))
+			.toBeDisabled();
+	});
+
+	it('mantém o botão desabilitado com nome preenchido e slug vazio', async () => {
+		render(OrganizationManager);
+		await page.getByPlaceholder(t['common.organizationPlaceholder']).fill('Acme');
+		const slugInput = document.querySelector<HTMLInputElement>('#org-slug');
+		expect(slugInput).not.toBeNull();
+		if (slugInput) await userEvent.clear(slugInput);
 		await expect
 			.element(page.getByRole('button', { name: t['org.create'], exact: true }))
 			.toBeDisabled();
