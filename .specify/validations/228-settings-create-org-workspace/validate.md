@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | 1 | Tipos/templates | `bun run check` (apps/frontend) | 0 errors, 0 warnings | PASS |
 | 2 | Formatação+lint | `bun run lint` | prettier OK + eslint OK (6 lints corrigidos: nome booleano, querySelector, replaceAll) | PASS |
-| 3 | Specs novos (browser headless) | `bun run test:unit -- --run --project client "…/OrganizationManager.svelte.spec.ts" "…/WorkspaceCreate.svelte.spec.ts"` | 2 files, 6 passed | PASS |
+| 3 | Specs novos (browser headless) | `bun run test:unit -- --run --project client "…/OrganizationManager.svelte.spec.ts" "…/WorkspaceCreate.svelte.spec.ts"` | 2 files, 7 passed (r1 ACR: +asserção de limpeza de campos, +botão desabilitado com slug vazio) | PASS |
 | 4 | Suíte required | `bun run test:unit -- --run --project server` | 34 files, 176 passed | PASS |
 | 5 | Oráculo de gate | `python3 scripts/ci/check_gate_integrity.py` | PASS, 15 floors/172 | PASS |
 
@@ -18,12 +18,13 @@
 - FR-003: testes de 422 (organização) e 403 (workspace) com mensagem traduzida.
 - FR-004: sucesso mostrado nos dois formulários, campos limpos.
 - FR-005: guarda `isSubmitting` mantida nos handlers.
-- FR-006: 6 cenários de teste novos.
+- FR-006: 7 cenários de teste novos.
 
 ## [NV] / nota de honestidade
 
 - Os checks remotos do PR (CI no head exato) e o merge em `dev` são registrados na página do PR, não neste arquivo; este validate foi produzido antes deles.
 - Verificação em staging do operador (SC-003) segue pós-deploy `[NV]`.
+- Captura antes/depois de UI: **blocked** (o agente não tem sessão de navegador autorizada em staging; Anexo B manda registrar blocked em vez de fingir captura). Evidência determinística: specs de browser em Chromium headless.
 - NC-1 (causa real da falha do workspace no ambiente) permanece `[NV]`; o comportamento exigido (erro visível) está coberto por teste.
 
 ## Approvação
