@@ -792,3 +792,16 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 
 - **`[EV]`** B3 **FECHADO**: contextos required de dev/main trocados para `[ci-gate, rust-gate]` via workflow `branch-protection-switch.yml` (dry-run 49413201936 → apply 49413351299 SUCCESS), verificação independente pela auditoria `--remote` (run 49413432067: `live required contexts match` nos dois branches). Evidência: `.specify/validations/241-b3-window/evidence.md`.
 - **Resta do Seed:** NC-3 (painel Coolify), IdP Zitadel (sem credencial no cofre — reverificado por nomes), carga `[EV]` (sem `docker stats`/host estável, p95 oscilante). Nenhum dos três é código pendente.
+
+## Estado verificado — 2026-12-15 (auditoria do operador; append-only)
+
+- **`[EV]` Âncora:** `dev@e1771635b` = `github/dev` (sujo só por `AGENTS.md`/`Cargo.lock` pré-existentes); `main@7c8f3e9da` pós-#967, **não-ancestral** de `dev` pelo merge — reconciliar `main→dev` antes da próxima promoção. **0 PRs abertos**; release `v0.40.0` (2026-12-13) é a única tag. Worktrees `impl/*` (3, limpas, ~1291 commits atrás, 1–3 únicos cada) preservadas.
+- **`[EV]` Gates hoje:** Rust CI + CI verdes em `dev` (49534911172/49534911176); produção verde em `main` (2026-12-14T23:32Z). Local: `cargo test --workspace` 222 passed / 0 failed / 181 ignored, oráculo PASS (15/170), Vitest server 176/176. DB legs locais `[NV]` (CI verde).
+- **Quebrado, com causa:** deploy de **staging** (API e Web) falha no webhook com HTTP 404 — segredos `COOLIFY_*_DEPLOY_WEBHOOK` com UUIDs antigos (apps recriados). Diagnóstico NC-3 mergeado (#968): apps já pull-only (`dockerimage`, tags corretas); falta rotacionar segredos + deploy de painel como prova. Staging no ar responde 200/`config.js` correto às 13:01Z, mas **não recebe deploy novo** enquanto o webhook estiver 404.
+- **Progresso `[INF]` (inalterado):** Seed ~94–96% (4/7 atos operacionais: flip RLS, B5, DNS, B3), fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Restam 3 atos do Seed, todos operacionais: NC-3 (webhooks + painel), IdP Zitadel Cloud FREE provisionado com callback `[EV]` (ADR-0008 emendado, #969), carga `[EV]` em host estável. Nenhum é código pendente.
+
+## Estado verificado — 2026-12-16 (auditoria de estado; append-only)
+
+- **`[EV]` Âncora:** `dev@da5eca9a6` = `github/dev`; `github/main@9a3e722ef` (promoção #979) agora **ancestral** de `dev` (#989 reconciliou). **0 PRs abertos**; `v0.40.0` única tag; 3 worktrees `impl/*` preservadas. Sujo: `AGENTS.md`, `Cargo.lock` (sqlx 0.9.1), `OBJETIVO.md`/`ROADMAP.md` (apêndices de 2026-12-15) e 1 assessment untracked.
+- **`[EV]` Gates hoje:** Rust CI/CI/Mirror verdes no head de `dev` (49884013511/49884013508/49884013509); oráculo local PASS (15 legs / **172** pisos). Deploys: os **quatro** workflows Coolify falham no webhook (exit 22; 404 dos UUIDs antigos) desde a recriação dos apps; imagens publicam OK; update de container só por **Redeploy no painel**. Runtime saudável: landing 200, web `/login` 200, API prod live/ready 200, staging API live 200.
+- **Progresso `[INF]` (inalterado):** Seed ~94–96% (4/7 atos operacionais fechados: flip RLS, B5, DNS, B3), fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Restam 3 atos operacionais do Seed (webhooks, IdP Zitadel, carga `[EV]`) e resíduos de produto (DM edição/exclusão/anexos, convite/e-mail, OTLP, multi-réplica) fora dos atos.
