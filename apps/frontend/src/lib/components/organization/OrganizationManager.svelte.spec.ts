@@ -5,6 +5,8 @@ import { render } from 'vitest-browser-svelte';
 
 import OrganizationManager from './OrganizationManager.svelte';
 
+const CAPTURES = '__screenshots__/spec228';
+
 function jsonResponse(body: unknown, status: number): Response {
 	return Response.json(body, { status });
 }
@@ -46,6 +48,7 @@ describe('OrganizationManager — criar organização em settings (spec 228)', (
 		const slugAfter = document.querySelector<HTMLInputElement>('#org-slug');
 		expect(nameAfter?.value).toBe('');
 		expect(slugAfter?.value).toBe('');
+		await page.screenshot({ path: `${CAPTURES}/us1-org-success-depois.png` });
 	});
 
 	it('mostra a mensagem traduzida quando a API rejeita o pedido', async () => {
@@ -56,6 +59,7 @@ describe('OrganizationManager — criar organização em settings (spec 228)', (
 		await page.getByRole('button', { name: t['org.create'], exact: true }).click();
 
 		await expect.element(page.getByText(t['error.validation'])).toBeInTheDocument();
+		await page.screenshot({ path: `${CAPTURES}/us1-org-error-depois.png` });
 	});
 
 	it('mantém o botão desabilitado sem nome ou slug', async () => {
