@@ -258,6 +258,7 @@ export const t = {
 	'workspace.createDescription': 'Configure um novo workspace para sua equipe.',
 	'workspace.name': 'Nome do workspace',
 	'workspace.create': 'Criar',
+	'workspace.created': 'Workspace criado: {name}',
 
 	// Configurações
 	'settings.title': 'Configurações e administração',
@@ -449,6 +450,7 @@ export const t = {
 	'error.loadOrganizations': 'Falha ao carregar organizações',
 	'error.selectOrganization': 'Falha ao selecionar organização',
 	'error.createOrganization': 'Falha ao criar organização',
+	'error.createWorkspace': 'Falha ao criar workspace',
 	'error.loadTasks': 'Falha ao carregar tarefas/workspaces',
 	'error.loadWorkspaces': 'Falha ao carregar workspaces',
 	'error.loadFiles': 'Falha ao carregar arquivos',

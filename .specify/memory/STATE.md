@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-16 — spec 228 settings criar org/workspace (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-16 · **session_title:** `Flora - spec 228 settings criar org/workspace` · **session_id:** `orch-20261216T1300-228-settings-create` · **Alvo:** worktree `settings-create-fix`, branch `feature/228-settings-create-org-workspace` (base `github/dev@6e50a631e`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `SETTINGS-CREATE` (CORREÇÃO) — organização envia `{name, slug}` (slug derivado/editável) e os dois formulários exibem sucesso/erro traduzido; specs de browser novos.
+- **Consumidor:** usuária real em staging (`qa-staging`) sem retorno ao criar organização/workspace; assess `settings-create-org-workspace` com `Verdict: go` (R1 satisfeito).
+- **Placar:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 5 = **1200**.
+- **DoD:** FR-001..006 cobertos por 6 testes de browser; `bun run check`/`lint` limpos; server 176; oráculo 172; R4 `validate.md` aprovado e R7 `release.md` produzidos; R6 com issues 228-T001..T007 mapeadas; tríade no PR antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@6e50a631e` = `github/dev`; único PR aberto é a promoção #979 (fila do SWE, intocada); checkout principal com paths alheios preservados.
+- **Fora de escopo:** unificar com `select-org`, RBAC, contrato de API, redesign.
+
+---
+
 # STATE — sessão 2026-12-16 — Enter envia o login (form) (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-16 · **session_title:** `Flora - Enter envia login (form)` · **session_id:** `orch-20261216T0400-login-enter` · **Alvo:** worktree `login-enter`, branch `fix/login-enter-submit` (base `github/dev@69d27bbfa`)
