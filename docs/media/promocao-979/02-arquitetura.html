@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Promoção #979 — arquitetura</title>
+<style>
+  :root { --blue:#0077B6; --orange:#F77F00; --bg:#0b1220; --card:#111a2c; --line:#1f2d47; --text:#e8eef7; --muted:#9fb0c7; }
+  * { box-sizing:border-box; margin:0; }
+  body { width:1400px; height:900px; background:var(--bg); color:var(--text);
+         font-family:'Inter','Segoe UI',system-ui,sans-serif; padding:40px 52px; }
+  header { display:flex; align-items:center; gap:16px; margin-bottom:10px; }
+  .mark { width:48px; height:48px; border-radius:12px; background:linear-gradient(135deg,var(--blue),var(--orange));
+          display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px; }
+  .brand { font-size:22px; font-weight:800; letter-spacing:2px; }
+  .brand small { font-weight:500; color:var(--muted); letter-spacing:.5px; margin-left:10px; font-size:14px; }
+  h1 { font-size:28px; margin:6px 0 18px; }
+  svg { display:block; }
+  .legend { margin-top:10px; display:flex; gap:26px; color:var(--muted); font-size:13px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:7px; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="mdmv-logo-white.svg" alt="MDMV" style="height:46px;width:auto" />
+    <div class="brand" style="font-size:18px;letter-spacing:1px"> <small>· Flora Workspace · Arquitetura envolvida na promoção</small></div>
+  </header>
+  <h1>Quem fala com quem (Seed, um VPS)</h1>
+
+  <svg width="1296" height="700" viewBox="0 0 1296 700" font-family="Inter, Segoe UI, system-ui" font-size="15">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#9fb0c7"/>
+      </marker>
+      <marker id="arrowO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#F77F00"/>
+      </marker>
+    </defs>
+
+    <!-- Browser -->
+    <rect x="30" y="60" width="250" height="96" rx="14" fill="#111a2c" stroke="#0077B6" stroke-width="2"/>
+    <text x="155" y="98" text-anchor="middle" fill="#e8eef7" font-weight="700">Navegador</text>
+    <text x="155" y="122" text-anchor="middle" fill="#9fb0c7" font-size="13">flora-staging-web.mdmv.qzz.io</text>
+    <text x="155" y="141" text-anchor="middle" fill="#9fb0c7" font-size="13">SvelteKit 3 · Svelte 5 runes</text>
+
+    <!-- Zitadel -->
+    <rect x="1020" y="60" width="250" height="96" rx="14" fill="#111a2c" stroke="#F77F00" stroke-width="2"/>
+    <text x="1145" y="98" text-anchor="middle" fill="#e8eef7" font-weight="700">Zitadel Cloud FREE</text>
+    <text x="1145" y="122" text-anchor="middle" fill="#9fb0c7" font-size="13">issuer · PKCE S256 · JWKS</text>
+    <text x="1145" y="141" text-anchor="middle" fill="#9fb0c7" font-size="13">authorize → code → token</text>
+
+    <!-- API -->
+    <rect x="420" y="260" width="460" height="110" rx="14" fill="#111a2c" stroke="#0077B6" stroke-width="2"/>
+    <text x="650" y="298" text-anchor="middle" fill="#e8eef7" font-weight="700">Flora API · Rust / Axum</text>
+    <text x="650" y="322" text-anchor="middle" fill="#9fb0c7" font-size="13">callback OIDC · sessões DB (jti) · guards de tenant/BOLA</text>
+    <text x="650" y="341" text-anchor="middle" fill="#9fb0c7" font-size="13">config Figment · probe de startup 16 funções secdef</text>
+    <text x="650" y="359" text-anchor="middle" fill="#9fb0c7" font-size="12">flora-api.mdmv.qzz.io</text>
+
+    <!-- Postgres -->
+    <rect x="420" y="470" width="460" height="110" rx="14" fill="#111a2c" stroke="#F77F00" stroke-width="2"/>
+    <text x="650" y="508" text-anchor="middle" fill="#e8eef7" font-weight="700">PostgreSQL 18</text>
+    <text x="650" y="532" text-anchor="middle" fill="#9fb0c7" font-size="13">14 tabelas com FORCE RLS · pool flora_app (NOBYPASSRLS)</text>
+    <text x="650" y="551" text-anchor="middle" fill="#9fb0c7" font-size="13">funções SECURITY DEFINER owned by flora_secdef</text>
+    <text x="650" y="569" text-anchor="middle" fill="#9fb0c7" font-size="12">migrations append-only · GUC app.current_organization_id</text>
+
+    <!-- GHCR -->
+    <rect x="30" y="260" width="250" height="96" rx="14" fill="#111a2c" stroke="#1f2d47" stroke-width="2"/>
+    <text x="155" y="298" text-anchor="middle" fill="#e8eef7" font-weight="700">GHCR (imagens)</text>
+    <text x="155" y="322" text-anchor="middle" fill="#9fb0c7" font-size="13">flora:staging/production</text>
+    <text x="155" y="341" text-anchor="middle" fill="#9fb0c7" font-size="13">flora-web:staging/production</text>
+
+    <!-- Coolify -->
+    <rect x="1020" y="260" width="250" height="96" rx="14" fill="#111a2c" stroke="#1f2d47" stroke-width="2"/>
+    <text x="1145" y="298" text-anchor="middle" fill="#e8eef7" font-weight="700">Coolify + Traefik</text>
+    <text x="1145" y="322" text-anchor="middle" fill="#9fb0c7" font-size="13">4 apps pull-only (GHCR)</text>
+    <text x="1145" y="341" text-anchor="middle" fill="#9fb0c7" font-size="13">4 GiB · 2 CPU por app</text>
+
+    <!-- GitHub Actions -->
+    <rect x="1020" y="470" width="250" height="96" rx="14" fill="#111a2c" stroke="#1f2d47" stroke-width="2"/>
+    <text x="1145" y="508" text-anchor="middle" fill="#e8eef7" font-weight="700">GitHub Actions</text>
+    <text x="1145" y="532" text-anchor="middle" fill="#9fb0c7" font-size="13">CI · gate-proof · build</text>
+    <text x="1145" y="551" text-anchor="middle" fill="#9fb0c7" font-size="13">push de imagens · deploy webhooks</text>
+
+    <!-- arrows -->
+    <line x1="280" y1="100" x2="1012" y2="100" stroke="#F77F00" stroke-width="2" marker-end="url(#arrowO)"/>
+    <text x="646" y="88" text-anchor="middle" fill="#F77F00" font-size="13">1. redirect /code+state (PKCE)</text>
+
+    <line x1="110" y1="156" x2="560" y2="252" stroke="#9fb0c7" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="300" y="205" fill="#9fb0c7" font-size="13" transform="rotate(12 300 205)">2. fetch callback (cookie state SameSite=None)</text>
+
+    <line x1="880" y1="315" x2="1012" y2="120" stroke="#9fb0c7" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="1010" y="205" fill="#9fb0c7" font-size="13" text-anchor="end">3. token exchange + JWKS</text>
+
+    <line x1="650" y1="370" x2="650" y2="462" stroke="#9fb0c7" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="665" y="420" fill="#9fb0c7" font-size="13">4. lookup/insert/write (SQLx)</text>
+
+    <line x1="280" y1="308" x2="412" y2="308" stroke="#9fb0c7" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="346" y="296" text-anchor="middle" fill="#9fb0c7" font-size="13">pull</text>
+
+    <line x1="1012" y1="308" x2="280" y2="308" stroke="#1f2d47" stroke-width="0"/>
+    <line x1="1020" y1="330" x2="288" y2="330" stroke="#9fb0c7" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+    <text x="650" y="352" text-anchor="middle" fill="#9fb0c7" font-size="13">5. containers sobem da imagem publicada (pull, não build)</text>
+
+    <line x1="1145" y1="470" x2="1145" y2="364" stroke="#9fb0c7" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="1160" y="420" fill="#9fb0c7" font-size="13">6. webhook de deploy</text>
+
+    <line x1="1020" y1="518" x2="288" y2="360" stroke="#1f2d47" stroke-width="0"/>
+  </svg>
+
+  <div class="legend">
+    <span><span class="dot" style="background:#0077B6"></span>Flora (web/API)</span>
+    <span><span class="dot" style="background:#F77F00"></span>Identidade e dados</span>
+    <span><span class="dot" style="background:#1f2d47"></span>Infra (build, registry, host)</span>
+    <span>Seed: 1 VPS · Gru · stack única Sprout→Forest</span>
+  </div>
+</body>
+</html>
