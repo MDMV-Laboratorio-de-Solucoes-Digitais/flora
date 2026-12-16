@@ -296,38 +296,54 @@
 				</CardFooter>
 			</form>
 		{:else}
-			<CardHeader class="space-y-1 text-center">
-				<CardTitle class="text-2xl font-bold tracking-tight">{t['auth.login.title']}</CardTitle>
-				<CardDescription>{t['auth.login.description']}</CardDescription>
-			</CardHeader>
-			<CardContent class="grid gap-4">
-				<div class="grid gap-2">
-					<Label for="loginEmail">{t['auth.login.email']}</Label>
-					<Input
-						id="loginEmail"
-						type="email"
-						bind:value={email}
-						placeholder={t['auth.login.emailPlaceholder']}
-					/>
-				</div>
-				<div class="grid gap-2">
-					<Label for="loginPassword">{t['auth.login.password']}</Label>
-					<Input
-						id="loginPassword"
-						type="password"
-						bind:value={password}
-						placeholder={t['auth.login.passwordPlaceholder']}
-					/>
-				</div>
-			</CardContent>
-			<CardFooter class="flex flex-col gap-2">
-				<Button class="w-full" onclick={handleLogin} disabled={isSubmitting}
-					>{t['auth.login.submit']}</Button
-				>
-				<Button variant="outline" class="w-full" onclick={handleSso} disabled={isSubmitting}
-					>{t['auth.login.sso']}</Button
-				>
-			</CardFooter>
+			<!-- A real form so Enter in the e-mail/password fields submits (implicit
+			     submission via the default submit button). `contents` keeps the
+			     card's flex gap identical to the pre-form markup. -->
+			<form
+				novalidate
+				class="contents"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void handleLogin();
+				}}
+			>
+				<CardHeader class="space-y-1 text-center">
+					<CardTitle class="text-2xl font-bold tracking-tight">{t['auth.login.title']}</CardTitle>
+					<CardDescription>{t['auth.login.description']}</CardDescription>
+				</CardHeader>
+				<CardContent class="grid gap-4">
+					<div class="grid gap-2">
+						<Label for="loginEmail">{t['auth.login.email']}</Label>
+						<Input
+							id="loginEmail"
+							type="email"
+							bind:value={email}
+							placeholder={t['auth.login.emailPlaceholder']}
+						/>
+					</div>
+					<div class="grid gap-2">
+						<Label for="loginPassword">{t['auth.login.password']}</Label>
+						<Input
+							id="loginPassword"
+							type="password"
+							bind:value={password}
+							placeholder={t['auth.login.passwordPlaceholder']}
+						/>
+					</div>
+				</CardContent>
+				<CardFooter class="flex flex-col gap-2">
+					<Button type="submit" class="w-full" disabled={isSubmitting}
+						>{t['auth.login.submit']}</Button
+					>
+					<Button
+						type="button"
+						variant="outline"
+						class="w-full"
+						onclick={handleSso}
+						disabled={isSubmitting}>{t['auth.login.sso']}</Button
+					>
+				</CardFooter>
+			</form>
 		{/if}
 		{#if errorMessage}
 			<p role="alert" class="px-6 pb-2 text-center text-sm text-destructive">{errorMessage}</p>
