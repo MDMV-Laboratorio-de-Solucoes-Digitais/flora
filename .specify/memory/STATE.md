@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — fallback userinfo para claims do ID token (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fallback userinfo para claims do ID token` · **session_id:** `orch-20261215T2135-oidc-userinfo-fix` · **Alvo:** worktree `oidc-userinfo-fix`, branch `fix/oidc-userinfo-fallback` (base `github/dev@e57489470`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-USERINFO` (CORREÇÃO) — preencher `email`/`email_verified`/extras ausentes do ID token via `userinfo_endpoint`, amarrado ao `sub` verificado, sem sobrescrever presentes.
+- **Consumidor:** login SSO de staging — log nomeou `email_verified=None` `[EV]` 20:00Z (Zitadel omite claims profile/email do ID token por padrão OIDC Core); toggle do console não surtiu efeito observável.
+- **Placar:** impacto 5 × confiança 5 × fechamento 5 × esforço⁻¹ 4 × risco⁻¹ 4 = **2000**.
+- **DoD:** 3 testes novos do merge (preenche/mismatch/não-sobrescreve) + 16 existentes verdes; fmt/clippy/`flora-tests check` limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-userinfo-fallback/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@e57489470` = `github/dev`; discovery do provedor lista `userinfo_endpoint` e claims email suportados; credenciais provadas por sonda (400≠401).
+- **Fora de escopo:** mudar gates de aceitação, produção, gates 2–4, toggle do console (vira redundante quando o fallback estiver no ar).
+
+---
+
 # STATE — sessão 2026-12-15 — logs em todos os ramos silenciosos OIDC (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - logs nos demais ramos silenciosos OIDC` · **session_id:** `orch-20261215T2130-oidc-silent-branches` · **Alvo:** worktree `oidc-silent-fix`, branch `fix/oidc-silent-branches-log` (base `github/dev@da8abaed0`)
