@@ -36,7 +36,9 @@ Os três novos webhooks foram provisionados como URLs de deploy do Coolify no fo
 
 ## 3. Coolify — configuração por app
 
-UUIDs (identificadores, não segredos): API produção `9q3wuuwkur2kl27py0si785n`, API staging `bkmc2irzasaopemcprvajiin`, web produção `uvykanlrkyp5dzrkktaj5bup`, web staging `vww7nxjbnrly3mjsdueyajjw`.
+> **Atualização 2026-12-16 (NC-3 concluída no painel pelo operador).** Os quatro apps Flora agora são **Docker Image (pull-only)** do GHCR: `build_pack=dockerimage`, imagens `ghcr.io/.../flora{,-web}` com tags `production`/`staging`, pacotes GHCR **públicos** (manifest anônimo HTTP 200), limites de **4 GiB / 2 CPU** por app aplicados e verificados (`docker stats` `/4GiB`, `docker inspect` de caps) e a env do web de staging configurada. Evidência: runs `coolify-inventory` 49541066482/49520155503, PRs #968/#987, ledger da sessão `orch-20261215T1210-seed-restante`. A tabela de auditoria abaixo é o **snapshot histórico de 2026-12-13** (mantida append-only para trilha; não reflete mais a fonte dos apps). Nota operacional: enquanto os webhooks de deploy não forem rotacionados para os UUIDs atuais, o deploy automático por push falha com 404 e a atualização dos containers é feita por **Redeploy no painel**; o probe de startup exige hoje **16** funções `SECURITY DEFINER` (as 14 originais + 2 de escrita OIDC do #976), listadas em `flora-api/src/main.rs` e `scripts/db/bootstrap_tenant_roles.sql`.
+
+UUIDs (identificadores, não segredos) **atuais** (lidos do inventário read-only em 2026-12-15/16; os apps foram recriados com fonte GHCR e ganharam novos identificadores): API produção `dpkk7a7rdlkymgqwjg7ztmum`, API staging `mzrnn8wkittt52vkdaefx1ra`, web produção `fznetwduiscfv40nydcxo0ca`, web staging `kjblv2kiaojfw8jb4ni4k7ph`. Os UUIDs antigos (`9q3wuuwkur2kl27py0si785n`, `bkmc2irzasaopemcprvajiin`, `uvykanlrkyp5dzrkktaj5bup`, `vww7nxjbnrly3mjsdueyajjw`) permanecem aqui só como referência histórica: webhooks de deploy que ainda os embutem respondem **HTTP 404** (observado nos runs de 2026-12-15) e precisam de rotação.
 
 ### Staging — API (`Flora - Staging`)
 
