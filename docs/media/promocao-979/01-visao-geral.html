@@ -42,12 +42,12 @@
   <div class="grid">
     <div class="card">
       <h2><span class="num">1</span> Login OIDC com Zitadel real</h2>
-      <p>Corrente de 8 defeitos encontrados ao vivo: client_id numérico, cookie de state cross-site, aud em lista, claims silenciosas, fallback userinfo, escritas sob RLS, lookup pré-membership. Provado em staging: login SSO completa e cria sessão.</p>
+      <p>Corrente de 7 defeitos de integração encontrados ao vivo: client_id numérico, cookie de state cross-site, aud em lista, claims silenciosas, fallback userinfo, escritas sob RLS, lookup pré-membership (+ 2 de UX, peça 3). Provado em staging: login SSO completa e cria sessão.</p>
       <div class="tags"><span class="tag b">#970</span><span class="tag b">#971</span><span class="tag b">#972</span><span class="tag b">#973</span><span class="tag b">#974</span><span class="tag b">#975</span></div>
     </div>
     <div class="card alt">
       <h2><span class="num">2</span> Segurança sob FORCE RLS</h2>
-      <p>2 migrações SECURITY DEFINER (usuário JIT e lookup tenant-scoped), probe de startup 14→16 funções, contratos DB novos. Pisos de gate: 15 legs / 172 contratos.</p>
+      <p>1 migração SECURITY DEFINER com 2 funções de escrita do usuário OIDC (bind/insert), lookup pré-membership via definer já existente, probe de startup 14→16 funções, contratos DB novos. Pisos de gate: 15 legs / 172 contratos.</p>
       <div class="tags"><span class="tag o">#976</span><span class="tag o">#977</span></div>
     </div>
     <div class="card">
