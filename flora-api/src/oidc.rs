@@ -484,18 +484,43 @@ fn needs_userinfo_fill(claims: &IdTokenClaims) -> bool {
 
 /// Fills absent identity claims from a userinfo payload, bound to the
 /// verified subject: a payload for a different `sub` is ignored entirely,
-/// and values already present in the ID token are never overwritten (an
-/// explicit `email_verified=false` stays false).
+/// values already present in the ID token are never overwritten (an
+/// explicit `email_verified=false` stays false), and the userinfo
+/// `email_verified` verdict is adopted only when it concerns the same
+/// address that ends up effective (never paired across sources).
 fn apply_userinfo_claims(claims: &mut IdTokenClaims, info: &serde_json::Value) {
     if info["sub"].as_str() != Some(claims.sub.as_str()) {
         tracing::warn!("OIDC userinfo subject mismatch");
         return;
     }
-    if claims.email.is_none() {
-        claims.email = info["email"].as_str().map(str::to_owned);
+    let info_email = info["email"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_lowercase);
+    let id_email = claims
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_lowercase);
+    if id_email.is_none()
+        && let Some(email) = info["email"].as_str()
+    {
+        claims.email = Some(email.to_owned());
     }
     if claims.email_verified.is_none() {
-        claims.email_verified = info["email_verified"].as_bool();
+        // Adopt the userinfo verdict only for the same address it concerns:
+        // the ID token's email when present, otherwise the userinfo email.
+        // Never pair an address from one source with the verdict of another.
+        let effective_matches = match (&id_email, &info_email) {
+            (Some(id), Some(info)) => id == info,
+            (None, Some(_)) => true,
+            _ => false,
+        };
+        if effective_matches {
+            claims.email_verified = info["email_verified"].as_bool();
+        }
     }
     if claims.name.is_none() {
         claims.name = info["name"].as_str().map(str::to_owned);
@@ -835,6 +860,24 @@ mod tests {
         );
         assert_eq!(claims.email.as_deref(), Some("id-token@example.test"));
         assert_eq!(claims.email_verified, Some(false));
+    }
+
+    #[test]
+    fn userinfo_fill_does_not_pair_email_across_sources() {
+        let mut claims = claims_with_extra(serde_json::Map::new());
+        claims.email = Some("id-token@example.test".to_owned());
+        apply_userinfo_claims(
+            &mut claims,
+            &json!({
+                "sub": "u1",
+                "email": "userinfo@example.test",
+                "email_verified": true,
+            }),
+        );
+        // The verdict concerns a different address: not adopted, so the
+        // merged claims fail closed at the email_verified gate.
+        assert_eq!(claims.email.as_deref(), Some("id-token@example.test"));
+        assert_eq!(claims.email_verified, None);
     }
 
     #[test]
