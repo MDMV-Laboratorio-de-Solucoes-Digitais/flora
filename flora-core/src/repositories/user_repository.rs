@@ -26,6 +26,14 @@ impl PgUserRepository {
 
     /// Finds a user by email through an existing transaction executor.
     ///
+    /// Goes through the SECURITY DEFINER lookup (spec 213) so a
+    /// pre-membership user (e.g. OIDC JIT-provisioned) stays visible inside
+    /// a tenant transaction under FORCE RLS: the membership-based
+    /// restrictive policy on `users` would hide rows whose user has no
+    /// membership in the bound organization yet. The definer variant
+    /// never returns `password_hash` (always NULL here); callers
+    /// (add-member flows) must not rely on it.
+    ///
     /// # Errors
     ///
     /// Returns an error when the query fails.
@@ -37,8 +45,7 @@ impl PgUserRepository {
         let user = sqlx::query_as::<_, User>(
             "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
-             FROM users
-             WHERE email = $1",
+             FROM flora_lookup_user_by_email($1)",
         )
         .bind(email.to_lowercase())
         .fetch_optional(&mut *conn)
@@ -167,12 +174,15 @@ impl PgUserRepository {
     ///
     /// Returns an error when the insert fails.
     pub async fn create_in_tx(&self, conn: &mut PgConnection, user: User) -> Result<User> {
+        // Insert via the SECURITY DEFINER function so tenant-scoped
+        // provisioning works under FORCE RLS before the membership exists
+        // (the membership-based WITH CHECK on `users` rejects a pool-direct
+        // INSERT for a user with no membership yet). Still runs on the
+        // caller's transaction, so user + membership stay atomic.
         let created = sqlx::query_as::<_, User>(
-            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
-                                display_name, avatar_url, profile, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             RETURNING id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
-                       display_name, avatar_url, profile, is_active, created_at, updated_at",
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM flora_insert_user($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(user.id)
         .bind(&user.email)
