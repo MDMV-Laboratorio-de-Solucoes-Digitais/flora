@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-16 — Enter envia o login (form) (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-16 · **session_title:** `Flora - Enter envia login (form)` · **session_id:** `orch-20261216T0400-login-enter` · **Alvo:** worktree `login-enter`, branch `fix/login-enter-submit` (base `github/dev@69d27bbfa`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `LOGIN-ENTER` (CORREÇÃO) — envolver o ramo de login em `<form novalidate class="contents" onsubmit=…handleLogin>`, "Entrar" `type="submit"`, SSO `type="button"`, + teste de regressão no spec de browser existente.
+- **Consumidor:** qualquer usuário do login local (staging/produção) que digita a senha e aperta Enter — hoje o Enter é inerte só nesta tela `[EV por leitura]`.
+- **Placar:** impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 5 × risco⁻¹ 5 = **750**.
+- **DoD:** spec de componente com Enter→submit verde em Chromium headless; `bun run check`/`lint` limpos; suíte server 176/176; tríade (CI head exato + roteiro `.specify/bugs/login-enter-submit/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@69d27bbfa` = `github/dev`; bootstrap branch e `PasswordChangeForm` já usam form+submit (defeito isolado no ramo de login); nenhuma mudança de API.
+- **Fora de escopo:** validação client-side nova, i18n, mudanças visuais (form com `contents` preserva o layout).
+
+---
+
 # STATE — sessão 2026-12-15 — lookup secdef no add-member pré-membership (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - lookup secdef no add-member pré-membership` · **session_id:** `orch-20261216T0330-oidc-addmember-fix` · **Alvo:** worktree `oidc-addmember-fix`, branch `fix/oidc-addmember-visibility` (base `github/dev@09e921b7f`)
