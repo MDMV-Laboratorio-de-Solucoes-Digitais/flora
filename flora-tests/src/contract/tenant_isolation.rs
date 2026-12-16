@@ -764,6 +764,97 @@ mod db {
     }
 
     #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (oidc add-member visibility)"]
+    async fn db_secdef_oidc_addmember_lookup_without_membership() -> anyhow::Result<()> {
+        // Adding an existing pre-membership user (e.g. OIDC JIT-provisioned)
+        // to an organization must find that user inside the tenant tx:
+        // pool-direct SELECTs on `users` are invisible under FORCE RLS
+        // (membership-based restrictive policy), so the lookup goes
+        // through the SECURITY DEFINER function, and tenant-scoped
+        // provisioning inserts through flora_insert_user in the same tx.
+        let raw_pool = PgPool::connect(&database_url()?).await?;
+        ensure_secdef_role(&raw_pool).await?;
+        raw_pool.close().await;
+
+        let (state, config) = db_state().await?;
+        let pool = (*state.db_pool).clone();
+        ensure_app_role(&pool).await?;
+        grant_secdef_lookups(&pool).await?;
+        grant_secdef_writes(&pool).await?;
+        let seed = seed_member(&state, &config).await?;
+
+        let pre_member_id = Uuid::now_v7();
+        let pre_member_email = format!("oidc-premember-{pre_member_id}@example.test");
+        let _ = sqlx::query(
+            "INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'OIDC Pre Member')",
+        )
+        .bind(pre_member_id)
+        .bind(&pre_member_email)
+        .execute(&pool)
+        .await?;
+
+        let mut tx = pool.begin().await?;
+        set_app_role(&mut tx).await?;
+        let _ = sqlx::query("SELECT set_config('app.current_organization_id', $1, true)")
+            .bind(seed.org_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+
+        // Negative control: pool-direct read cannot see the row.
+        let direct: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+            .bind(&pre_member_email)
+            .fetch_optional(&mut *tx)
+            .await?;
+        anyhow::ensure!(
+            direct.is_none(),
+            "pre-membership user must be invisible to pool-direct reads under FORCE RLS"
+        );
+
+        // Definer lookup used by find_by_email_in_tx finds it.
+        let via_definer: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM flora_lookup_user_by_email($1)")
+                .bind(&pre_member_email)
+                .fetch_optional(&mut *tx)
+                .await?;
+        anyhow::ensure!(
+            via_definer == Some(pre_member_id),
+            "definer lookup must find the pre-membership user inside the tenant tx"
+        );
+
+        // Tenant-scoped provisioning insert (create_in_tx path) also works
+        // in the same tx before any membership exists.
+        let provisioned_id = Uuid::now_v7();
+        let provisioned_email = format!("oidc-provisioned-{provisioned_id}@example.test");
+        let inserted: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM flora_insert_user($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(provisioned_id)
+        .bind(&provisioned_email)
+        .bind(None::<&str>)
+        .bind(Some("$argon2id$contract-test-hash"))
+        .bind(Some(Utc::now()))
+        .bind(true)
+        .bind("OIDC Provisioned Test")
+        .bind(None::<&str>)
+        .bind(serde_json::json!({}))
+        .bind(true)
+        .fetch_all(&mut *tx)
+        .await?;
+        anyhow::ensure!(
+            inserted == vec![provisioned_id],
+            "definer insert inside the tenant tx must return the new user"
+        );
+        tx.commit().await?;
+
+        let persisted: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email = $1")
+            .bind(&provisioned_email)
+            .fetch_one(&pool)
+            .await?;
+        anyhow::ensure!(persisted == 1, "provisioned user must persist after commit");
+        Ok(())
+    }
+
+    #[tokio::test]
     #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL (cycle 167)"]
     async fn db_organizations_idp_org_id_is_unique() -> anyhow::Result<()> {
         let (state, _config) = db_state().await?;
