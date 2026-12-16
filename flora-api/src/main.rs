@@ -86,9 +86,10 @@ async fn runtime_role_bypasses_rls(pool: &sqlx::PgPool) -> anyhow::Result<bool> 
 ///
 /// A bypass role keeps the legacy Seed default (warn-and-continue; application
 /// filtering is primary). A non-bypass role such as `flora_app` is subject to
-/// `FORCE` RLS, so it may only serve once all fourteen `SECURITY DEFINER`
+/// `FORCE` RLS, so it may only serve once all sixteen `SECURITY DEFINER`
 /// pre-tenant functions (7 lookups + 2 session revocations + 2
-/// password-change functions + 3 bootstrap functions from spec 221) exist
+/// password-change functions + 3 bootstrap functions from spec 221,
+/// plus 2 OIDC user-write functions) exist
 /// owned by `flora_secdef` — the ADR-0006
 /// step-2 prerequisite proven by spec 213. The probe is catalog-only.
 async fn ensure_runtime_role_ready(pool: &sqlx::PgPool, bypasses_rls: bool) -> anyhow::Result<()> {
@@ -117,14 +118,16 @@ async fn ensure_runtime_role_ready(pool: &sqlx::PgPool, bypasses_rls: bool) -> a
              'flora_replace_password_hash', \
              'flora_count_non_system_organizations', \
              'flora_replace_password_hash_unconditional', \
-             'flora_bootstrap_first_tenant'\
+             'flora_bootstrap_first_tenant', \
+             'flora_bind_oidc_subject', \
+             'flora_insert_user'\
            )",
     )
     .fetch_one(pool)
     .await?;
     anyhow::ensure!(
-        ready == 14,
-        "runtime pool role is not BYPASSRLS but only {ready}/14 SECURITY DEFINER lookup functions are owned by flora_secdef; apply migrations and scripts/db/bootstrap_tenant_roles.sql before pointing the pool at flora_app (ADR-0006 step 2)"
+        ready == 16,
+        "runtime pool role is not BYPASSRLS but only {ready}/16 SECURITY DEFINER lookup functions are owned by flora_secdef; apply migrations and scripts/db/bootstrap_tenant_roles.sql before pointing the pool at flora_app (ADR-0006 step 2)"
     );
     Ok(())
 }
