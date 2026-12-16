@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { authState } from '$lib/state/AuthState.svelte';
 import { t, type TranslationKey } from '$lib/i18n';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -91,6 +91,31 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 			email: 'luis.granja@mdmv.com.br',
 			password: 'senha-muito-forte-123'
 		});
+	});
+
+	it('envia o login ao apertar Enter no campo de senha', async () => {
+		const fetchSpy = stubFetch((url) => {
+			if (url.includes(STATUS_PATH)) return statusResponse(false);
+			return jsonResponse(
+				{
+					session_token: 'jwt-enter',
+					expires_in: 3600,
+					user_id: 'user-teste',
+					next_step: 'select_or_create_organization'
+				},
+				200
+			);
+		});
+
+		render(LoginPage);
+		await page.getByPlaceholder(t['auth.login.emailPlaceholder']).fill('luis.granja@mdmv.com.br');
+		const passwordField = page.getByPlaceholder(t['auth.login.passwordPlaceholder']);
+		await passwordField.fill('senha-muito-forte-123');
+		await passwordField.click();
+		await userEvent.keyboard('{Enter}');
+
+		await vi.waitFor(() => expect(authState.token).toBe('jwt-enter'));
+		callTo(fetchSpy, '/api/v1/auth/password/login');
 	});
 
 	it('mostra mensagem genérica em pt-BR para credenciais inválidas', async () => {

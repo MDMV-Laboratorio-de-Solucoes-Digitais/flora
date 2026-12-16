@@ -5,6 +5,11 @@ name: Coolify Inventory (read-only diagnosis)
 # secret value. The API token stays inside the runner env
 # (secrets.COOLIFY_API_TOKEN); output is filtered with jq to
 # names/structure/limits fields only. Manual only.
+# NC-3 diagnosis extension (2026-12-15): applications also print uuid,
+# build_pack, docker_registry_image_tag and git_branch (identifiers/structure,
+# never values), plus a per-Flora-app section with recent deployments and env
+# var NAMES only (keys, never values). This proves image tag/source and
+# webhook-UUID freshness without opening the panel.
 
 on:
   workflow_dispatch:
@@ -32,7 +37,7 @@ jobs:
           curl --fail --silent --show-error --max-time 30 \
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/applications" \
-            | jq -r '.[] | [.name, .fqdn // "", .status // "", (.docker_registry_image_name // .docker_image // .git_repository // .build_pack // "unknown-source")] | @tsv'
+            | jq -r '"name\tuuid\tstatus\tbuild_pack\timage_tag\tsource\tgit_branch", (.[] | [.name, .uuid, (.status // ""), (.build_pack // ""), (.docker_registry_image_tag // ""), (.docker_registry_image_name // .docker_image // .git_repository // "unknown-source"), (.git_branch // "")] | map(if type == "string" then . else "" end) | @tsv)'
       - name: List services and databases (structure only)
         shell: bash
         run: |
@@ -63,3 +68,44 @@ jobs:
             -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
             "$COOLIFY_BASE_URL/api/v1/deployments?take=100" \
             | jq -r '[.[] | select((.application_name // "") | if type == "string" then test("^Flora"; "i") else false end) | [.application_name, (.status // ""), ((.commit // "") | if type == "string" then .[0:12] else "" end), (.created_at // ""), (.finished_at // "")] | map(if type == "string" then . else "" end) | @tsv] | .[]' || echo "WARN: deployments list unavailable"
+      # NC-3 (2026-12-15): per-app view keyed by the uuids the applications
+      # list just returned — no hardcoded uuid (stale-webhook diagnosis must
+      # read the CURRENT uuids). Deployments come from the per-application
+      # endpoint (take=20); env section prints var NAMES only via jq `.key`
+      # (values are never selected, so they cannot reach the log). Either
+      # endpoint failing degrades to WARN for that app/section only.
+      - name: List per-app deployments and env names (Flora only, no env values)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== per-app deployments and env names =="
+          apps_json=$(curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_BASE_URL/api/v1/applications")
+          flora_apps=$(printf '%s' "$apps_json" | jq -r '[.[] | select((.name // "") | if type == "string" then test("^Flora"; "i") else false end) | select((.uuid // "") | if type == "string" then length > 0 else false end) | [.name, .uuid]] | .[] | @tsv')
+          if [ -z "$flora_apps" ]; then
+            echo "WARN: no Flora applications with uuid found"
+            exit 0
+          fi
+          while IFS="$(printf '\t')" read -r app_name app_uuid; do
+            echo "-- $app_name ($app_uuid) deployments --"
+            body_file=$(mktemp)
+            http_code=$(curl --silent --show-error --max-time 30 -o "$body_file" -w "%{http_code}" \
+              -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+              "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/deployments?take=20" || true)
+            echo "http=$http_code"
+            jq -r '([., (.data? // null), (.deployments? // null), (.items? // null)] | map(select(type == "array")) | first // []) | [.[] | [.application_name, (.status // ""), ((.commit // "") | if type == "string" then .[0:12] else "" end), (.created_at // ""), (.finished_at // "")] | map(if type == "string" then . else "" end) | @tsv] | .[]' "$body_file" || echo "WARN: deployments shape unparsable for $app_name"
+            if [ "$http_code" != "200" ]; then
+              jq -r 'if type == "object" then (.message // "no-message-field") else "non-object-body" end' "$body_file" || true
+            fi
+            rm -f "$body_file"
+            echo "-- $app_name env names --"
+            body_file=$(mktemp)
+            http_code=$(curl --silent --show-error --max-time 30 -o "$body_file" -w "%{http_code}" \
+              -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+              "$COOLIFY_BASE_URL/api/v1/applications/$app_uuid/envs" || true)
+            echo "http=$http_code"
+            jq -r 'if type == "object" then "keys=" + (keys | join(",")) else "type=" + type end' "$body_file" || true
+            jq -r '([., (.data? // null), (.envs? // null), (.environment? // null), (.variables? // null), (.items? // null)] | map(select(type == "array")) | first // []) | [.[] | select(type == "object" and (.key | type == "string")) | .key] | sort | unique | .[]' "$body_file" || echo "WARN: envs shape unparsable for $app_name"
+            rm -f "$body_file"
+          done <<< "$flora_apps"

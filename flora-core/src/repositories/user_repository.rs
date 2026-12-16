@@ -26,6 +26,14 @@ impl PgUserRepository {
 
     /// Finds a user by email through an existing transaction executor.
     ///
+    /// Goes through the SECURITY DEFINER lookup (spec 213) so a
+    /// pre-membership user (e.g. OIDC JIT-provisioned) stays visible inside
+    /// a tenant transaction under FORCE RLS: the membership-based
+    /// restrictive policy on `users` would hide rows whose user has no
+    /// membership in the bound organization yet. The definer variant
+    /// never returns `password_hash` (always NULL here); callers
+    /// (add-member flows) must not rely on it.
+    ///
     /// # Errors
     ///
     /// Returns an error when the query fails.
@@ -37,8 +45,7 @@ impl PgUserRepository {
         let user = sqlx::query_as::<_, User>(
             "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
                     display_name, avatar_url, profile, is_active, created_at, updated_at
-             FROM users
-             WHERE email = $1",
+             FROM flora_lookup_user_by_email($1)",
         )
         .bind(email.to_lowercase())
         .fetch_optional(&mut *conn)
@@ -167,12 +174,15 @@ impl PgUserRepository {
     ///
     /// Returns an error when the insert fails.
     pub async fn create_in_tx(&self, conn: &mut PgConnection, user: User) -> Result<User> {
+        // Insert via the SECURITY DEFINER function so tenant-scoped
+        // provisioning works under FORCE RLS before the membership exists
+        // (the membership-based WITH CHECK on `users` rejects a pool-direct
+        // INSERT for a user with no membership yet). Still runs on the
+        // caller's transaction, so user + membership stay atomic.
         let created = sqlx::query_as::<_, User>(
-            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
-                                display_name, avatar_url, profile, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             RETURNING id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
-                       display_name, avatar_url, profile, is_active, created_at, updated_at",
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM flora_insert_user($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(user.id)
         .bind(&user.email)
@@ -283,12 +293,15 @@ impl UserRepository for PgUserRepository {
     }
 
     async fn create(&self, user: User) -> Result<User> {
+        // Pre-tenant insert via SECURITY DEFINER function: the only caller
+        // is OIDC JIT provisioning (resolve_oidc_user), where the new user
+        // has no membership yet and the FORCE RLS WITH CHECK on `users`
+        // (membership-based restrictive policy) rejects a pool-direct
+        // INSERT under flora_app. Tenant-scoped creation uses create_in_tx.
         let created = sqlx::query_as::<_, User>(
-            "INSERT INTO users (id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
-                                display_name, avatar_url, profile, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             RETURNING id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
-                       display_name, avatar_url, profile, is_active, created_at, updated_at",
+            "SELECT id, email, oidc_subject, password_hash, password_updated_at, must_change_password,
+                    display_name, avatar_url, profile, is_active, created_at, updated_at
+             FROM flora_insert_user($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(user.id)
         .bind(&user.email)
@@ -374,18 +387,17 @@ impl UserRepository for PgUserRepository {
         oidc_subject: &str,
         updated_at: DateTime<Utc>,
     ) -> Result<bool> {
-        let result = sqlx::query(
-            "UPDATE users
-             SET oidc_subject = $2, updated_at = $3
-             WHERE id = $1 AND oidc_subject IS NULL AND is_active = true",
-        )
-        .bind(id)
-        .bind(oidc_subject)
-        .bind(updated_at)
-        .execute(&self.pool)
-        .await
-        .map_err(Error::from_sqlx)?;
-        Ok(result.rows_affected() > 0)
+        // CAS via SECURITY DEFINER function: callable with no tenant GUC
+        // under FORCE RLS, unlike the pool-direct update (which sees zero
+        // rows for a pre-membership user under flora_app).
+        let bound: bool = sqlx::query_scalar("SELECT flora_bind_oidc_subject($1, $2, $3)")
+            .bind(id)
+            .bind(oidc_subject)
+            .bind(updated_at)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(Error::from_sqlx)?;
+        Ok(bound)
     }
 
     async fn update(&self, id: Uuid, updates: UpdateUserInput) -> Result<User> {

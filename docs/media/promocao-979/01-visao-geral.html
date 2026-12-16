@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Promoção #979 — visão geral</title>
+<style>
+  :root { --blue:#0077B6; --orange:#F77F00; --bg:#0b1220; --card:#111a2c; --line:#1f2d47; --text:#e8eef7; --muted:#9fb0c7; }
+  * { box-sizing:border-box; margin:0; }
+  body { width:1400px; height:900px; background:var(--bg); color:var(--text);
+         font-family:'Inter','Segoe UI',system-ui,sans-serif; padding:44px 56px; }
+  header { display:flex; align-items:center; gap:18px; margin-bottom:8px; }
+  .mark { width:56px; height:56px; border-radius:14px; background:linear-gradient(135deg,var(--blue),var(--orange));
+          display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px; letter-spacing:-1px; }
+  .brand { font-size:26px; font-weight:800; letter-spacing:2px; }
+  .brand small { font-weight:500; color:var(--muted); letter-spacing:.5px; margin-left:10px; font-size:15px; }
+  h1 { font-size:34px; font-weight:800; margin:14px 0 4px; }
+  h1 span { color:var(--orange); }
+  .sub { color:var(--muted); font-size:16px; margin-bottom:26px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; }
+  .card h2 { font-size:17px; margin-bottom:8px; display:flex; align-items:center; gap:10px; }
+  .num { width:26px; height:26px; border-radius:8px; background:var(--blue); color:#fff; font-size:14px;
+         display:flex; align-items:center; justify-content:center; font-weight:700; flex:0 0 auto; }
+  .card.alt .num { background:var(--orange); }
+  .card p { color:var(--muted); font-size:13.5px; line-height:1.45; }
+  .tags { margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { font-size:11.5px; font-weight:700; border:1px solid var(--line); border-radius:999px; padding:2px 9px; color:var(--text); }
+  .tag.b { border-color:var(--blue); } .tag.o { border-color:var(--orange); }
+  footer { margin-top:22px; border-top:1px solid var(--line); padding-top:14px; color:var(--muted); font-size:12.5px;
+           display:flex; justify-content:space-between; }
+  footer b { color:var(--text); }
+</style>
+</head>
+<body>
+  <header>
+    <img src="mdmv-logo-white.svg" alt="MDMV" style="height:46px;width:auto" />
+    <div class="brand" style="font-size:18px;letter-spacing:1px"> <small>· Flora Workspace · Promoção para produção</small></div>
+  </header>
+  <h1>PR #979 · dev → <span>main</span></h1>
+  <div class="sub">12 merges · 115 commits · 66 arquivos (+2365/−97) · 16 dez 2026 · merge final é do SWE (dispara deploy)</div>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="num">1</span> Login OIDC com Zitadel real</h2>
+      <p>Corrente de 7 defeitos de integração encontrados ao vivo: client_id numérico, cookie de state cross-site, aud em lista, claims silenciosas, fallback userinfo, escritas sob RLS, lookup pré-membership (+ 2 de UX, peça 3). Provado em staging: login SSO completa e cria sessão.</p>
+      <div class="tags"><span class="tag b">#970</span><span class="tag b">#971</span><span class="tag b">#972</span><span class="tag b">#973</span><span class="tag b">#974</span><span class="tag b">#975</span></div>
+    </div>
+    <div class="card alt">
+      <h2><span class="num">2</span> Segurança sob FORCE RLS</h2>
+      <p>1 migração SECURITY DEFINER com 2 funções de escrita do usuário OIDC (bind/insert), lookup pré-membership via definer já existente, probe de startup 14→16 funções, contratos DB novos. Pisos de gate: 15 legs / 172 contratos.</p>
+      <div class="tags"><span class="tag o">#976</span><span class="tag o">#977</span></div>
+    </div>
+    <div class="card">
+      <h2><span class="num">3</span> Diagnóstico Coolify</h2>
+      <p>Inventário read-only passa a expor uuid, tag de imagem e nomes de envs (sem valores) por app — foi o que provou a NC-3 e o UUID obsoleto dos webhooks.</p>
+      <div class="tags"><span class="tag b">#968</span></div>
+    </div>
+    <div class="card">
+      <h2><span class="num">4</span> Governança do IdP</h2>
+      <p>ADR-0008 emendado de forma append-only: gate 1 satisfeito por Zitadel Cloud FREE no Seed; gates 2–4 (passkey, RFC 7523, recibo HITL) intactos.</p>
+      <div class="tags"><span class="tag b">#969</span></div>
+    </div>
+    <div class="card">
+      <h2><span class="num">5</span> Experiência do usuário</h2>
+      <p>Enter envia o login (form real + teste de browser); criação de organização/workspace agora informa sucesso ou erro traduzido (spec 228, 7 testes de browser).</p>
+      <div class="tags"><span class="tag b">#978</span><span class="tag b">#987</span></div>
+    </div>
+    <div class="card alt">
+      <h2><span class="num">6</span> Como foi provado</h2>
+      <p>Todo PR com a tríade: CI verde no head exato (agregadores ci-gate/rust-gate), roteiro de testes executado e ACR independente. Promoção: required checks verdes no head da promoção.</p>
+      <div class="tags"><span class="tag o">evidência</span><span class="tag o">ACR</span><span class="tag o">sem gate enfraquecido</span></div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Flora · AGPL-3.0-or-later · <b>github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora</b></span>
+    <span>MDMV · <b>#0077B6</b> / <b>#F77F00</b></span>
+  </footer>
+</body>
+</html>

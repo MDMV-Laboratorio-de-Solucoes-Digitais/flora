@@ -32,6 +32,36 @@ pub struct VerifiedOidcIdentity {
     pub idp_org_id: Option<String>,
 }
 
+/// Deserializes the `aud` claim, which OIDC allows as a single string or a
+/// list of strings (Zitadel emits a list). Audience enforcement itself is
+/// done by `jsonwebtoken` validation; this only normalizes the stored claim.
+fn de_audience<'de, D>(deserializer: D) -> std::result::Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::String(single) => Ok(vec![single]),
+        serde_json::Value::Array(items) => {
+            let mut audiences = Vec::with_capacity(items.len());
+            for item in items {
+                match item {
+                    serde_json::Value::String(entry) => audiences.push(entry),
+                    _ => {
+                        return Err(<D::Error as serde::de::Error>::custom(
+                            "aud entries must be strings",
+                        ));
+                    }
+                }
+            }
+            Ok(audiences)
+        }
+        _ => Err(<D::Error as serde::de::Error>::custom(
+            "aud must be a string or array of strings",
+        )),
+    }
+}
+
 /// Claims consumed from a verified OIDC ID token.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IdTokenClaims {
@@ -39,8 +69,9 @@ pub struct IdTokenClaims {
     pub sub: String,
     /// Issuer of the token.
     pub iss: String,
-    /// Audience of the token.
-    pub aud: String,
+    /// Audience(s) of the token (normalized to a list; see `de_audience`).
+    #[serde(deserialize_with = "de_audience")]
+    pub aud: Vec<String>,
     /// Expiration time (Unix timestamp).
     pub exp: i64,
     /// One-time nonce bound to the authorization transaction.
@@ -74,6 +105,9 @@ pub struct OidcDiscovery {
     /// Token endpoint used for the authorization-code exchange.
     #[serde(default)]
     pub token_endpoint: Option<String>,
+    /// Optional userinfo endpoint used to fill claims absent from the ID token.
+    #[serde(default)]
+    pub userinfo_endpoint: Option<String>,
     /// JWKS endpoint used to verify ID-token signatures.
     pub jwks_uri: String,
     /// Optional RP-initiated logout endpoint.
@@ -110,7 +144,10 @@ pub(crate) fn require_endpoint<'a>(value: Option<&'a String>, name: &str) -> Res
     value
         .map(String::as_str)
         .filter(|endpoint| !endpoint.trim().is_empty())
-        .ok_or_else(|| Error::OidcProvider(format!("OIDC discovery missing {name}")))
+        .ok_or_else(|| {
+            tracing::warn!(endpoint = name, "OIDC discovery missing required endpoint");
+            Error::OidcProvider(format!("OIDC discovery missing {name}"))
+        })
 }
 
 /// Verifies a signed ID token against a JWKS and the expected transaction values.
@@ -174,16 +211,18 @@ fn verify_id_token_inner(
         tracing::warn!(error = %e, "Invalid id_token header");
         Error::OidcProvider("id_token header invalid".to_owned())
     })?;
-    let kid = header
-        .kid
-        .as_deref()
-        .ok_or_else(|| Error::OidcProvider("id_token header missing kid".to_owned()))?;
-    let jwk = jwks
-        .find(kid)
-        .ok_or_else(|| Error::OidcProvider("id_token kid not found in JWKS".to_owned()))?;
+    let kid = header.kid.as_deref().ok_or_else(|| {
+        tracing::warn!("id_token header missing kid");
+        Error::OidcProvider("id_token header missing kid".to_owned())
+    })?;
+    let jwk = jwks.find(kid).ok_or_else(|| {
+        tracing::warn!("id_token kid not found in JWKS");
+        Error::OidcProvider("id_token kid not found in JWKS".to_owned())
+    })?;
 
     // Never accept a symmetric key from a provider JWKS for an ID token.
     if !allow_symmetric && matches!(jwk.algorithm, AlgorithmParameters::OctetKey(_)) {
+        tracing::warn!("id_token signed with a symmetric JWK is not accepted");
         return Err(Error::OidcProvider(
             "id_token signed with a symmetric JWK is not accepted".to_owned(),
         ));
@@ -194,6 +233,7 @@ fn verify_id_token_inner(
     let algorithm_allowed = ALLOWED_ID_TOKEN_ALGORITHMS.contains(&header.alg)
         || (allow_symmetric && header.alg == jsonwebtoken::Algorithm::HS256);
     if !algorithm_allowed {
+        tracing::warn!(alg = ?header.alg, "id_token algorithm not allowed");
         return Err(Error::OidcProvider(
             "id_token algorithm not allowed".to_owned(),
         ));
@@ -205,6 +245,11 @@ fn verify_id_token_inner(
     if let Some(declared_algorithm) = declared_jwk_algorithm(jwk)
         && declared_algorithm != header.alg
     {
+        tracing::warn!(
+            alg = ?header.alg,
+            declared_alg = ?declared_algorithm,
+            "id_token algorithm does not match JWK alg"
+        );
         return Err(Error::OidcProvider(
             "id_token algorithm does not match JWK alg".to_owned(),
         ));
@@ -231,9 +276,11 @@ fn verify_id_token_inner(
 
     let claims = data.claims;
     if claims.nonce.as_deref() != Some(expected_nonce) {
+        tracing::warn!("id_token nonce mismatch");
         return Err(Error::OidcProvider("id_token nonce mismatch".to_owned()));
     }
     if claims.sub.trim().is_empty() {
+        tracing::warn!("id_token missing sub");
         return Err(Error::OidcProvider("id_token missing sub".to_owned()));
     }
     Ok(claims)
@@ -260,6 +307,7 @@ fn validate_provider_url(kind: &str, raw: &str) -> Result<Url> {
     })?;
 
     if !parsed.username().is_empty() || parsed.password().is_some() {
+        tracing::warn!(endpoint = kind, "OIDC endpoint embeds userinfo credentials");
         return Err(Error::OidcProvider(format!(
             "OIDC {kind} must not embed userinfo credentials"
         )));
@@ -277,6 +325,7 @@ fn validate_provider_url(kind: &str, raw: &str) -> Result<Url> {
     };
 
     if !is_allowed {
+        tracing::warn!(endpoint = kind, "OIDC endpoint transport not allowed");
         return Err(Error::OidcProvider(format!(
             "OIDC {kind} must use HTTPS (or loopback HTTP for development)"
         )));
@@ -315,6 +364,7 @@ pub async fn fetch_discovery(issuer: &str) -> Result<OidcDiscovery> {
     })?;
     let discovered_issuer = metadata.issuer.trim_end_matches('/');
     if discovered_issuer != issuer {
+        tracing::warn!("OIDC discovery issuer mismatch");
         return Err(Error::OidcProvider(
             "OIDC discovery issuer mismatch".to_owned(),
         ));
@@ -327,6 +377,7 @@ pub async fn fetch_discovery(issuer: &str) -> Result<OidcDiscovery> {
             metadata.authorization_endpoint.as_deref(),
         ),
         ("token_endpoint", metadata.token_endpoint.as_deref()),
+        ("userinfo_endpoint", metadata.userinfo_endpoint.as_deref()),
         (
             "end_session_endpoint",
             metadata.end_session_endpoint.as_deref(),
@@ -421,6 +472,118 @@ fn extract_idp_org_id(claims: &IdTokenClaims, configured_claim: Option<&str>) ->
         .map(str::to_owned)
 }
 
+/// Whether the verified ID token lacks the email claims the login gate needs.
+fn needs_userinfo_fill(claims: &IdTokenClaims) -> bool {
+    let email_missing = claims
+        .email
+        .as_deref()
+        .map(str::trim)
+        .is_none_or(str::is_empty);
+    claims.email_verified != Some(true) || email_missing
+}
+
+/// Fills absent identity claims from a userinfo payload, bound to the
+/// verified subject: a payload for a different `sub` is ignored entirely,
+/// values already present in the ID token are never overwritten (an
+/// explicit `email_verified=false` stays false), and the userinfo
+/// `email_verified` verdict is adopted only when it concerns the same
+/// address that ends up effective (never paired across sources).
+fn apply_userinfo_claims(claims: &mut IdTokenClaims, info: &serde_json::Value) {
+    if info["sub"].as_str() != Some(claims.sub.as_str()) {
+        tracing::warn!("OIDC userinfo subject mismatch");
+        return;
+    }
+    let info_email = info["email"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_lowercase);
+    let id_email = claims
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_lowercase);
+    if id_email.is_none()
+        && let Some(email) = info["email"].as_str()
+    {
+        claims.email = Some(email.to_owned());
+    }
+    if claims.email_verified.is_none() {
+        // Adopt the userinfo verdict only for the same address it concerns:
+        // the ID token's email when present, otherwise the userinfo email.
+        // Never pair an address from one source with the verdict of another.
+        let effective_matches = match (&id_email, &info_email) {
+            (Some(id), Some(info)) => id == info,
+            (None, Some(_)) => true,
+            _ => false,
+        };
+        if effective_matches {
+            claims.email_verified = info["email_verified"].as_bool();
+        }
+    }
+    if claims.name.is_none() {
+        claims.name = info["name"].as_str().map(str::to_owned);
+    }
+    if let Some(entries) = info.as_object() {
+        for (key, value) in entries {
+            let _ = claims
+                .extra
+                .entry(key.clone())
+                .or_insert_with(|| value.clone());
+        }
+    }
+}
+
+/// Fetches userinfo with the just-issued access token and fills absent
+/// claims. Failures only log (presence/status, never payloads): the
+/// subsequent gates still decide acceptance from the merged claims.
+async fn fill_from_userinfo(
+    client: &reqwest::Client,
+    discovery: &OidcDiscovery,
+    token_body: &serde_json::Value,
+    claims: &mut IdTokenClaims,
+) {
+    let Some(access_token) = token_body["access_token"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+    else {
+        tracing::warn!("OIDC userinfo lookup skipped: no access_token in token response");
+        return;
+    };
+    let Some(userinfo_endpoint) = discovery
+        .userinfo_endpoint
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    else {
+        tracing::warn!("OIDC userinfo lookup skipped: discovery has no userinfo_endpoint");
+        return;
+    };
+    let Ok(userinfo_url) = validate_provider_url("userinfo_endpoint", userinfo_endpoint) else {
+        return;
+    };
+    let response = match client
+        .get(userinfo_url)
+        .bearer_auth(access_token)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            tracing::warn!(error = %error, "OIDC userinfo request failed");
+            return;
+        }
+    };
+    if !response.status().is_success() {
+        tracing::warn!(status = %response.status(), "OIDC userinfo returned non-success status");
+        return;
+    }
+    match response.json().await {
+        Ok(info) => apply_userinfo_claims(claims, &info),
+        Err(error) => tracing::warn!(error = %error, "Invalid OIDC userinfo JSON"),
+    }
+}
+
 /// Exchanges an authorization `code` at the provider token endpoint, verifies the
 /// returned ID token against Discovery/JWKS, and extracts a normalized identity.
 ///
@@ -481,14 +644,15 @@ pub async fn exchange_code_and_verify_id_token(
         Error::OidcProvider("invalid OIDC token response".to_owned())
     })?;
 
-    let id_token = token_body["id_token"]
-        .as_str()
-        .ok_or_else(|| Error::OidcProvider("missing id_token".to_owned()))?;
+    let id_token = token_body["id_token"].as_str().ok_or_else(|| {
+        tracing::warn!("OIDC token response missing id_token");
+        Error::OidcProvider("missing id_token".to_owned())
+    })?;
 
     // 024: verify signature + iss/aud/exp/nonce against the provider's JWKS before
     // creating a user or issuing a Flora session.
     let jwks = fetch_jwks_uri(&discovery.jwks_uri).await?;
-    let claims = verify_id_token(
+    let mut claims = verify_id_token(
         id_token,
         issuer,
         oidc.client_id.as_str(),
@@ -496,7 +660,18 @@ pub async fn exchange_code_and_verify_id_token(
         &jwks,
     )?;
 
+    // Some providers (Zitadel by default, per OIDC Core) omit profile/email
+    // claims from the ID token when an access token is issued. Fill the gaps
+    // from userinfo, bound to the verified subject, before applying gates.
+    if needs_userinfo_fill(&claims) {
+        fill_from_userinfo(&client, &discovery, &token_body, &mut claims).await;
+    }
+
     if claims.email_verified != Some(true) {
+        tracing::warn!(
+            email_verified = ?claims.email_verified,
+            "id_token email is not verified"
+        );
         return Err(Error::OidcProvider(
             "id_token email is not verified".to_owned(),
         ));
@@ -508,7 +683,10 @@ pub async fn exchange_code_and_verify_id_token(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_lowercase)
-        .ok_or_else(|| Error::OidcProvider("id_token missing email".to_owned()))?;
+        .ok_or_else(|| {
+            tracing::warn!("id_token missing email claim");
+            Error::OidcProvider("id_token missing email".to_owned())
+        })?;
 
     let name = claims
         .name
@@ -597,6 +775,109 @@ mod tests {
         .expect("valid token");
         assert_eq!(claims.sub, "subject-1");
         assert_eq!(claims.email.as_deref(), Some("user@example.test"));
+    }
+
+    #[test]
+    fn verifies_token_with_audience_array() {
+        // Zitadel emits `aud` as a JSON array; a string-only claim struct
+        // fails deserialization before validation ever runs.
+        let claims = json!({
+            "sub": "subject-1",
+            "iss": "https://issuer.test",
+            "aud": ["flora-client", "other-client"],
+            "exp": (Utc::now() + Duration::hours(1)).timestamp(),
+            "nonce": "nonce-1",
+            "email": "user@example.test",
+            "email_verified": true,
+            "name": "Test User",
+        });
+        let mut header = Header::new(jsonwebtoken::Algorithm::HS256);
+        header.kid = Some(KID.to_owned());
+        let token =
+            encode(&header, &claims, &EncodingKey::from_secret(SECRET)).expect("valid test token");
+        let verified = verify_id_token_inner(
+            &token,
+            "https://issuer.test",
+            "flora-client",
+            "nonce-1",
+            &jwks(),
+            true,
+        )
+        .expect("token with audience array");
+        assert_eq!(
+            verified.aud,
+            vec!["flora-client".to_owned(), "other-client".to_owned()]
+        );
+        assert_eq!(verified.sub, "subject-1");
+    }
+
+    #[test]
+    fn userinfo_fill_fills_absent_claims_when_subject_matches() {
+        let mut claims = claims_with_extra(serde_json::Map::new());
+        assert!(needs_userinfo_fill(&claims));
+        apply_userinfo_claims(
+            &mut claims,
+            &json!({
+                "sub": "u1",
+                "email": "user@example.test",
+                "email_verified": true,
+                "name": "Test User",
+            }),
+        );
+        assert_eq!(claims.email.as_deref(), Some("user@example.test"));
+        assert_eq!(claims.email_verified, Some(true));
+        assert_eq!(claims.name.as_deref(), Some("Test User"));
+        assert!(!needs_userinfo_fill(&claims));
+    }
+
+    #[test]
+    fn userinfo_fill_ignores_payload_for_other_subject() {
+        let mut claims = claims_with_extra(serde_json::Map::new());
+        apply_userinfo_claims(
+            &mut claims,
+            &json!({
+                "sub": "someone-else",
+                "email": "user@example.test",
+                "email_verified": true,
+            }),
+        );
+        assert_eq!(claims.email, None);
+        assert_eq!(claims.email_verified, None);
+    }
+
+    #[test]
+    fn userinfo_fill_never_overwrites_present_claims() {
+        let mut claims = claims_with_extra(serde_json::Map::new());
+        claims.email = Some("id-token@example.test".to_owned());
+        claims.email_verified = Some(false);
+        apply_userinfo_claims(
+            &mut claims,
+            &json!({
+                "sub": "u1",
+                "email": "userinfo@example.test",
+                "email_verified": true,
+            }),
+        );
+        assert_eq!(claims.email.as_deref(), Some("id-token@example.test"));
+        assert_eq!(claims.email_verified, Some(false));
+    }
+
+    #[test]
+    fn userinfo_fill_does_not_pair_email_across_sources() {
+        let mut claims = claims_with_extra(serde_json::Map::new());
+        claims.email = Some("id-token@example.test".to_owned());
+        apply_userinfo_claims(
+            &mut claims,
+            &json!({
+                "sub": "u1",
+                "email": "userinfo@example.test",
+                "email_verified": true,
+            }),
+        );
+        // The verdict concerns a different address: not adopted, so the
+        // merged claims fail closed at the email_verified gate.
+        assert_eq!(claims.email.as_deref(), Some("id-token@example.test"));
+        assert_eq!(claims.email_verified, None);
     }
 
     #[test]
@@ -965,7 +1246,7 @@ mod tests {
         IdTokenClaims {
             sub: "u1".to_owned(),
             iss: "i".to_owned(),
-            aud: "a".to_owned(),
+            aud: vec!["a".to_owned()],
             exp: 0,
             nonce: None,
             email: None,

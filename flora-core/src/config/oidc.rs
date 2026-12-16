@@ -8,8 +8,10 @@ pub struct OidcConfig {
     /// Zitadel issuer URL (e.g., <https://zitadel.example.com>).
     pub issuer_url: String,
     /// Zitadel client ID.
+    #[serde(deserialize_with = "de_string")]
     pub client_id: String,
     /// Zitadel client secret.
+    #[serde(deserialize_with = "de_string")]
     pub client_secret: String,
     /// `OAuth2` scopes to request (default: [`openid`, `profile`, `email`]).
     pub scopes: Vec<String>,
@@ -35,6 +37,27 @@ pub struct OidcConfig {
     /// authoritative: the local path bypasses the OP's MFA/passkey policy.
     #[serde(default = "default_local_password_login_enabled")]
     pub local_password_login_enabled: bool,
+}
+
+/// Deserializes a config string that may arrive as a bare number or boolean.
+///
+/// Figment parses unquoted environment values as TOML scalars, so an
+/// all-digit value (Zitadel client IDs are numeric) arrives as an unsigned
+/// integer and fails `String` deserialization at startup. Accept any scalar
+/// and stringify it; composite values remain an error.
+fn de_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::String(s) => Ok(s),
+        serde_json::Value::Number(n) => Ok(n.to_string()),
+        serde_json::Value::Bool(b) => Ok(b.to_string()),
+        _ => Err(serde::de::Error::custom(
+            "expected a string-compatible scalar value",
+        )),
+    }
 }
 
 const fn default_local_password_login_enabled() -> bool {
@@ -168,5 +191,46 @@ mod tests {
     fn validate_accepts_ordinary_idp_org_claim() {
         assert!(config_with_claim(Some("flora_org")).validate().is_ok());
         assert!(config_with_claim(None).validate().is_ok());
+    }
+
+    #[test]
+    fn oidc_credentials_accept_bare_numeric_env_values() {
+        // Zitadel client IDs are all-digit; Figment delivers them as numbers.
+        let parsed: Result<OidcConfig, _> = serde_json::from_value(serde_json::json!({
+            "issuer_url": "https://issuer.example.test",
+            "client_id": 123_456_789u64,
+            "client_secret": 987_654_321u64,
+            "scopes": ["openid", "profile", "email"],
+            "code_challenge_method": "S256",
+            "allowed_redirect_uris": [],
+            "post_logout_redirect_uri": null,
+            "idp_org_claim": null,
+            "local_password_login_enabled": true,
+        }));
+        assert!(parsed.is_ok());
+        if let Ok(config) = parsed {
+            assert_eq!(config.client_id, "123456789");
+            assert_eq!(config.client_secret, "987654321");
+        }
+    }
+
+    #[test]
+    fn oidc_credentials_keep_string_values_verbatim() {
+        let parsed: Result<OidcConfig, _> = serde_json::from_value(serde_json::json!({
+            "issuer_url": "https://issuer.example.test",
+            "client_id": "flora-client",
+            "client_secret": "s3cr3t-value",
+            "scopes": ["openid", "profile", "email"],
+            "code_challenge_method": "S256",
+            "allowed_redirect_uris": [],
+            "post_logout_redirect_uri": null,
+            "idp_org_claim": null,
+            "local_password_login_enabled": true,
+        }));
+        assert!(parsed.is_ok());
+        if let Ok(config) = parsed {
+            assert_eq!(config.client_id, "flora-client");
+            assert_eq!(config.client_secret, "s3cr3t-value");
+        }
     }
 }

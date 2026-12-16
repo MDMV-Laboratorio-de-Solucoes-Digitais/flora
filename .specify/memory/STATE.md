@@ -1,3 +1,183 @@
+# STATE — sessão 2026-12-16 — spec 228 settings criar org/workspace (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-16 · **session_title:** `Flora - spec 228 settings criar org/workspace` · **session_id:** `orch-20261216T1300-228-settings-create` · **Alvo:** worktree `settings-create-fix`, branch `feature/228-settings-create-org-workspace` (base `github/dev@6e50a631e`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `SETTINGS-CREATE` (CORREÇÃO) — organização envia `{name, slug}` (slug derivado/editável) e os dois formulários exibem sucesso/erro traduzido; specs de browser novos.
+- **Consumidor:** usuária real em staging (`qa-staging`) sem retorno ao criar organização/workspace; assess `settings-create-org-workspace` com `Verdict: go` (R1 satisfeito).
+- **Placar:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 4 × risco⁻¹ 5 = **1200**.
+- **DoD:** FR-001..006 cobertos por 6 testes de browser; `bun run check`/`lint` limpos; server 176; oráculo 172; R4 `validate.md` aprovado e R7 `release.md` produzidos; R6 com issues 228-T001..T007 mapeadas; tríade no PR antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@6e50a631e` = `github/dev`; único PR aberto é a promoção #979 (fila do SWE, intocada); checkout principal com paths alheios preservados.
+- **Fora de escopo:** unificar com `select-org`, RBAC, contrato de API, redesign.
+
+---
+
+# STATE — sessão 2026-12-16 — Enter envia o login (form) (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-16 · **session_title:** `Flora - Enter envia login (form)` · **session_id:** `orch-20261216T0400-login-enter` · **Alvo:** worktree `login-enter`, branch `fix/login-enter-submit` (base `github/dev@69d27bbfa`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `LOGIN-ENTER` (CORREÇÃO) — envolver o ramo de login em `<form novalidate class="contents" onsubmit=…handleLogin>`, "Entrar" `type="submit"`, SSO `type="button"`, + teste de regressão no spec de browser existente.
+- **Consumidor:** qualquer usuário do login local (staging/produção) que digita a senha e aperta Enter — hoje o Enter é inerte só nesta tela `[EV por leitura]`.
+- **Placar:** impacto 3 × confiança 5 × fechamento 2 × esforço⁻¹ 5 × risco⁻¹ 5 = **750**.
+- **DoD:** spec de componente com Enter→submit verde em Chromium headless; `bun run check`/`lint` limpos; suíte server 176/176; tríade (CI head exato + roteiro `.specify/bugs/login-enter-submit/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@69d27bbfa` = `github/dev`; bootstrap branch e `PasswordChangeForm` já usam form+submit (defeito isolado no ramo de login); nenhuma mudança de API.
+- **Fora de escopo:** validação client-side nova, i18n, mudanças visuais (form com `contents` preserva o layout).
+
+---
+
+# STATE — sessão 2026-12-15 — lookup secdef no add-member pré-membership (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - lookup secdef no add-member pré-membership` · **session_id:** `orch-20261216T0330-oidc-addmember-fix` · **Alvo:** worktree `oidc-addmember-fix`, branch `fix/oidc-addmember-visibility` (base `github/dev@09e921b7f`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-ADDMEMBER` (CORREÇÃO) — `find_by_email_in_tx` via `flora_lookup_user_by_email` e `create_in_tx` via `flora_insert_user`, com contrato novo (floor 12→13, total 172).
+- **Consumidor:** operador vinculando o usuário OIDC recém-provisionado à org de staging — primeiro login SSO concluiu (`New user registered via OIDC` `[EV]`), mas o add-member falharia `UserNotFound` sob FORCE RLS para esse usuário pré-membership.
+- **Placar:** impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 4 × risco⁻¹ 4 = **1600**.
+- **DoD:** contrato `db_secdef_oidc_addmember_lookup_without_membership` (negativo direto + lookup/insert definer sob role app com GUC) verde no leg DB; oráculo 172 PASS; fmt/clippy/check limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-addmember-visibility/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@09e921b7f` = `github/dev`; funções definer já existem no DB (migration #976 aplicada em staging); únicos callers de `find_by_email_in_tx` são os dois fluxos de add-member em `rbac.rs`.
+- **Fora de escopo:** vincular membership (ato UI do operador), produção, gates 2–4.
+
+---
+
+# STATE — sessão 2026-12-15 — escritas secdef de usuário OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - escritas secdef de usuário OIDC (bind/insert)` · **session_id:** `orch-20261216T0245-oidc-secdef-writes` · **Alvo:** worktree `oidc-secdef-writes`, branch `fix/oidc-user-writes-secdef` (base `github/dev@4e7f59d19`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-SECDEF-WRITES` (CORREÇÃO) — migration com `flora_bind_oidc_subject` + `flora_insert_user` (SECURITY DEFINER, padrão 20261213), repo roteando `create`/`set_oidc_subject_if_absent`, probe de startup 14→16, espelho no bootstrap script e contrato novo (floor 11→12, total 171).
+- **Consumidor:** login SSO de staging — callback 500 silencioso `[EV]` (log 02:11Z): sob `flora_app`, o INSERT/JIT viola o WITH CHECK membership-based do RLS forçado em `users` (schema conferido no DB de staging pelo operador).
+- **Placar:** impacto 5 × confiança 5 × fechamento 5 × esforço⁻¹ 3 × risco⁻¹ 4 = **1500**.
+- **DoD:** contrato `db_secdef_oidc_user_writes_without_guc` cobre insert+lookup+bind CAS sob role app sem GUC; oráculo PASS com floor novo; fmt/clippy/testes verdes; tríade (CI head exato + roteiro `.specify/bugs/oidc-secdef-user-writes/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@4e7f59d19` = `github/dev`; único caller de `create()` é o JIT OIDC (`create_in_tx` cobre os fluxos tenant); probe atual exige 14 (nenhum teste trava o número fora `main.rs`).
+- **Fora de escopo:** membership/select-org (camada seguinte), produção, gates 2–4.
+
+---
+
+# STATE — sessão 2026-12-15 — fallback userinfo para claims do ID token (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fallback userinfo para claims do ID token` · **session_id:** `orch-20261215T2135-oidc-userinfo-fix` · **Alvo:** worktree `oidc-userinfo-fix`, branch `fix/oidc-userinfo-fallback` (base `github/dev@e57489470`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-USERINFO` (CORREÇÃO) — preencher `email`/`email_verified`/extras ausentes do ID token via `userinfo_endpoint`, amarrado ao `sub` verificado, sem sobrescrever presentes.
+- **Consumidor:** login SSO de staging — log nomeou `email_verified=None` `[EV]` 20:00Z (Zitadel omite claims profile/email do ID token por padrão OIDC Core); toggle do console não surtiu efeito observável.
+- **Placar:** impacto 5 × confiança 5 × fechamento 5 × esforço⁻¹ 4 × risco⁻¹ 4 = **2000**.
+- **DoD:** 4 testes novos do merge (preenche/mismatch/não-sobrescreve/não-pareia-fontes) + 16 existentes verdes; fmt/clippy/`flora-tests check` limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-userinfo-fallback/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@e57489470` = `github/dev`; discovery do provedor lista `userinfo_endpoint` e claims email suportados; credenciais provadas por sonda (400≠401).
+- **Fora de escopo:** mudar gates de aceitação, produção, gates 2–4, toggle do console (vira redundante quando o fallback estiver no ar).
+
+---
+
+# STATE — sessão 2026-12-15 — logs em todos os ramos silenciosos OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - logs nos demais ramos silenciosos OIDC` · **session_id:** `orch-20261215T2130-oidc-silent-branches` · **Alvo:** worktree `oidc-silent-fix`, branch `fix/oidc-silent-branches-log` (base `github/dev@da8abaed0`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-SILENT` (CORREÇÃO/observabilidade) — `warn!` seguro em todos os retornos `OidcProvider` ainda silenciosos de `oidc.rs`.
+- **Consumidor:** operador+(agente) na próxima tentativa SSO — o 503 persistente não nomeava ramo (advisory medium da ACR do #973 mapeou os candidatos: kid/alg/discovery/id_token).
+- **Placar:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **1500**.
+- **DoD:** varredura programática com 0 silenciosos; 16 testes OIDC verdes; fmt/clippy limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-silent-branches-logging/test.md` + ACR independente) antes do merge em `dev`. Nenhuma regra muda.
+- **Abertura `[EV]`:** `dev@da8abaed0` = `github/dev`; camadas provadas: cookie `None`, troca de código OK (callbacks 971ms), credenciais aceitas (sonda 400≠401), e-mail verificado no console.
+- **Fora de escopo:** corrigir a causa-raiz (depende do ramo nomeado), produção, gates 2–4.
+
+---
+
+# STATE — sessão 2026-12-15 — logs nos ramos silenciosos de claims OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - logs nos ramos silenciosos de claims OIDC` · **session_id:** `orch-20261215T2030-oidc-claims-log` · **Alvo:** worktree `oidc-claims-log`, branch `fix/oidc-claims-logging` (base `github/dev@55da0162e`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-CLAIMS-LOG` (CORREÇÃO/observabilidade) — `tracing::warn!` seguro (presença/booleano, sem valores) nos 4 ramos silenciosos de rejeição de claims.
+- **Consumidor:** operador+(agente) no próximo login SSO de staging — hoje o callback 503 não nomeia o ramo (`email_verified`/email/nonce/sub) no log `[EV]` 20:00Z.
+- **Placar:** impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **1500**.
+- **DoD:** 16 testes OIDC existentes verdes; fmt/clippy limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-claims-logging/test.md` + ACR independente) antes do merge em `dev`. Nenhuma regra de aceitação muda.
+- **Abertura `[EV]`:** `dev@55da0162e` = `github/dev`; camadas provadas ao vivo: cookie `None` emitido, discovery 200, sonda de credenciais 400≠401, troca de código OK (callback 503 silencioso), e-mail verificado no console.
+- **Fora de escopo:** alterar gates de claims, console Zitadel (checagem paralela do operador), produção.
+
+---
+
+# STATE — sessão 2026-12-15 — fix aud em lista do ID token OIDC (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fix aud em array do ID token (Zitadel)` · **session_id:** `orch-20261215T1710-oidc-aud-fix` · **Alvo:** worktree `oidc-aud-fix`, branch `fix/oidc-aud-array` (base `github/dev@dcc1b52ad`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-AUD` (CORREÇÃO) — `IdTokenClaims.aud: Vec<String>` com deserialização string-ou-lista.
+- **Consumidor:** operador em login SSO staging — após cookie (#971) e troca de código provados, o log mostra `invalid type: sequence, expected a string` na verificação do ID token `[EV]` 2026-12-15T16:49Z.
+- **Placar:** impacto 5 × confiança 5 × fechamento 5 × esforço⁻¹ 5 × risco⁻¹ 5 = **3125** (terceiro e último defeito de integração com o Zitadel real; destrava o callback).
+- **DoD:** token com `aud` lista verifica em teste (novo) e o de string continua verde; fmt/clippy/check de `flora-tests` limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-aud-array/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@dcc1b52ad` = `github/dev`; camadas anteriores provadas ao vivo (cookie `None` emitido, discovery 200, sonda de credenciais 400≠401); credenciais/valores nunca impressos.
+- **Fora de escopo:** `email_verified` e demais claims (próxima camada se o log acusar), produção, gates 2–4.
+
+---
+
+# STATE — sessão 2026-12-15 — fix cookie state OIDC cross-site (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fix cookie state cross-site OIDC` · **session_id:** `orch-20261215T1520-oidc-cookie-fix` · **Alvo:** worktree `oidc-cookie-fix`, branch `fix/oidc-state-cookie-cross-site` (base `github/dev@2738d1616`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-COOKIE` (CORREÇÃO) — `SameSite=None` condicional ao modo `Secure` no cookie `flora_oidc_state`.
+- **Consumidor:** operador em login SSO staging — hoje o callback morre antes do exchange (`/login?error=exchange_failed` `[EV]`) porque `qzz.io` está na Public Suffix List e o cookie `Lax` não atravessa web→API cross-site.
+- **Placar:** impacto 5 × confiança 4 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 4 = **1200**.
+- **DoD:** testes unitários secure/insecure/cleared verdes; fmt/clippy limpos no escopo; tríade (CI head exato + roteiro `.specify/bugs/oidc-state-cookie-cross-site/test.md` + ACR independente) antes do merge em `dev`. Contrato `SameSite=Lax` sob HTTP default permanece válido sem edição.
+- **Abertura `[EV]`:** `dev@2738d1616` = `github/dev`; discovery/envs de staging validadas e aplicadas no painel (inventário 49573327051); próxima hipótese sequencial (auth method Basic vs `client_secret_post`) tratada no painel em paralelo, não neste diff.
+- **Fora de escopo:** trocar o método de credencial no código, produção, gates 2–4.
+
+---
+
+# STATE — sessão 2026-12-15 — fix OIDC client_id numérico (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - fix OIDC client_id numérico (Figment)` · **session_id:** `orch-20261215T1435-oidc-numeric-fix` · **Alvo:** worktree `oidc-numeric-fix`, branch `fix/oidc-numeric-client-id` (base `github/dev@e1771635b`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-NUMERIC` (CORREÇÃO) — desserialização tolerante número→string em `OidcConfig::client_id`/`client_secret`.
+- **Consumidor:** operador ligando o IdP real em staging — hoje o container nem sobe (rollback do Coolify `[EV]` 2026-12-15T10:31Z porque o Figment lê o client_id só-dígitos do Zitadel como `unsigned int`).
+- **Placar:** impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 5 × risco⁻¹ 5 = **2500** (destrava o Item 2 do fechamento do Seed, já com credenciais validadas no cofre e discovery ao vivo).
+- **DoD:** testes unitários numérico→string e string-verbatim verdes em `flora-core`; fmt/clippy escopo limpos; tríade (CI verde no head exato + roteiro em `.specify/bugs/oidc-numeric-client-id/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@e1771635b` = `github/dev`, 0 PRs abertos; checkout principal com paths alheios modificados (`AGENTS.md`, `ROADMAP.md`, `OBJETIVO.md`, `Cargo.lock`) preservados intocados; credenciais Zitadel validadas por metadados+discovery sem leitura de valores no chat.
+- **Fora de escopo:** aplicar envs (painel do operador), produção (autorização separada), gates 2–4 do ADR-0008, spec 191.
+
+---
+
+# STATE — sessão 2026-12-15 — emenda ADR-0008 Zitadel Cloud FREE (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - emenda ADR-0008 Zitadel Cloud FREE` · **session_id:** `orch-20261215T1145-adr8-emenda` · **Alvo:** worktree `adr8-emenda`, branch `docs/adr-0008-cloud-free-emenda` (base `github/dev@446ef8917`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `ADR8-EMENDA` (GOVERNANÇA) — emenda append-only ao ADR-0008: gate 1 satisfeito por Zitadel Cloud FREE no Seed, gates 2–4 intactos.
+- **Filtro de consumidor:** operador provisionando o IdP e o próximo ciclo de configuração OIDC leriam o gate 1 como "self-hosted obrigatório" — falso face à decisão registrada (ledger do Flora, 2026-12-13T12:28:09Z).
+- **Placar** (`impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`): 3×5×2×5×5 = **750**. Spec 191 (UI de troca forçada) ranqueia abaixo neste ciclo: `tasks.md` integralmente desmarcado contra o backend v1 já entregue no ciclo 209 (baseline stale — refresh read-only é pré-condição, candidato do próximo ciclo).
+- **DoD:** diff somente aditivo no ADR (texto original byte-intacto); afirmações runtime conferidas em `flora-api/src/oidc.rs`; oráculo PASS; tríade (CI verde no head exato + roteiro de conferência + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** Flora limpo `dev@446ef8917` = `github/dev`; `main@7c8f3e9da`; 0 PRs abertos; ledger herdado das sessões NC3-DIAG/webhook encerradas; rotação de webhooks segue no INBOX Autonoma (#520 mergeado) como pendência do operador — não depende deste ciclo.
+- **Fora de escopo:** provisionar Zitadel, depositar envs, tocar código OIDC, gates 2–4, spec 191.
+
+---
+
+# STATE — sessão 2026-12-15 — NC-3 diagnóstico inventário Coolify (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - NC-3 diagnóstico inventário Coolify` · **session_id:** `orch-20261215T0430-nc3-inventory` · **Alvo:** worktree `nc3-inventory`, branch `fix/coolify-inventory-diagnosis` (base `github/dev@03a51df82`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `NC3-DIAG` (IMPLEMENTAÇÃO, observabilidade operacional) — estender o workflow read-only `coolify-inventory.yml` com `uuid`/`build_pack`/`docker_registry_image_tag`, deployments por app e **nomes** de envs (sem valores).
+- **Filtro de consumidor:** SWE/operador + agente precisam decidir, com `[EV]`, a causa do webhook 404 (run `49462187062`) e as tags dos apps `(GHCR)` para fechar a prova de Pull da NC-3; hoje só abrem o painel ou não decidem.
+- **Placar** (`impacto × confiança × fechamento × esforço⁻¹ × risco⁻¹`): 4×5×3×5×5 = **1500**. Zitadel (credencial externa do SWE) e carga `[EV]` (`docker stats` no host) têm consumidor real, mas fechamento 0 por bloqueio de capacidade/autorização — ficam escalados, não executáveis neste ciclo.
+- **DoD:** filtros jq provados em fixture sintética; `check_deploy_workflows.py` + oráculo PASS; run vivo do inventário na branch com uuids/tags/deployments/env-names dos 4 apps; tríade (CI verde no head exato + este roteiro + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** checkout limpo `dev@03a51df82` = `github/dev`; `main@7c8f3e9da`; 0 PRs abertos; sem stash; worktrees `impl/*` preservadas intocadas; INBOX Autonoma (triagem Flora) com itens 1–2 já concluídos em 2026-12-14 (B3 + flip) — adendo de disposição ao fechar.
+- **Fora de escopo:** deploy por agente, merge em `main`, rotação de segredo de webhook, env de painel (staging web sem `FLORA_API_BASE_URL` — `[EV]` por `config.js` com fallback `localhost:3000`; correção é ato do operador no painel).
+
+---
+
 # STATE — sessão 2026-12-12AJ (ciclo 231 — prep SECURITY DEFINER p/ ADR-0006, spec 213)
 
 **Atualizado:** 2026-12-12T21:44Z · **session_title:** `Flora - preparação SECURITY DEFINER p/ RLS (ciclo 231)` · **session_id:** `orch-20261212T2144-231-secdef-prep` · **Alvo:** worktree `231-secdef-prep` (base `github/dev@98f642b56b`, spec 213)
