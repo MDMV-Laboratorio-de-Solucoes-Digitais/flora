@@ -24,7 +24,7 @@
 
 - Os checks remotos do PR (CI no head exato) e o merge em `dev` são registrados na página do PR, não neste arquivo; este validate foi produzido antes deles.
 - Verificação em staging do operador (SC-003) segue pós-deploy `[NV]`.
-- Captura antes/depois de UI: **blocked** (o agente não tem sessão de navegador autorizada em staging; Anexo B manda registrar blocked em vez de fingir captura). Evidência determinística: specs de browser em Chromium headless.
+- Captura antes/depois de UI: **entregue** em Chromium headless (vitest browser) para os estados de erro (antes×depois) e de sucesso (depois) dos dois formulários, em `screenshots/` (6 PNGs). Captura da **tela inteira** em staging segue `[NV]` (sem sessão de navegador autorizada para o agente).
 - NC-1 (causa real da falha do workspace no ambiente) permanece `[NV]`; o comportamento exigido (erro visível) está coberto por teste.
 
 ## Approvação
