@@ -5,7 +5,7 @@
 | Passo | Comando | Resultado `[EV]` |
 |---|---|---|
 | Formato | `cargo fmt --all -- --check` | exit 0 (após 3 ajustes de lint: qualificação de `Result`, `unused-results`, closures redundantes) |
-| Testes OIDC | `cargo test -p flora-api oidc` | 19 passed (16 anteriores + 3 novos: preenche ausentes com mesmo `sub`; ignora `sub` divergente; nunca sobrescreve presente/`false`) |
+| Testes OIDC | `cargo test -p flora-api oidc` | 20 passed (16 anteriores + 4 novos: preenche ausentes com mesmo `sub`; ignora `sub` divergente; nunca sobrescreve presente/`false`; não pareia e-mail/veredito de fontes distintas) |
 | Lint | `cargo clippy -p flora-api --all-targets -- -D warnings` | exit 0, 0 ocorrências em `oidc.rs` |
 | Consumidores compilam | `cargo check -p flora-tests --tests` | exit 0 |
 
