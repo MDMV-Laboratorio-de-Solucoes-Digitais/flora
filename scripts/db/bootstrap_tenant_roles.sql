@@ -126,7 +126,9 @@ BEGIN
               'flora_replace_password_hash',
               'flora_count_non_system_organizations',
               'flora_replace_password_hash_unconditional',
-              'flora_bootstrap_first_tenant'
+              'flora_bootstrap_first_tenant',
+              'flora_bind_oidc_subject',
+              'flora_insert_user'
           )
     LOOP
         EXECUTE format('ALTER FUNCTION %s OWNER TO flora_secdef', fn.sig);
