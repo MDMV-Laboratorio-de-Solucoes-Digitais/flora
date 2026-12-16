@@ -1,3 +1,18 @@
+# STATE — sessão 2026-12-15 — lookup secdef no add-member pré-membership (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-15 · **session_title:** `Flora - lookup secdef no add-member pré-membership` · **session_id:** `orch-20261216T0330-oidc-addmember-fix` · **Alvo:** worktree `oidc-addmember-fix`, branch `fix/oidc-addmember-visibility` (base `github/dev@09e921b7f`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `OIDC-ADDMEMBER` (CORREÇÃO) — `find_by_email_in_tx` via `flora_lookup_user_by_email` e `create_in_tx` via `flora_insert_user`, com contrato novo (floor 12→13, total 172).
+- **Consumidor:** operador vinculando o usuário OIDC recém-provisionado à org de staging — primeiro login SSO concluiu (`New user registered via OIDC` `[EV]`), mas o add-member falharia `UserNotFound` sob FORCE RLS para esse usuário pré-membership.
+- **Placar:** impacto 5 × confiança 5 × fechamento 4 × esforço⁻¹ 4 × risco⁻¹ 4 = **1600**.
+- **DoD:** contrato `db_secdef_oidc_addmember_lookup_without_membership` (negativo direto + lookup/insert definer sob role app com GUC) verde no leg DB; oráculo 172 PASS; fmt/clippy/check limpos; tríade (CI head exato + roteiro `.specify/bugs/oidc-addmember-visibility/test.md` + ACR independente) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@09e921b7f` = `github/dev`; funções definer já existem no DB (migration #976 aplicada em staging); únicos callers de `find_by_email_in_tx` são os dois fluxos de add-member em `rbac.rs`.
+- **Fora de escopo:** vincular membership (ato UI do operador), produção, gates 2–4.
+
+---
+
 # STATE — sessão 2026-12-15 — escritas secdef de usuário OIDC (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-15 · **session_title:** `Flora - escritas secdef de usuário OIDC (bind/insert)` · **session_id:** `orch-20261216T0245-oidc-secdef-writes` · **Alvo:** worktree `oidc-secdef-writes`, branch `fix/oidc-user-writes-secdef` (base `github/dev@4e7f59d19`)
