@@ -46,7 +46,7 @@ Um membro preenche o nome do workspace e clica em "Criar". Em sucesso, a tela mo
 
 - Slug: nome com acentos/espaços/maiúsculas → slug normalizado (minúsculo, hífens, sem acento), editável antes de enviar; slug vazio não é enviado.
 - Sessão sem organização selecionada: o erro do serviço (400/403) passa a ser exibido no formulário do workspace.
-- Falha de rede: mensagem genérica traduzida (`error.serverUnavailable` via `apiErrorMessage`).
+- Falha de rede: mensagem traduzida do fallback da operação via `apiErrorMessage` (o erro de fetch não carrega status do backend).
 
 ## Requirements *(mandatory)*
 
