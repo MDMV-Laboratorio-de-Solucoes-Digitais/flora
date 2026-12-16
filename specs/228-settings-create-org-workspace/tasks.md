@@ -8,7 +8,7 @@
 
 ## Phase 1: Setup
 
-- [x] T001 [US1] Criar `$lib/utils/slug.ts` com normalização de slug + chaves de i18n novas (`workspace.created`, `error.createWorkspace`, `org.slug`) em `apps/frontend/src/lib/i18n/pt-BR.ts`
+- [x] T001 [US1] Criar `$lib/utils/slug.ts` com normalização de slug + chaves de i18n novas (`workspace.created`, `error.createWorkspace`; o rótulo `org.slug` já existia) em `apps/frontend/src/lib/i18n/pt-BR.ts`
 
 ## Phase 2: Foundational
 
@@ -27,7 +27,7 @@ N/A (frontend-only, sem infraestrutura compartilhada além do util acima)
 ## Phase 5: Polish
 
 - [x] T006 [P] Gate frontend: `bun run check`, `bun run lint`, `bun run test:unit -- --run --project server`, specs focados do projeto client; `python3 scripts/ci/check_gate_integrity.py`
-- [x] T007 Tríade e entrega: roteiro de testes executado com evidência, validate.md + release.md, PR com ACR independente e CI verde no head exato, merge em `dev`
+- [ ] T007 Tríade e entrega: roteiro de testes executado com evidência, validate.md + release.md, PR com ACR independente e CI verde no head exato, merge em `dev`
 
 ## Dependencies
 
