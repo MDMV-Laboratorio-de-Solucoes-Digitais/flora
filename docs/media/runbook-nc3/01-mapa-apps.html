@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Runbook NC-3 — mapa dos apps Coolify</title>
+<style>
+  :root { --blue:#0077B6; --orange:#F77F00; --bg:#0b1220; --card:#111a2c; --line:#1f2d47; --text:#e8eef7; --muted:#9fb0c7; --green:#3fb950; }
+  * { box-sizing:border-box; margin:0; }
+  body { width:1400px; background:var(--bg); color:var(--text);
+         font-family:'Inter','Segoe UI',system-ui,sans-serif; padding:40px 52px; }
+  header { display:flex; align-items:center; gap:18px; margin-bottom:10px; }
+  .brand { font-size:18px; font-weight:700; letter-spacing:1px; color:var(--muted); }
+  h1 { font-size:30px; font-weight:800; margin:8px 0 4px; }
+  .sub { color:var(--muted); font-size:15px; margin-bottom:22px; }
+  .apps { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:18px; }
+  .app { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; }
+  .app h2 { font-size:16px; margin-bottom:6px; display:flex; gap:10px; align-items:center; }
+  .pill { font-size:11px; font-weight:700; border-radius:999px; padding:2px 10px; }
+  .prod { background:rgba(0,119,182,.2); border:1px solid var(--blue); }
+  .stg { background:rgba(247,127,0,.15); border:1px solid var(--orange); }
+  .kv { display:grid; grid-template-columns:130px 1fr; gap:2px 10px; font-size:13px; }
+  .kv dt { color:var(--muted); } .kv dd { font-family:'JetBrains Mono','Consolas',monospace; font-size:12.5px; }
+  .chain { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .chain h2 { font-size:16px; margin-bottom:10px; }
+  .flow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13.5px; }
+  .node { border:1px solid var(--line); border-radius:10px; padding:8px 12px; background:#0e1626; }
+  .node b { color:var(--orange); }
+  .arrow { color:var(--muted); font-size:18px; }
+  .note { margin-top:12px; color:var(--muted); font-size:12.5px; line-height:1.45; }
+  .note b { color:var(--text); }
+  footer { margin-top:18px; border-top:1px solid var(--line); padding-top:12px; color:var(--muted); font-size:12px; display:flex; justify-content:space-between; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="mdmv-logo-white.svg" alt="MDMV" style="height:42px;width:auto" />
+    <div class="brand">· Flora Workspace · Runbook de deploy</div>
+  </header>
+  <h1>O mapa real do Coolify (dez/2026)</h1>
+  <div class="sub">4 apps recriados como <b>Docker Image (pull-only)</b> do GHCR · limites 4 GiB / 2 CPU · pacotes públicos · UUIDs atuais</div>
+
+  <div class="apps">
+    <div class="app">
+      <h2>Flora <span class="pill prod">API · produção</span></h2>
+      <dl class="kv">
+        <dt>UUID</dt><dd>dpkk7a7rdlkymgqwjg7ztmum</dd>
+        <dt>Imagem</dt><dd>ghcr.io/…/flora:production</dd>
+        <dt>Host</dt><dd>flora-api.mdmv.qzz.io</dd>
+        <dt>Estado</dt><dd>running:healthy · 4 GiB · 2 CPU</dd>
+      </dl>
+    </div>
+    <div class="app">
+      <h2>Flora - Staging <span class="pill stg">API · staging</span></h2>
+      <dl class="kv">
+        <dt>UUID</dt><dd>mzrnn8wkittt52vkdaefx1ra</dd>
+        <dt>Imagem</dt><dd>ghcr.io/…/flora:staging</dd>
+        <dt>Host</dt><dd>flora-staging.mdmv.qzz.io</dd>
+        <dt>Estado</dt><dd>running:healthy · 4 GiB · 2 CPU</dd>
+      </dl>
+    </div>
+    <div class="app">
+      <h2>Flora Web <span class="pill prod">WEB · produção</span></h2>
+      <dl class="kv">
+        <dt>UUID</dt><dd>fznetwduiscfv40nydcxo0ca</dd>
+        <dt>Imagem</dt><dd>ghcr.io/…/flora-web:production</dd>
+        <dt>Hosts</dt><dd>flora.mdmv.qzz.io · flora.mdmv.com.br</dd>
+        <dt>Estado</dt><dd>running:healthy · 4 GiB · 2 CPU</dd>
+      </dl>
+    </div>
+    <div class="app">
+      <h2>Flora Web - Staging <span class="pill stg">WEB · staging</span></h2>
+      <dl class="kv">
+        <dt>UUID</dt><dd>kjblv2kiaojfw8jb4ni4k7ph</dd>
+        <dt>Imagem</dt><dd>ghcr.io/…/flora-web:staging</dd>
+        <dt>Host</dt><dd>flora-staging-web.mdmv.qzz.io</dd>
+        <dt>Estado</dt><dd>running:healthy · 4 GiB · 2 CPU</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="chain">
+    <h2>Como o código chega ao container</h2>
+    <div class="flow">
+      <span class="node"><b>GitHub Actions</b> build linux/arm64</span><span class="arrow">→</span>
+      <span class="node"><b>GHCR</b> flora{,-web}:tag (+sha) · público</span><span class="arrow">→</span>
+      <span class="node"><b>Coolify</b> pull da imagem (não build)</span><span class="arrow">→</span>
+      <span class="node"><b>Traefik</b> TLS + roteamento</span><span class="arrow">→</span>
+      <span class="node"><b>Container</b> 4 GiB · 2 CPU</span>
+    </div>
+    <div class="note">
+      <b>Webhook de deploy:</b> os segredos do GitHub ainda embutem UUIDs antigos → o trigger responde <b>404</b> e o container <b>não</b> é atualizado; até a rotação (INBOX Autonoma #520), use <b>Redeploy no painel</b>.<br/>
+      <b>Startup da API (flip RLS):</b> o pool <code>flora_app</code> só é aceito depois de o probe contar <b>16</b> funções <code>SECURITY DEFINER</code> pertencentes a <code>flora_secdef</code> (14 originais + <code>flora_bind_oidc_subject</code> + <code>flora_insert_user</code>).
+    </div>
+  </div>
+
+  <footer>
+    <span>Flora · AGPL-3.0-or-later · <b>github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora</b> · <b>docs/governance/deploy-coolify-cloudflare.md</b></span>
+    <span>MDMV · <b>#0077B6</b> / <b>#F77F00</b></span>
+  </footer>
+</body>
+</html>
