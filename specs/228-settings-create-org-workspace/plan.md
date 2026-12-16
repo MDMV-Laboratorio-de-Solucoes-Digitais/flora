@@ -69,7 +69,7 @@ Nenhuma pesquisa nova necessária: o contrato do endpoint (`CreateOrgRequest {na
 
 - Sem `data-model.md`/`contracts/` novos: nenhuma entidade ou endpoint muda.
 - Normalização de slug: `name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')` em util testável (`$lib/utils/slug.ts`).
-- Erros: `apiErrorMessage(error, 'error.createOrganization' | 'error.createWorkspace')`; sucesso: `format('org.created', {name})` e `t['workspace.created']`.
+- Erros: `apiErrorMessage(error, 'error.createOrganization' | 'error.createWorkspace')`; sucesso: `format('org.created', {name})` e `format('workspace.created', {name})`.
 
 ## Constitution Check (re-check pós-design)
 
