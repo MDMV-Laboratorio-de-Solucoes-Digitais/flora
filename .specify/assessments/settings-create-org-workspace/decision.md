@@ -1,6 +1,8 @@
 # Decision: Criar Organização/Workspace em Settings não dá retorno
 
-**Verdict: go** · **Concept: ../settings-create-org-workspace/concept.md@2026-12-16** (opção recomendada B; A como subconjunto obrigatório)
+> **Nota de estado (2026-12-16, pós-merge; append-only):** este assessment foi executado na spec 228 e entregue pelo PR #987 (mergeado em `dev@d83682a1a`, 2026-12-16T14:36Z). Os itens 1–3 da matriz já estão em `dev` (OrganizationManager envia `{name, slug}` e exibe sucesso/erro traduzido; WorkspaceCreate exibe sucesso/erro; chaves i18n existem). Não há specify pendente; o restante abaixo é registro histórico da decisão.
+
+**Veredito: go** · **Concept: ../settings-create-org-workspace/concept.md@2026-12-16** (opção recomendada B; A como subconjunto obrigatório)
 
 ## Artifacts reviewed
 
@@ -46,4 +48,4 @@ Contagem: DEFER=1, AVOID/REJECT=1 (regra ≥8 não se aplica; divergência padr�
 
 ## Next
 
-Quer que eu rode o specify? (exige R1: este `decision.md` com `Verdict: go`)
+Quer que eu rode o specify? (exige R1: este `decision.md` com `Veredito: go`)
