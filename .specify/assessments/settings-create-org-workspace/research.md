@@ -1,5 +1,7 @@
 # Idea Research: Criar Organização/Workspace em Settings não dá retorno
 
+> **Nota de estado (2026-12-16, pós-merge):** C-1, C-4 e C-8 foram resolvidos pelo PR #987 (`dev@d83682a1a`); ver `decision.md`. O registro abaixo permanece como evidência histórica do diagnóstico.
+
 **Evidence confidence (overall): high** (para a decisão tomada: o defeito de contrato/feedback da organização está provado por código e pela fonte do axum na versão do lock; a causa do workspace segue `[NV]` como risco nomeado que não carrega o veredito).
 
 ## Pergunta decisória e critério de parada
