@@ -1,0 +1,65 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo de dados e estados",
+  "subtitle": "Sequência da requisição e máquina de estados da UI",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Requisição",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "Browser",
+          "text": "GET /api/factory-jobs + Bearer da sessão Flora"
+        },
+        {
+          "title": "SvelteKit",
+          "text": "401 se Bearer inválido; chama /api/v1/roles/me com timeout"
+        },
+        {
+          "title": "Authz",
+          "text": "403 sem org:admin/*; 504 timeout; 503 indisponível"
+        },
+        {
+          "title": "Hub",
+          "text": "GET /factory/jobs com Bearer de serviço e timeout"
+        },
+        {
+          "title": "Sanitização",
+          "text": "parseFactoryJobs valida e devolve 200 só com campos seguros"
+        }
+      ]
+    },
+    {
+      "heading": "Estados da UI",
+      "kind": "table",
+      "columns": [
+        "Estado",
+        "Comportamento"
+      ],
+      "rows": [
+        [
+          "Carregando",
+          "role=status + aria-busy"
+        ],
+        [
+          "Erro",
+          "role=alert explícito + botão Tentar novamente; nunca fila vazia enganosa"
+        ],
+        [
+          "Vazio",
+          "mensagem própria quando hub não reporta jobs"
+        ],
+        [
+          "Filtro vazio",
+          "mensagem distinta quando há jobs mas filtro não casa"
+        ],
+        [
+          "Parcial",
+          "lista errors do envelope como aviso separado"
+        ]
+      ]
+    }
+  ]
+}
