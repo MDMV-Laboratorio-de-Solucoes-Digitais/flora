@@ -1,0 +1,41 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — documentação confiável",
+  "subtitle": "Por que docs importam para o operador e para o próximo ciclo",
+  "density": "compact",
+  "footer": "Flora Workspace · auditoria de estado 2026-12-21 · docs only",
+  "sections": [
+    {
+      "heading": "Em linguagem simples",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "O que muda:",
+          "text": "o guia do repositório volta a descrever exatamente o startup seguro do backend e o lugar certo das capturas de tela."
+        },
+        {
+          "title": "Por que agora:",
+          "text": "as notas estavam defasadas e um bloco de auditoria de 2026-12-21 ficou sem commit; agora entram versionados."
+        },
+        {
+          "title": "O que não muda:",
+          "text": "nada no produto, na API, na imagem ou nos gates."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Custo",
+          "value": "[NV] tokens/US$ não expostos pelo harness; modelo opencode-go/deepseek-v4.1-flash"
+        },
+        {
+          "key": "Rollback",
+          "value": "revert dos 3 arquivos de documentação + remoção do kit/validação; sem migração"
+        }
+      ]
+    }
+  ]
+}

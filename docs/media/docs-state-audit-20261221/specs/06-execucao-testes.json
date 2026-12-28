@@ -1,0 +1,43 @@
+{
+  "slug": "06-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados",
+  "density": "compact",
+  "footer": "Flora Workspace · auditoria de estado 2026-12-21 · docs only",
+  "sections": [
+    {
+      "heading": "Evidência local",
+      "kind": "table",
+      "columns": [
+        "Check",
+        "Resultado"
+      ],
+      "rows": [
+        [
+          "git diff --check",
+          "RC 0"
+        ],
+        [
+          "AGENTS/ready == 16",
+          "OK"
+        ],
+        [
+          "OBJETIVO/ROADMAP append",
+          "1 bloco em cada"
+        ],
+        [
+          "check_ci_path_policy",
+          "PASS"
+        ],
+        [
+          "check_gate_integrity",
+          "PASS"
+        ],
+        [
+          "CI remoto",
+          "[NV] até abrir o PR"
+        ]
+      ]
+    }
+  ]
+}

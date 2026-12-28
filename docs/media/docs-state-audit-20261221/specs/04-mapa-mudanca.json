@@ -1,0 +1,42 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança — documentação",
+  "subtitle": "Blast radius nulo em código; somente governança textual",
+  "density": "compact",
+  "footer": "Flora Workspace · auditoria de estado 2026-12-21 · docs only",
+  "sections": [
+    {
+      "heading": "Blast radius",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivos",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "Guia do agente",
+          "AGENTS.md",
+          "baixo — texto"
+        ],
+        [
+          "Estado histórico",
+          "OBJETIVO.md, ROADMAP.md",
+          "baixo — append-only"
+        ],
+        [
+          "Código/infra/proteções",
+          "nenhum",
+          "nenhum"
+        ]
+      ]
+    },
+    {
+      "heading": "Sem UI",
+      "kind": "callout",
+      "tone": "info",
+      "title": "N/A",
+      "text": "Sem superfície de usuário; kit cobre os papéis de conteúdo."
+    }
+  ]
+}
