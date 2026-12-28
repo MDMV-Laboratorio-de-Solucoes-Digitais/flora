@@ -19,8 +19,7 @@
 	onMount(() => {
 		if (!element) return;
 		const isReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (isReducedMotion) return;
-		if (element.getBoundingClientRect().top <= innerHeight * 0.92) return;
+		if (isReducedMotion || element.getBoundingClientRect().top <= innerHeight * 0.92) return;
 
 		isVisible = false;
 		isAnimating = true;
