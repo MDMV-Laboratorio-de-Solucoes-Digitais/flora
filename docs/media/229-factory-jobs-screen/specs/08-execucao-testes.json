@@ -16,12 +16,12 @@
       "rows": [
         [
           "factory tests (server)",
-          "23/23 PASS — 4 arquivos",
+          "25/25 PASS — 4 arquivos",
           "types/utilities/server/table SSR; inclui timeout de corpo lento"
         ],
         [
           "suíte server completa",
-          "38 arquivos / 199 testes PASS",
+          "38 arquivos / 201 testes PASS",
           "vitest 5.1.2"
         ],
         [
