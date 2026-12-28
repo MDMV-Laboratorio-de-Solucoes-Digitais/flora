@@ -98,7 +98,7 @@
 									href={prHref(item)}
 									target="_blank"
 									rel="noreferrer"
-									class="text-xs underline underline-offset-2"
+									class="inline-flex min-h-6 items-center text-xs underline underline-offset-2"
 								>
 									{t['factory.linkPr']}
 								</a>
