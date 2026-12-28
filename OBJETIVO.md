@@ -849,3 +849,9 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 - `[EV]` `dev@bf2d8f2ac`: PRs #992 (deps/segurança/imagem), #993 (docs/estado) e #994 (feature 229 tela de jobs da fábrica) mergeados com required checks verdes nos heads exatos; worktrees herdadas (deps, docs, 229) drenadas; 0 PRs de dev abertos antes desta promoção.
 - `[EV]` Gates: `npm audit` 0; Vitest server 38/201 (201 testes); client MediaPreview 1/1; E2E+axe 1 passed/4 auditorias sem achados; `cargo check --locked`; `cargo vet` 430 exempted; Docker `deps-v2` HTTP 200; scripts CI PASS.
 - `[NV]` Promoção `dev → main` (PR próprio após o merge do kit documental em dev) e deploy são humano/SWE-gated; hub `factory-jobs/1` real e observação pós-deploy permanecem `[NV]` até ação do SWE/operador.
+
+## Estado verificado — 2026-12-28 (deps de segurança Rust)
+
+- `[EV]` Higiene de segurança aplicada: duas crates Rust com advisories de out/nov 2026 atualizadas para as versões corrigidas, sem mudança de API/UI/schema; evidência em `.specify/validations/231-security-deps/`.
+- `[NV]` Promoção `dev → main` (#996) e deploy (Tier 4 SWE) e observações de produção seguem não verificadas.
+
