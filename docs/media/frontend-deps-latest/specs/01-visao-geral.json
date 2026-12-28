@@ -15,7 +15,7 @@
         },
         {
           "title": "Imagem Docker enxuta",
-          "text": "Runtime sem devDependencies, sem npm/npx/corepack e sem tar/brace-expansion/cross-spawn da base; só node + 11 pacotes de produção."
+          "text": "Runtime sem devDependencies, sem npm/npx/corepack/yarn e sem o pacote npm tar/brace-expansion/cross-spawn da base; só node + 14 pacotes de produção (npm/yarn/corepack removidos)."
         },
         {
           "title": "Zero vulnerabilidades",
