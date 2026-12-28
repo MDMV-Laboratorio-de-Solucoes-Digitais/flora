@@ -15,7 +15,7 @@
       "rows": [
         [
           "Cargo.lock",
-          "rustls-webpki 0.103.15→0.103.17; cookie 0.18.2→0.18.4"
+          "rustls-webpki 0.103.15→0.103.17; cookie 0.18.2→0.18.4; +6 arestas windows-sys 0.52.0→0.61.2 (+10/−10 linhas)"
         ],
         [
           "supply-chain/config.toml",
