@@ -112,7 +112,7 @@ test.describe('factory jobs — axe WCAG 2.2 AA e fluxo (spec 229)', () => {
 			await expect(page.getByText(meta, { exact: true }).first()).toBeVisible();
 		}
 		await expect(page.getByRole('table')).toBeVisible();
-		await expect(page.getByText('Apto para aprovação')).toBeVisible();
+		await expect(page.getByText('Apto para aprovação', { exact: true })).toBeVisible();
 		await expect(page.getByText('N/A — sem superfície de usuário')).toBeVisible();
 		await capture(page, '01-factory-table.png');
 		await auditAccessibility(page, '/factory (tabela)');
