@@ -41,7 +41,7 @@
 {#if media.length > 0}
 	<div class="space-y-2">
 		<div class="flex flex-wrap gap-1.5">
-			{#each media as asset, index (asset.url)}
+			{#each media as asset, index (`${index}-${asset.url}`)}
 				<Button
 					variant="outline"
 					size="xs"
