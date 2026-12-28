@@ -22,7 +22,8 @@
 		ChevronLeft,
 		Files,
 		FileText,
-		MessageCircle
+		MessageCircle,
+		Factory
 	} from '@lucide/svelte';
 	import SearchBox from '$lib/components/search/SearchBox.svelte';
 	import { Badge } from '$lib/components/ui/badge';
@@ -229,6 +230,17 @@
 						<Files class="h-4 w-4 {isSidebarOpen ? 'mr-2' : ''}" />
 						{#if isSidebarOpen}<span>{t['nav.files']}</span>{/if}
 					</Button>
+					{#if permissionStore.has('org:admin')}
+						<Button
+							variant="ghost"
+							class="w-full justify-start {isSidebarOpen ? 'px-3' : 'justify-center px-0'}"
+							href="/factory"
+							aria-label={isSidebarOpen ? undefined : t['nav.factory']}
+						>
+							<Factory class="h-4 w-4 {isSidebarOpen ? 'mr-2' : ''}" />
+							{#if isSidebarOpen}<span>{t['nav.factory']}</span>{/if}
+						</Button>
+					{/if}
 					<Button
 						variant="ghost"
 						class="relative w-full justify-start {isSidebarOpen ? 'px-3' : 'justify-center px-0'}"

@@ -1,0 +1,78 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, pré-condições, passos e superfícies",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "bun install --frozen-lockfile",
+          "lock em sincronia"
+        ],
+        [
+          "2",
+          "Vitest server (4 arquivos factory)",
+          "22 testes determinísticos"
+        ],
+        [
+          "3",
+          "Vitest server suíte completa",
+          "sem regressão"
+        ],
+        [
+          "4",
+          "Vitest client MediaPreview.svelte.spec.ts",
+          "abre/fecha por teclado e toque"
+        ],
+        [
+          "5",
+          "bun run check && bun run lint",
+          "0 erros"
+        ],
+        [
+          "6",
+          "bun run build",
+          "adapter-node conclui"
+        ],
+        [
+          "7",
+          "Playwright factory-jobs-a11y.e2e.ts",
+          "fluxo tabela/quadro/mídia + axe light/dark"
+        ],
+        [
+          "8",
+          "scripts CI + CI remoto no head",
+          "ci-gate e rust-gate verdes"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Worktree",
+          "value": ".specify/queue/worktrees/229-factory-jobs-screen"
+        },
+        {
+          "key": "Surfaces",
+          "value": "CLI, Vitest server, browser client, Playwright/axe, screenshots reais, CI remoto"
+        },
+        {
+          "key": "Dados",
+          "value": "fixtures ok/stale/error; hub real [NV]"
+        }
+      ]
+    }
+  ]
+}

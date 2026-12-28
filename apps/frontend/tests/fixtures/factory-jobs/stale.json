@@ -1,0 +1,57 @@
+{
+	"schema": "factory-jobs/1",
+	"generated_at": "2026-12-19T12:00:00Z",
+	"queues": {
+		"running": 0,
+		"awaiting_approval": 1,
+		"needs_attention": 1,
+		"ready_for_delivery": 0
+	},
+	"items": [
+		{
+			"id": "stale-1",
+			"queue": "needs_attention",
+			"state": "unknown_status",
+			"state_source": "jobs.db",
+			"state_at": null,
+			"owner": null,
+			"stale": true,
+			"links": { "pr": null, "validation": null },
+			"checklist": [],
+			"media": []
+		},
+		{
+			"id": "incomplete-approval",
+			"queue": "awaiting_approval",
+			"state": "waiting_swe",
+			"state_source": "jobs.db+artifacts",
+			"state_at": "2026-12-18T12:00:00Z",
+			"owner": "run:50",
+			"stale": false,
+			"links": { "pr": "https://example.test/pr/1", "validation": null },
+			"checklist": [
+				{
+					"id": "ci-green",
+					"label": "PR babysitted até GREEN",
+					"result": "unknown",
+					"anchor": null
+				},
+				{
+					"id": "media",
+					"label": "Mídias obrigatórias da UI presentes",
+					"result": "fail",
+					"anchor": null
+				}
+			],
+			"media": []
+		}
+	],
+	"errors": [
+		{
+			"queue": "needs_attention",
+			"source": "jobs.db",
+			"at": "2026-12-19T12:00:00Z",
+			"message": "hub parcial"
+		}
+	]
+}

@@ -1,0 +1,57 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e lacunas [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "factory tests (server)",
+          "25/25 PASS — 4 arquivos",
+          "types/utilities/server/table SSR; inclui timeout de corpo lento"
+        ],
+        [
+          "suíte server completa",
+          "38 arquivos / 201 testes PASS",
+          "vitest 5.1.2"
+        ],
+        [
+          "client MediaPreview",
+          "1/1 PASS",
+          "browser Chromium; Escape/alt/legenda"
+        ],
+        [
+          "check/lint/build",
+          "PASS",
+          "svelte-check 0 erros; eslint/prettier; adapter-node"
+        ],
+        [
+          "E2E Playwright + axe",
+          "1 passed; 4 auditorias sem achados",
+          "tabela/quadro/diálogo/dark WCAG 2.2 AA"
+        ],
+        [
+          "CI remoto",
+          "[NV] no momento da escrita",
+          "ci-gate/rust-gate no head do PR"
+        ]
+      ]
+    },
+    {
+      "heading": "Mídia e a11y",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Evidência real",
+      "text": "Screenshots reais em .specify/validations/229-factory-jobs-screen/screenshots/. E2E intercepta /api/factory-jobs no browser com fixture ok; o proxy real é coberto em factory-jobs-server.test.ts (hub real [NV]). axe sem achados inclusive com o diálogo de mídia aberto."
+    }
+  ]
+}
