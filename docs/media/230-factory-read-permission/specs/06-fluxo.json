@@ -1,0 +1,71 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo de dados e decisões de acesso",
+  "subtitle": "Do login ao hub e os ramos de negação",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Requisição",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "Browser",
+          "text": "GET /api/factory-jobs com Bearer da sessão Flora"
+        },
+        {
+          "title": "Proxy SvelteKit",
+          "text": "Chama GET /api/v1/roles/me com timeout; 401/erro → 401/503"
+        },
+        {
+          "title": "Flora API",
+          "text": "Valida sessão/JWT/jti, membership e papel no tenant"
+        },
+        {
+          "title": "Decisão",
+          "text": "Permissões contêm factory:read ou *? Sim → segue; não (ex.: só org:admin) → 403"
+        },
+        {
+          "title": "Hub",
+          "text": "Só após autorização: GET /factory/jobs com token de serviço e timeout; resposta sanitizada"
+        }
+      ]
+    },
+    {
+      "heading": "Estados e ramos",
+      "kind": "table",
+      "columns": [
+        "Sujeito",
+        "Permissões",
+        "Resultado"
+      ],
+      "rows": [
+        [
+          "Papel SWE dedicado",
+          "factory:read ou FactoryRead",
+          "200 no proxy; link Fábrica visível"
+        ],
+        [
+          "Admin builtin (seed/backfill)",
+          "factory:read + demais",
+          "200; comportamento visual inalterado"
+        ],
+        [
+          "Papel só com org:admin",
+          "org:admin sem factory:read",
+          "403; link Fábrica ausente; copy pede permissão"
+        ],
+        [
+          "Wildcard",
+          "*",
+          "200; /roles/me expande para as 28 permissões canônicas"
+        ],
+        [
+          "Sem sessão/membro",
+          "—",
+          "401 ou 403 sem consultar o hub"
+        ]
+      ]
+    }
+  ]
+}
