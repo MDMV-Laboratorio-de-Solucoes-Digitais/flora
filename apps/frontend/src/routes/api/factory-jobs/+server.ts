@@ -19,10 +19,24 @@ type FactoryConfig = {
 	timeoutMs: number;
 };
 
+type UpstreamJson = {
+	status: number;
+	ok: boolean;
+	json: unknown;
+	hasParseError: boolean;
+};
+
 class UpstreamTimeoutError extends Error {
 	constructor() {
 		super('upstream timeout');
 		this.name = 'UpstreamTimeoutError';
+	}
+}
+
+class RequestAbortedError extends Error {
+	constructor() {
+		super('request aborted');
+		this.name = 'RequestAbortedError';
 	}
 }
 
@@ -39,11 +53,14 @@ function readTimeout(value = ''): number {
 	return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_TIMEOUT_MS;
 }
 
+function firstNonEmpty(...values: Array<string | undefined>): string | undefined {
+	return values.find((value) => typeof value === 'string' && value.trim().length > 0);
+}
+
 function readConfig(): FactoryConfig {
 	const environment = process.env;
 	const apiUrl = (
-		environment.FLORA_FACTORY__API_URL ??
-		environment.FLORA_API_BASE_URL ??
+		firstNonEmpty(environment.FLORA_FACTORY__API_URL, environment.FLORA_API_BASE_URL) ??
 		DEFAULT_API_URL
 	)
 		.trim()
@@ -62,21 +79,75 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function fetchWithTimeout(
+function raceWithAbort<T>(
+	promise: Promise<T>,
+	signal: AbortSignal,
+	makeError: () => Error
+): Promise<T> {
+	if (signal.aborted) return Promise.reject(makeError());
+	return new Promise((resolve, reject) => {
+		const onAbort = () => reject(makeError());
+		signal.addEventListener('abort', onAbort, { once: true });
+		const settle = async () => {
+			try {
+				resolve(await promise);
+			} catch (error) {
+				reject(error instanceof Error ? error : new Error(String(error)));
+			} finally {
+				signal.removeEventListener('abort', onAbort);
+			}
+		};
+		void settle();
+	});
+}
+
+async function fetchJsonWithTimeout(
 	url: string,
 	init: RequestInit,
-	timeoutMs: number
-): Promise<Response> {
+	timeoutMs: number,
+	externalSignal: AbortSignal
+): Promise<UpstreamJson> {
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	let hasTimedOut = false;
+	const timer = setTimeout(() => {
+		hasTimedOut = true;
+		controller.abort();
+	}, timeoutMs);
+	const onExternalAbort = () => controller.abort();
+	externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+	const abortError = () => (hasTimedOut ? new UpstreamTimeoutError() : new RequestAbortedError());
 	try {
-		return await fetch(url, { ...init, signal: controller.signal });
+		const response = await raceWithAbort(
+			fetch(url, { ...init, signal: controller.signal }),
+			controller.signal,
+			abortError
+		);
+		if (!response.ok) {
+			return { status: response.status, ok: false, json: null, hasParseError: false };
+		}
+		const text = await raceWithAbort(response.text(), controller.signal, abortError);
+		let json: unknown = null;
+		let hasParseError = false;
+		try {
+			json = text ? (JSON.parse(text) as unknown) : null;
+		} catch {
+			hasParseError = true;
+		}
+		return { status: response.status, ok: true, json, hasParseError };
 	} catch (error) {
-		if (controller.signal.aborted) throw new UpstreamTimeoutError();
+		if (error instanceof UpstreamTimeoutError || error instanceof RequestAbortedError) throw error;
+		if (controller.signal.aborted) throw abortError();
 		throw error;
 	} finally {
 		clearTimeout(timer);
+		externalSignal.removeEventListener('abort', onExternalAbort);
 	}
+}
+
+function upstreamFailureResponse(error: unknown): Response {
+	return error instanceof UpstreamTimeoutError
+		? errorResponse(504, 'factory_timeout')
+		: errorResponse(503, 'factory_unavailable');
 }
 
 function hasFactoryPermission(rawBody: unknown): boolean {
@@ -96,56 +167,42 @@ export async function GET({ request }: FactoryRouteEvent): Promise<Response> {
 		return errorResponse(503, 'factory_unavailable');
 	}
 
-	let sessionResponse: Response;
+	let sessionResult: UpstreamJson;
 	try {
-		sessionResponse = await fetchWithTimeout(
+		sessionResult = await fetchJsonWithTimeout(
 			`${config.apiUrl}/api/v1/roles/me`,
 			{ headers: { Authorization: authHeader, Accept: 'application/json' } },
-			config.timeoutMs
+			config.timeoutMs,
+			request.signal
 		);
 	} catch (error) {
-		return error instanceof UpstreamTimeoutError
-			? errorResponse(504, 'factory_timeout')
-			: errorResponse(503, 'factory_unavailable');
+		return upstreamFailureResponse(error);
 	}
 
-	if (sessionResponse.status === 401) return errorResponse(401, 'unauthorized');
-	if (sessionResponse.status === 403) return errorResponse(403, 'forbidden');
-	if (!sessionResponse.ok) return errorResponse(503, 'factory_unavailable');
+	if (sessionResult.status === 401) return errorResponse(401, 'unauthorized');
+	if (sessionResult.status === 403) return errorResponse(403, 'forbidden');
+	if (!sessionResult.ok) return errorResponse(503, 'factory_unavailable');
+	if (sessionResult.hasParseError) return errorResponse(503, 'factory_unavailable');
+	if (!hasFactoryPermission(sessionResult.json)) return errorResponse(403, 'forbidden');
 
-	let sessionBody: unknown;
+	let hubResult: UpstreamJson;
 	try {
-		sessionBody = await sessionResponse.json();
-	} catch {
-		return errorResponse(503, 'factory_unavailable');
-	}
-	if (!hasFactoryPermission(sessionBody)) return errorResponse(403, 'forbidden');
-
-	let hubResponse: Response;
-	try {
-		hubResponse = await fetchWithTimeout(
+		hubResult = await fetchJsonWithTimeout(
 			`${config.hubUrl}/factory/jobs`,
 			{ headers: { Authorization: `Bearer ${config.hubToken}`, Accept: 'application/json' } },
-			config.timeoutMs
+			config.timeoutMs,
+			request.signal
 		);
 	} catch (error) {
-		return error instanceof UpstreamTimeoutError
-			? errorResponse(504, 'factory_timeout')
-			: errorResponse(503, 'factory_unavailable');
+		return upstreamFailureResponse(error);
 	}
 
-	if (!hubResponse.ok) return errorResponse(503, 'factory_unavailable');
-
-	let hubPayload: unknown;
-	try {
-		hubPayload = await hubResponse.json();
-	} catch {
-		return errorResponse(502, 'factory_invalid_response');
-	}
+	if (!hubResult.ok) return errorResponse(503, 'factory_unavailable');
+	if (hubResult.hasParseError) return errorResponse(502, 'factory_invalid_response');
 
 	let envelope: FactoryJobsResponse;
 	try {
-		envelope = parseFactoryJobs(hubPayload);
+		envelope = parseFactoryJobs(hubResult.json);
 	} catch {
 		return errorResponse(502, 'factory_invalid_response');
 	}
