@@ -1,0 +1,60 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — dependências e verificação",
+  "subtitle": "Lockfile, cargo-vet, cargo-deny e testes Rust",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Mudanças",
+      "kind": "table",
+      "columns": [
+        "Arquivo",
+        "Mudança"
+      ],
+      "rows": [
+        [
+          "Cargo.lock",
+          "rustls-webpki 0.103.15→0.103.17; cookie 0.18.2→0.18.4; +6 arestas windows-sys 0.52.0→0.61.2 (+10/−10 linhas)"
+        ],
+        [
+          "supply-chain/config.toml",
+          "isenções cargo-vet atualizadas para as versões novas"
+        ],
+        [
+          "Código/UI/schema",
+          "nenhuma alteração"
+        ],
+        [
+          "Docs/mídia",
+          "validação, release e kit visual 231"
+        ]
+      ]
+    },
+    {
+      "heading": "Técnicas e garantias",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Rastreabilidade:",
+          "text": "advisories confirmados nas páginas primárias do RustSec; versões patched citadas."
+        },
+        {
+          "title": "Sem quebra de API:",
+          "text": "bump dentro das faixas semver já resolvidas; apenas lock e isenções."
+        },
+        {
+          "title": "Cargo vet:",
+          "text": "`cargo vet --locked` sucesso com 430 isenções; `cargo deny` bans/licenses/sources ok."
+        }
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Gates",
+      "text": "check --locked, clippy -D warnings, cargo test --workspace, cargo vet, cargo deny e scripts CI — detalhe em 08-execucao-testes."
+    }
+  ]
+}

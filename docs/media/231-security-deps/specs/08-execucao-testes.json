@@ -1,0 +1,72 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e lacunas [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "Advisories primários",
+          "confirmado",
+          "RUSTSEC-2026-0382 / RUSTSEC-2026-0594"
+        ],
+        [
+          "cargo update",
+          "2 crates",
+          "cookie 0.18.4; rustls-webpki 0.103.17"
+        ],
+        [
+          "cargo check --locked",
+          "PASS",
+          "rc 0"
+        ],
+        [
+          "cargo clippy -D warnings",
+          "PASS",
+          "rc 0"
+        ],
+        [
+          "cargo test --workspace",
+          "PASS",
+          "0 failed (43 flora-tests + 181 ignored)"
+        ],
+        [
+          "cargo vet --locked",
+          "PASS",
+          "430 exempted"
+        ],
+        [
+          "cargo deny",
+          "PASS",
+          "bans/licenses/sources ok"
+        ],
+        [
+          "Scripts CI",
+          "PASS",
+          "path policy/canaries/gate/deploy"
+        ],
+        [
+          "CI remoto/ACR",
+          "[NV]",
+          "rust-gate/ci-gate no head"
+        ]
+      ]
+    },
+    {
+      "heading": "Limites",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Fora deste patch",
+      "text": "PostgreSQL ≥18.7, Node 22.24/imagem base e outros crates não incluídos; cargo deny advisories não executado localmente (rede/DB)."
+    }
+  ]
+}

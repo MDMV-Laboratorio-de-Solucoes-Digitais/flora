@@ -1,0 +1,78 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, passos e superfícies",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "fontes RustSec",
+          "patched >=0.103.16 / >=0.18.3"
+        ],
+        [
+          "2",
+          "cargo update -p rustls-webpki -p cookie",
+          "0.103.17 / 0.18.4"
+        ],
+        [
+          "3",
+          "cargo check --locked --workspace",
+          "rc 0"
+        ],
+        [
+          "4",
+          "cargo clippy --workspace --all-targets -- -D warnings",
+          "rc 0"
+        ],
+        [
+          "5",
+          "cargo test --workspace",
+          "0 failed"
+        ],
+        [
+          "6",
+          "cargo vet --locked",
+          "430 exempted"
+        ],
+        [
+          "7",
+          "cargo deny check bans licenses sources",
+          "PASS"
+        ],
+        [
+          "8",
+          "scripts CI + CI/ACR remotos",
+          "PASS; rust-gate/ci-gate verdes"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Worktree",
+          "value": ".specify/queue/worktrees/231-security-deps"
+        },
+        {
+          "key": "Surfaces",
+          "value": "CLI, Cargo.lock, cargo-vet, cargo-deny, Rust test, CI remoto"
+        },
+        {
+          "key": "Dados",
+          "value": "sem banco/UI; banco de advisories público"
+        }
+      ]
+    }
+  ]
+}

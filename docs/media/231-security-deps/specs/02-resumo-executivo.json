@@ -1,0 +1,52 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda",
+  "subtitle": "Segurança de dependências sem impacto visível para o usuário",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Dois patches de segurança",
+      "text": "Duas bibliotecas transitivas usadas por TLS e cookies são atualizadas para as versões corrigidas de advisories públicos, com lock e isenções em sincronia."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Usuários:",
+          "text": "nada muda na interface ou no fluxo."
+        },
+        {
+          "title": "Operação:",
+          "text": "imagem passa a levar as versões corrigidas no próximo build/deploy."
+        },
+        {
+          "title": "Fornecedores/auditoria:",
+          "text": "isenções cargo-vet continuam 430 e cobrem as novas versões."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Modelo/harness",
+          "value": "opencode-go/deepseek-v4.1-flash + pesquisa de segurança por subagente"
+        },
+        {
+          "key": "Custo",
+          "value": "[NV] harness não expõe tokens/US$"
+        },
+        {
+          "key": "Rollback",
+          "value": "reverter commit; sem migração/estado"
+        }
+      ]
+    }
+  ]
+}
