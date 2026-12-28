@@ -1,0 +1,77 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e estado no momento do pacote",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Local [EV]",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Origem"
+      ],
+      "rows": [
+        [
+          "npm audit all/prod",
+          "0 vulnerabilidades",
+          "PR #992"
+        ],
+        [
+          "Vitest server (deps)",
+          "34 arquivos / 176 testes PASS",
+          "PR #992"
+        ],
+        [
+          "Vitest client (deps)",
+          "6 arquivos / 41 testes PASS",
+          "PR #992"
+        ],
+        [
+          "Docker deps-v2",
+          "runtime sem npm/yarn/corepack; 14 pacotes; /login HTTP 200",
+          "PR #992"
+        ],
+        [
+          "cargo check --locked",
+          "Finished dev profile",
+          "PR #992"
+        ],
+        [
+          "cargo vet --locked",
+          "Vetting Succeeded (430 exempted)",
+          "PR #992"
+        ],
+        [
+          "Vitest server (feature)",
+          "38 arquivos / 198 testes PASS",
+          "PR #994"
+        ],
+        [
+          "MediaPreview browser",
+          "1/1 PASS",
+          "PR #994"
+        ],
+        [
+          "E2E Playwright + axe",
+          "1 passed; tabela/quadro/dark sem achados",
+          "PR #994"
+        ],
+        [
+          "check/lint/build feature",
+          "0 erros; PASS; adapter-node done",
+          "PR #994"
+        ]
+      ]
+    },
+    {
+      "heading": "Remoto",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Recheck no head",
+      "text": "#992 e #993 com required contexts verdes e mergeados; #994 e este PR de promoção observados ao vivo antes de cada merge; deploy/produção [NV] até o SWE mesclar main."
+    }
+  ]
+}
