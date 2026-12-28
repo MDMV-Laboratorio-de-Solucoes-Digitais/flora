@@ -1,0 +1,122 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — versões, técnicas e verificação",
+  "subtitle": "O que mudou por área, como foi validado e o que permanece [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Versões principais",
+      "kind": "table",
+      "columns": [
+        "Pacote",
+        "Antes",
+        "Depois"
+      ],
+      "rows": [
+        [
+          "vite",
+          "8.2.2 / ^8.0.16",
+          "8.4.6 / ^8.4.6"
+        ],
+        [
+          "vitest + browser-playwright",
+          "4.1.11",
+          "5.1.2"
+        ],
+        [
+          "eslint / unicorn",
+          "10.9.0 / 73",
+          "10.17.0 / 81.0.2"
+        ],
+        [
+          "svelte / kit / svelte-check",
+          "5.57.1 / 3.1.1 / 4.7.6",
+          "5.63.0 / 3.7.0 / 4.8.2"
+        ],
+        [
+          "typescript / typescript-eslint",
+          "6.0.3 / 8.67.0",
+          "6.0.3 (limite peer) / 8.77.0"
+        ],
+        [
+          "tailwindcss / tailwind-variants",
+          "4.3.3 / 3.3.1",
+          "4.3.5 / 4.2.1"
+        ],
+        [
+          "Docker runtime",
+          "node_modules completo + npm",
+          "npm ci --omit=dev + node sem npm/corepack/yarn"
+        ]
+      ]
+    },
+    {
+      "heading": "Transitivas de segurança",
+      "kind": "table",
+      "columns": [
+        "Pacote",
+        "Versão final"
+      ],
+      "rows": [
+        [
+          "ws",
+          "8.23.4"
+        ],
+        [
+          "brace-expansion",
+          "5.1.6"
+        ],
+        [
+          "cross-spawn",
+          "7.1.2"
+        ],
+        [
+          "minimatch",
+          "11.0.28"
+        ],
+        [
+          "semver",
+          "7.8.6"
+        ],
+        [
+          "postcss-selector-parser",
+          "7.2.1"
+        ],
+        [
+          "source-map-js",
+          "1.3.0"
+        ]
+      ]
+    },
+    {
+      "heading": "Ajustes de código",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "$props:",
+          "text": "tipagem movida para anotação no $props() (Svelte 5.63 rejeita type arguments)."
+        },
+        {
+          "title": "Unicorn 81:",
+          "text": "regras novas corrigidas no código; flat/recommended atualizado; no-asterisk-prefix-in-documentation-comments desativada para preservar JSDoc."
+        },
+        {
+          "title": "Prettier 3.10:",
+          "text": "14 arquivos reformatados mecanicamente."
+        },
+        {
+          "title": "Docker:",
+          "text": "estágios prod-deps e builder copiam .npmrc; runtime remove npm/npx/corepack/yarn e /opt/yarn-v1.22.22, mantendo node + 14 pacotes prod."
+        }
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Gates observados",
+      "text": "npm audit 0; npm ci OK; bun frozen OK; check/lint/build OK; Vitest server 34 arquivos/176 testes; client 6/41; Docker build + HTTP 200; cargo check --locked OK; scripts CI PASS."
+    }
+  ]
+}

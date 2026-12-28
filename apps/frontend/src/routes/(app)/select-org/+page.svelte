@@ -19,8 +19,8 @@
 	let organizations = $state<Organization[]>([]);
 	let isLoading = $state(true);
 	let errorMessage = $state('');
-	let createName = $state('');
-	let createSlug = $state('');
+	let organizationName = $state('');
+	let organizationSlug = $state('');
 	let isSubmitting = $state(false);
 	let hasAttemptedAutoSelect = false;
 
@@ -33,8 +33,8 @@
 	}
 
 	$effect(() => {
-		if (createName && !createSlug) {
-			createSlug = slugify(createName);
+		if (organizationName && !organizationSlug) {
+			organizationSlug = slugify(organizationName);
 		}
 	});
 
@@ -79,7 +79,7 @@
 	}
 
 	async function createAndSelect() {
-		if (!createName.trim() || !createSlug.trim()) return;
+		if (!organizationName.trim() || !organizationSlug.trim()) return;
 		isSubmitting = true;
 		errorMessage = '';
 		try {
@@ -87,7 +87,7 @@
 				'/api/v1/organizations',
 				{
 					method: 'POST',
-					body: JSON.stringify({ name: createName.trim(), slug: createSlug.trim() })
+					body: JSON.stringify({ name: organizationName.trim(), slug: organizationSlug.trim() })
 				}
 			);
 			await selectOrganization(created.id);
@@ -145,9 +145,9 @@
 								{org.slug}{org.role ? ` · ${org.role}` : ''}
 							</div>
 						</div>
-						<Button disabled={isSubmitting} onclick={() => selectOrganization(org.id)}
-							>{t['org.select']}</Button
-						>
+						<Button disabled={isSubmitting} onclick={() => selectOrganization(org.id)}>
+							{t['org.select']}
+						</Button>
 					</div>
 				{/each}
 			</div>
@@ -160,16 +160,20 @@
 			<Label for="org-name">{t['org.name']}</Label>
 			<Input
 				id="org-name"
-				bind:value={createName}
+				bind:value={organizationName}
 				placeholder={t['common.organizationPlaceholder']}
 			/>
 		</div>
 		<div class="space-y-2">
 			<Label for="org-slug">{t['org.slug']}</Label>
-			<Input id="org-slug" bind:value={createSlug} placeholder={t['common.slugPlaceholder']} />
+			<Input
+				id="org-slug"
+				bind:value={organizationSlug}
+				placeholder={t['common.slugPlaceholder']}
+			/>
 		</div>
 		<Button
-			disabled={isSubmitting || !createName.trim() || !createSlug.trim()}
+			disabled={isSubmitting || !organizationName.trim() || !organizationSlug.trim()}
 			onclick={createAndSelect}
 		>
 			{t['org.createAndSelect']}

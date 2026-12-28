@@ -145,13 +145,15 @@
 			successMessage = '';
 			return;
 		}
-		if (key !== observedContextKey) {
-			observedContextKey = key;
-			resetForm();
-			errorMessage = '';
-			successMessage = '';
-			void loadRoles();
+		if (key === observedContextKey) {
+			return;
 		}
+
+		observedContextKey = key;
+		resetForm();
+		errorMessage = '';
+		successMessage = '';
+		void loadRoles();
 	});
 </script>
 

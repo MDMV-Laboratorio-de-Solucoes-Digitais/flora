@@ -28,8 +28,10 @@ export function groupByStatus(
 
 /** A drop is valid only between two known, different columns. */
 export function isValidMove(from: string | null, to: string | null): to is BoardStatus {
-	if (!from || !to || from === to) return false;
-	return (
+	return Boolean(
+		from &&
+		to &&
+		from !== to &&
 		(BOARD_STATUSES as readonly string[]).includes(from) &&
 		(BOARD_STATUSES as readonly string[]).includes(to)
 	);

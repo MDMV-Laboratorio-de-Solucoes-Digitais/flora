@@ -1,0 +1,46 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo de verificação",
+  "subtitle": "Sequência executada antes do merge e reexecutada no head do PR",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Pipeline",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "Audit",
+          "text": "npm audit / --omit=dev = 0"
+        },
+        {
+          "title": "Locks",
+          "text": "npm ci + bun frozen + paridade 0"
+        },
+        {
+          "title": "Frontend",
+          "text": "check, lint, Vitest server/client, build"
+        },
+        {
+          "title": "Rust",
+          "text": "cargo check --locked + scripts CI"
+        },
+        {
+          "title": "Imagem",
+          "text": "docker build, inspeção de pacotes e smoke HTTP 200"
+        },
+        {
+          "title": "Remoto",
+          "text": "CI no head exato do PR até verde"
+        }
+      ]
+    },
+    {
+      "heading": "Rollback",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "Reverter",
+      "text": "Reverter os commits do branch restaura versões/locks e Dockerfile; sem migração ou dado persistido."
+    }
+  ]
+}

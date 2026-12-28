@@ -489,8 +489,11 @@
 	}
 
 	function handleUpdatedDm(conversationId: string, payload: WsDmMessagePayload) {
-		if (selectedConversationId !== conversationId) return;
-		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		if (
+			selectedConversationId !== conversationId ||
+			conversations.every((conversation) => conversation.id !== conversationId)
+		)
+			return;
 		const message = toDmMessage(payload);
 		if (isLoadingMessages || isLoadingOlder) {
 			pendingDmUpdates.set(message.id, message);
@@ -513,8 +516,11 @@
 	}
 
 	function handleDeletedDm(conversationId: string, payload: WsDmMessagePayload) {
-		if (selectedConversationId !== conversationId) return;
-		if (conversations.every((conversation) => conversation.id !== conversationId)) return;
+		if (
+			selectedConversationId !== conversationId ||
+			conversations.every((conversation) => conversation.id !== conversationId)
+		)
+			return;
 		const message = toDmMessage(payload);
 		if (isLoadingMessages || isLoadingOlder) {
 			pendingDmDeletes.add(message.id);
@@ -576,8 +582,7 @@
 				() => ({ updates: pendingDmUpdates, deletes: pendingDmDeletes }),
 				() => selectedConversationId === conversationId
 			);
-			if (selectedConversationId !== conversationId) return;
-			if (merged.length === messages.length) return;
+			if (selectedConversationId !== conversationId || merged.length === messages.length) return;
 			messages = merged;
 			const last = merged.at(-1) ?? null;
 			conversations = conversations.map((conversation) =>

@@ -11,13 +11,13 @@
 		channelId,
 		onSent,
 		canSend = true
-	} = $props<{
+	}: {
 		parentMessageId: string;
 		channelId: string;
 		onSent?: (message: ApiMessage) => void | Promise<void>;
 		/** 183: hide/disable the reply composer the server would deny. */
 		canSend?: boolean;
-	}>();
+	} = $props();
 
 	let replyContent = $state('');
 	let isSubmitting = $state(false);
@@ -60,6 +60,8 @@
 		size="sm"
 		class="h-8"
 		onclick={sendReply}
-		disabled={isSubmitting || !channelId || !canSend}>{t['chat.reply']}</Button
+		disabled={isSubmitting || !channelId || !canSend}
 	>
+		{t['chat.reply']}
+	</Button>
 </div>

@@ -32,8 +32,7 @@ export function isAccountExistsConflict(
 	error: unknown,
 	shouldCreateLocalAccount: boolean
 ): boolean {
-	if (!shouldCreateLocalAccount) return false;
-	if (typeof error !== 'object' || error === null) return false;
+	if (!shouldCreateLocalAccount || typeof error !== 'object' || error === null) return false;
 	const apiError = error as { status?: unknown };
 	// The backend signals account-exists as DuplicateEntry → HTTP 409 (cycle 135);
 	// a bare error code alone is not enough to offer the reuse path.

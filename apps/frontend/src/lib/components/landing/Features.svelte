@@ -103,7 +103,7 @@
 								<feature.icon class="size-[18px]" aria-hidden="true" />
 							</span>
 							<span class="font-mono text-[10px] tracking-[0.2em] text-ink/65">
-								{(index + 1).toString().padStart(2, '0')}
+								{String(index + 1).padStart(2, '0')}
 							</span>
 						</div>
 
