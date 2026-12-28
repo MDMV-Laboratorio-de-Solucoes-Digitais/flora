@@ -1,0 +1,72 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — camadas, técnicas e verificação",
+  "subtitle": "RBAC no core Rust, JSONB existente, proxy SvelteKit e testes determinísticos",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Arquitetura da mudança",
+      "kind": "table",
+      "columns": [
+        "Camada",
+        "Mudança"
+      ],
+      "rows": [
+        [
+          "Core Rust",
+          "flora-core/models/role.rs: Permission::FactoryRead em enum, Display/FromStr, legacy_permission_name e Permission::ALL (28); RbacService Owner inclui a permissão"
+        ],
+        [
+          "Banco/migração",
+          "20261228000001_factory_read_permission.sql: UPDATE idempotente no JSONB de roles builtin Admin sem factory:read/FactoryRead; sem DDL novo"
+        ],
+        [
+          "Seed",
+          "dev-seed.sql: Admin passa a listar factory:read"
+        ],
+        [
+          "Frontend",
+          "permissions.ts canônico + alias FactoryRead; roles.ts 28 opções; layout usa permissionStore.has('factory:read'); i18n 403 ajustada"
+        ],
+        [
+          "Proxy",
+          "/api/factory-jobs: /api/v1/roles/me precisa conter factory:read ou *; org:admin isolado retorna 403 sem chamar o hub"
+        ],
+        [
+          "Testes",
+          "Rust role + DB contract RBAC; Vitest factory/permission/roles; E2E Playwright com capturas reais"
+        ]
+      ]
+    },
+    {
+      "heading": "Técnicas e garantias",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Server-side fail-closed:",
+          "text": "proxy decide pelo conjunto canônico retornado por /roles/me; UI apenas esconde a entrada."
+        },
+        {
+          "title": "Compatibilidade:",
+          "text": "alias legado FactoryRead é aceito e canonicalizado; wildcard * continua concedendo acesso."
+        },
+        {
+          "title": "Migração segura:",
+          "text": "guarda jsonb_typeof = array, NOT permissions ? 'factory:read' e NOT ? 'FactoryRead'; rodar duas vezes é no-op."
+        },
+        {
+          "title": "Sem dependências novas:",
+          "text": "nenhum crate/pacote novo; schema e RLS intocados."
+        }
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Gates",
+      "text": "fmt, clippy -D warnings, cargo test --workspace, DB contract RBAC 7/7, Vitest server 39/203, svelte-check, build, Playwright 2 cenários e scripts CI/deny — detalhes em 08-execucao-testes."
+    }
+  ]
+}
