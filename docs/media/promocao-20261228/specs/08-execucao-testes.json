@@ -46,7 +46,7 @@
         ],
         [
           "Vitest server (feature)",
-          "38 arquivos / 198 testes PASS",
+          "38 arquivos / 201 testes PASS",
           "PR #994"
         ],
         [
@@ -56,7 +56,7 @@
         ],
         [
           "E2E Playwright + axe",
-          "1 passed; tabela/quadro/dark sem achados",
+          "1 passed; tabela/quadro/diálogo/dark sem achados",
           "PR #994"
         ],
         [
@@ -71,7 +71,7 @@
       "kind": "callout",
       "tone": "info",
       "title": "Recheck no head",
-      "text": "#992 e #993 com required contexts verdes e mergeados; #994 e este PR de promoção observados ao vivo antes de cada merge; deploy/produção [NV] até o SWE mesclar main."
+      "text": "#992, #993 e #994 com required contexts verdes e mergeados em dev; #995 (este kit) precisa de ci-gate/rust-gate verdes no head exato; o PR dev→main é aberto depois e babysitado até GREEN; deploy/produção [NV] até o SWE mesclar main."
     }
   ]
 }
