@@ -1,0 +1,35 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura tocada",
+  "subtitle": "Web runtime enxuto + rota server-side da fábrica + documentação",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Camadas C4",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "Browser Svelte 5",
+          "text": "/login, /tasks..., e nova /factory com tabela/quadro/checklist/preview."
+        },
+        {
+          "title": "SvelteKit adapter-node",
+          "text": "Serve o bundle; rota /api/factory-jobs valida Bearer em /api/v1/roles/me e faz GET no hub com token server-only."
+        },
+        {
+          "title": "Flora API Rust",
+          "text": "Sessão JWT/jti/DB inalterada; RBAC existente org:admin/* autoriza a fábrica."
+        },
+        {
+          "title": "Hub factory-jobs/1",
+          "text": "GET /factory/jobs com Bearer de serviço; contrato consumido via fixtures [NV integração real]."
+        },
+        {
+          "title": "Imagem Docker",
+          "text": "prod-deps/builder separados; runtime node + build + 14 pacotes prod; sem npm/yarn/corepack."
+        }
+      ]
+    }
+  ]
+}

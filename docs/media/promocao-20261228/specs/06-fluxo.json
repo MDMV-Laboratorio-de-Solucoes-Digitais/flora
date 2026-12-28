@@ -1,0 +1,53 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo de promoção e estados",
+  "subtitle": "Do dev validado ao merge SWE em main",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Sequência do ciclo",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "PR #992",
+          "text": "deps/build; CI verde no head; ACR; merge dev 04:32Z"
+        },
+        {
+          "title": "PR #993",
+          "text": "docs/estado; CI verde; ACR com ressalva corrigida; merge dev 05:18Z"
+        },
+        {
+          "title": "PR #994",
+          "text": "feature 229; gates locais/ACR; CI verde no head; merge dev"
+        },
+        {
+          "title": "Promoção",
+          "text": "após merge deste kit em dev, PR dev→main separado é babysitado até GREEN e escalado ao SWE (Tier 4)"
+        }
+      ]
+    },
+    {
+      "heading": "Estados de rollback",
+      "kind": "table",
+      "columns": [
+        "Alvo",
+        "Ação"
+      ],
+      "rows": [
+        [
+          "Feature 229",
+          "reverter merge #994; rota/página aditivas; sem migração"
+        ],
+        [
+          "Deps/build",
+          "reverter #992/lock; redeploy da imagem anterior"
+        ],
+        [
+          "Docs",
+          "reverter #993; sem efeito runtime"
+        ]
+      ]
+    }
+  ]
+}

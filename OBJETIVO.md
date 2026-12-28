@@ -842,3 +842,10 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 - **`[EV]` Runtime ao vivo (2026-12-21):** API prod health/live e ready 200; landing `flora.mdmv.com.br` 200; web prod `/login` 200; API staging live/ready 200; web staging `/login` 200. Deploys Coolify: os últimos runs (2026-12-16/17) falharam no disparo do webhook (UUIDs antigos), sem run novo desde então; imagens publicam OK e containers seguem atualizando por **Redeploy no painel**.
 - **Rechecagem pontual:** edição, exclusão e anexo de DM existem na API (`dms.rs`) e na UI (`dms/+page.svelte`); prova de runtime em produção `[NV]`.
 - **Progresso `[INF]` (inalterado):** Seed ~94–96%, fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Restam 3 atos operacionais (webhooks, IdP Zitadel provisionado, carga `[EV]` em host estável) e resíduos de produto (convite/e-mail transacional, exporter OTLP, prova multi-réplica).
+
+
+## Estado verificado — 2026-12-28 (ciclo de continuação; promoção dev→main)
+
+- `[EV]` `dev@bf2d8f2ac`: PRs #992 (deps/segurança/imagem), #993 (docs/estado) e #994 (feature 229 tela de jobs da fábrica) mergeados com required checks verdes nos heads exatos; worktrees herdadas (deps, docs, 229) drenadas; 0 PRs de dev abertos antes desta promoção.
+- `[EV]` Gates: `npm audit` 0; Vitest server 38/201 (201 testes); client MediaPreview 1/1; E2E+axe 1 passed/4 auditorias sem achados; `cargo check --locked`; `cargo vet` 430 exempted; Docker `deps-v2` HTTP 200; scripts CI PASS.
+- `[NV]` Promoção `dev → main` (PR próprio após o merge do kit documental em dev) e deploy são humano/SWE-gated; hub `factory-jobs/1` real e observação pós-deploy permanecem `[NV]` até ação do SWE/operador.
