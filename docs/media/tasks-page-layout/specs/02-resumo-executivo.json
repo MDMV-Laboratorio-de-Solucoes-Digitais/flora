@@ -1,0 +1,56 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda para quem usa",
+  "subtitle": "Página de tarefas utilizável em desktop e laptop, sem colunas cortadas",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "O quadro cabe na tela",
+      "text": "O formulário de criação deixa de ocupar metade da página e o quadro Kanban passa a usar toda a largura, exibindo as três colunas de status de uma vez."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Criar tarefas:",
+          "text": "campos e botão continuam na mesma faixa, agora compactos acima do quadro."
+        },
+        {
+          "title": "Acompanhar tarefas:",
+          "text": "A fazer, Em andamento e Concluído ficam visíveis sem corte e sem scroll horizontal em desktop."
+        },
+        {
+          "title": "Telas menores:",
+          "text": "o quadro rola horizontalmente dentro do próprio painel; a página não ganha rolagem lateral."
+        },
+        {
+          "title": "Sem regressão:",
+          "text": "ações de criar, filtrar, mudar status, responsável, excluir, importar/exportar e acessibilidade preservadas."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Modelo/harness",
+          "value": "opencode-go/deepseek-v4.1-flash + ACR por subagente"
+        },
+        {
+          "key": "Custo",
+          "value": "[NV] harness não expõe tokens/US$ por sessão"
+        },
+        {
+          "key": "Rollback",
+          "value": "reverter os 3 commits de código/teste; sem migração/estado"
+        }
+      ]
+    }
+  ]
+}

@@ -830,3 +830,9 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 
 - `[EV]` Bump de patch `rustls-webpki` 0.103.17 e `cookie` 0.18.4 para corrigir RUSTSEC-2026-0382 e RUSTSEC-2026-0594; lock e isenções cargo-vet em sync; check/clippy/test/vet/deny/scripts locais PASS.
 - `[NV]` CI/ACR remotos e follow-ups operacionais (PostgreSQL ≥18.7 em produção, Node 22.24/base image, demais crates) seguem pendentes.
+
+## Estado verificado — 2026-12-28 (bug tasks-page-layout)
+
+- `[EV]` Layout da página `/tasks` corrigido em branch própria: criação compacta acima do quadro, quadro em largura total e 3 colunas Kanban visíveis em 1400×900 sem scroll horizontal, com scroll interno em 900×700; testes E2E/axe/capturas reais antes/depois e evidência local.
+- `[NV]` CI/ACR remotos e observação pós-deploy; promoção #996 e webhooks Coolify continuam pendência Tier 4/SE.
+

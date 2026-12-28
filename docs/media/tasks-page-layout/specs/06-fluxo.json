@@ -1,0 +1,65 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo responsivo e estados da página",
+  "subtitle": "Do carregamento ao layout em desktop e telas estreitas",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Sequência de renderização",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "onMount",
+          "text": "valida sessão/organização e chama refresh()"
+        },
+        {
+          "title": "Dados",
+          "text": "carrega workspaces, membros e tarefas; define selectedWorkspaceId"
+        },
+        {
+          "title": "Permissões",
+          "text": "PermissionStore decide canWrite/canAssign/canDelete"
+        },
+        {
+          "title": "Layout",
+          "text": "cabeçalho wrap + faixa criação + painel quadro full-width"
+        },
+        {
+          "title": "Board",
+          "text": "3 colunas flex; scroll horizontal interno se largura < soma dos mínimos"
+        }
+      ]
+    },
+    {
+      "heading": "Estados e viewports",
+      "kind": "table",
+      "columns": [
+        "Situação",
+        "Comportamento"
+      ],
+      "rows": [
+        [
+          "1400×900",
+          "3 colunas de ~338px; boardScrollWidth == boardClientWidth; documento sem overflow"
+        ],
+        [
+          "900×700",
+          "board rola dentro de si (scrollWidth >= clientWidth); documento sem overflow lateral"
+        ],
+        [
+          "Loading",
+          "texto tasks.loading no painel do quadro"
+        ],
+        [
+          "Vazio",
+          "tasks.empty no painel; criação continua disponível"
+        ],
+        [
+          "Sem permissão",
+          "criação/seletores/Excluir ocultos como antes (canWrite/canAssign/canDelete)"
+        ]
+      ]
+    }
+  ]
+}

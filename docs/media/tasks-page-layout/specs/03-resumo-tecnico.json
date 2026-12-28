@@ -1,0 +1,56 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — layout e regressão",
+  "subtitle": "Svelte 5, Tailwind v4, Kanban flexível e Playwright determinístico",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Mudanças por arquivo",
+      "kind": "table",
+      "columns": [
+        "Arquivo",
+        "Mudança"
+      ],
+      "rows": [
+        [
+          "apps/frontend/src/routes/(app)/tasks/+page.svelte",
+          "remove grid lg:grid-cols-2; adiciona flex-col, painel de criação com data-testid e grid responsivo de campos, painel do quadro com min-w-0, header/actions flex-wrap, p-4 sm:p-6 e min-h-full"
+        ],
+        [
+          "apps/frontend/src/lib/components/tasks/KanbanBoard.svelte",
+          "board min-w-0 overflow-x-auto; colunas min-w-[260px] flex-1 basis-0; título break-words; badge truncate com title; sem h-full"
+        ],
+        [
+          "apps/frontend/tests/e2e/tasks-layout.e2e.ts",
+          "mock catch-all /api/** + StubWebSocket; asserta 3 colunas dentro do board, sem scroll em 1400, criação acima do quadro, sem overflow em 1400/900 e axe WCAG 2.2 AA"
+        ]
+      ]
+    },
+    {
+      "heading": "Técnicas e garantias",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "TDD de layout:",
+          "text": "teste falha no base adadb4b16 com boardScrollWidth=1008 vs clientWidth=507; passa após o fix."
+        },
+        {
+          "title": "Acessibilidade:",
+          "text": "ids/labels/roles preservados; axe no /tasks sem achados; truncamento do badge mantém title textual."
+        },
+        {
+          "title": "Escopo mínimo:",
+          "text": "sem alteração de API, store, permissões, banco ou dependências."
+        }
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Gates",
+      "text": "E2E alvo 2 passed, axe 0 achados, svelte-check 0 erros, eslint/prettier rc 0, build adapter-node, Vitest server 39/203; CI remoto no PR."
+    }
+  ]
+}

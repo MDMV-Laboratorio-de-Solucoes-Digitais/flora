@@ -860,3 +860,9 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 
 - `[EV]` Higiene de segurança aplicada: duas crates Rust com advisories de out/nov 2026 atualizadas para as versões corrigidas, sem mudança de API/UI/schema; evidência em `.specify/validations/231-security-deps/`.
 - `[NV]` Promoção `dev → main` (#996) e deploy (Tier 4 SWE) e observações de produção seguem não verificadas.
+
+## Estado verificado — 2026-12-28 (bug tasks-page-layout)
+
+- `[EV]` Fecha regressão visual reportada em `/tasks`: painel de criação deixa de dividir espaço com o quadro; 3 colunas cabem no quadro em desktop e o documento não estoura em viewport estreito; comportamento/ids/permissoes preservados e axe sem achados.
+- `[NV]` CI/ACR remotos, suíte E2E completa no CI e deploy de produção seguem não observados; PR #996 aguarda ação SWE.
+

@@ -1,0 +1,56 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Layout da página de tarefas corrigido",
+  "subtitle": "Criação compacta acima do quadro e 3 colunas Kanban visíveis em largura total",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Criação em faixa compacta",
+          "text": "Workspace, título, descrição, atribuir e Criar tarefa ficam em uma faixa responsiva acima do quadro, sem disputar metade da largura."
+        },
+        {
+          "title": "Quadro em largura total",
+          "text": "O painel do quadro ocupa toda a largura útil; as colunas A fazer, Em andamento e Concluído se acomodam lado a lado em 1400×900."
+        },
+        {
+          "title": "Responsivo sem overflow",
+          "text": "Colunas com min-w 260px e flex-1 permitem scroll horizontal apenas dentro do quadro em telas estreitas; o documento não estoura."
+        },
+        {
+          "title": "Regressão E2E + axe",
+          "text": "Teste Playwright mede colunas, scrollWidth, posição dos painéis, viewport 900×700 e axe WCAG 2.2 AA; capturas reais antes/depois 1400×900."
+        }
+      ]
+    },
+    {
+      "heading": "Problema → resultado",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Antes",
+          "value": "grid lg:grid-cols-2 dava ~507px ao quadro contra 1008px de conteúdo → colunas cortadas."
+        },
+        {
+          "key": "Depois",
+          "value": "painéis empilhados; 3 colunas de ~338px dentro do quadro em 1400×900, sem scroll horizontal."
+        },
+        {
+          "key": "Fora do escopo",
+          "value": "backend, API, schema, permissões e fluxos de criação/edição/exclusão."
+        }
+      ]
+    },
+    {
+      "heading": "Leitura para revisor",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Causa raiz corrigida, não só o sintoma",
+      "text": "O teste falha com 1008 > 507 no código antigo e passa após o layout empilhado; a mudança é restrita a markup/classes e um teste E2E."
+    }
+  ]
+}
