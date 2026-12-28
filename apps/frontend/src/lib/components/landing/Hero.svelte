@@ -123,9 +123,9 @@
 				>
 					<div class="flex items-center justify-between">
 						<FloraMark withWordmark={false} size={30} class="text-flora" />
-						<span class="font-mono text-[9px] tracking-[0.18em] text-ink/70 uppercase"
-							>Flora Workspace</span
-						>
+						<span class="font-mono text-[9px] tracking-[0.18em] text-ink/70 uppercase">
+							Flora Workspace
+						</span>
 					</div>
 					<p class="mt-5 font-display text-[1.6rem] leading-[1.05] tracking-[-0.02em]">
 						Uma plataforma.<br />Toda a empresa.
@@ -144,9 +144,9 @@
 					>
 						<div class="flex items-center gap-2">
 							<card.icon class="size-4 text-flora" />
-							<span class="font-mono text-[9px] tracking-[0.18em] text-ink/70 uppercase"
-								>{card.label}</span
-							>
+							<span class="font-mono text-[9px] tracking-[0.18em] text-ink/70 uppercase">
+								{card.label}
+							</span>
 						</div>
 						<p class="mt-2 text-sm font-semibold text-ink">{card.title}</p>
 						<p class="mt-0.5 text-xs text-ink/70">{card.detail}</p>
