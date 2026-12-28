@@ -87,6 +87,8 @@ test.describe('factory jobs — axe WCAG 2.2 AA e fluxo (spec 229)', () => {
 	test('tabela/quadro, checklist, mídia acessível e axe (light + dark)', async ({ page }) => {
 		test.setTimeout(180_000);
 		reseedAliceSession();
+		// O teste cobre UI/a11y com fixture interceptada no browser; o proxy real
+		// /api/factory-jobs é coberto em factory-jobs-server.test.ts (hub real [NV]).
 		await page.route('**/api/v1/roles/me', async (route) => {
 			await route.fulfill({
 				status: 200,
@@ -133,6 +135,7 @@ test.describe('factory jobs — axe WCAG 2.2 AA e fluxo (spec 229)', () => {
 		await expect(page.getByRole('img', { name: 'Prévia azul da entrega' })).toBeVisible();
 		await expect(page.getByText('Prévia de mídia do job approve-1')).toBeVisible();
 		await capture(page, '03-factory-media-dialog.png');
+		await auditAccessibility(page, '/factory (diálogo de mídia)');
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog')).not.toBeVisible();
 
