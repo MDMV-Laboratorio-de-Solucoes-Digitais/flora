@@ -1,0 +1,52 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança e blast radius",
+  "subtitle": "Dois componentes frontend + teste E2E + documentação/mídia",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Áreas afetadas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivo",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "Página de tarefas",
+          "apps/frontend/src/routes/(app)/tasks/+page.svelte",
+          "baixo — markup/classes; ids e handlers preservados"
+        ],
+        [
+          "Quadro Kanban",
+          "apps/frontend/src/lib/components/tasks/KanbanBoard.svelte",
+          "baixo — classes responsivas e truncamento visual"
+        ],
+        [
+          "Regressão E2E",
+          "apps/frontend/tests/e2e/tasks-layout.e2e.ts",
+          "baixo — teste novo isolado com API mockada"
+        ],
+        [
+          "Docs/mídia",
+          ".specify/bugs/tasks-page-layout/*, .specify/validations/tasks-page-layout/*, .specify/releases/tasks-page-layout/*, docs/media/tasks-page-layout/*",
+          "baixo"
+        ],
+        [
+          "Backend/DB/API",
+          "nenhum",
+          "nenhum"
+        ]
+      ]
+    },
+    {
+      "heading": "Blast radius",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "UI restrita a /tasks",
+      "text": "Nenhuma rota, permissão, schema ou contrato HTTP é tocado. Outras telas que compartilham componentes de UI não sofrem mudança porque KanbanBoard só é usado em /tasks."
+    }
+  ]
+}
