@@ -849,3 +849,9 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 - `[EV]` `dev@bf2d8f2ac`: PRs #992 (deps/segurança/imagem), #993 (docs/estado) e #994 (feature 229 tela de jobs da fábrica) mergeados com required checks verdes nos heads exatos; worktrees herdadas (deps, docs, 229) drenadas; 0 PRs de dev abertos antes desta promoção.
 - `[EV]` Gates: `npm audit` 0; Vitest server 38/201 (201 testes); client MediaPreview 1/1; E2E+axe 1 passed/4 auditorias sem achados; `cargo check --locked`; `cargo vet` 430 exempted; Docker `deps-v2` HTTP 200; scripts CI PASS.
 - `[NV]` Promoção `dev → main` (PR próprio após o merge do kit documental em dev) e deploy são humano/SWE-gated; hub `factory-jobs/1` real e observação pós-deploy permanecem `[NV]` até ação do SWE/operador.
+
+## Estado verificado — 2026-12-28 (spec 230: permissão granular `factory:read`)
+
+- `[EV]` Fecha o follow-up de RBAC least-privilege da tela de jobs da fábrica: `factory:read` (ou `*`) vira a permissão exigida; Admin existente recebe backfill idempotente; editor de papéis aceita a nova permissão; `org:admin` isolado é negado com 403.
+- `[EV]` Evidência local em `.specify/validations/230-factory-read-permission/`: Rust fmt/clippy/workspace, DB contract RBAC 7/7, Vitest server 39/203, svelte-check 0 erros, build, E2E 2 cenários reais com capturas 1400×900, scripts CI/deny.
+- `[NV]` CI/ACR remotos da branch, merge em `dev` e promoção #996 a `main`/deploy (Tier 4 SWE) permanecem não observados; PG de produção ≥18.7 e hub real permanecem follow-ups.
