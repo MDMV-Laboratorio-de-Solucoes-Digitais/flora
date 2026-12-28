@@ -1,0 +1,38 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura tocada — browser ↔ Flora ↔ hub",
+  "subtitle": "Fronteira same-origin e token de serviço somente no servidor",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Contexto C4",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "Operador SWE (admin)",
+          "text": "Browser Svelte 5 acessa /factory; sessão Flora via Bearer local."
+        },
+        {
+          "title": "Flora Frontend (SvelteKit adapter-node)",
+          "text": "Página SSR/CSR + rota /api/factory-jobs; valida Bearer contra a Flora API e faz proxy GET para o hub."
+        },
+        {
+          "title": "Flora API (Rust/Axum)",
+          "text": "GET /api/v1/roles/me valida JWT/jti/sessão e devolve permissões; exige org:admin ou *."
+        },
+        {
+          "title": "Hub mdmv-dark-factory",
+          "text": "GET /factory/jobs (factory-jobs/1) autenticado por FLORA_FACTORY__HUB_TOKEN."
+        }
+      ]
+    },
+    {
+      "heading": "Segredos e isolamento",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Server-only",
+      "text": "FLORA_FACTORY__HUB_URL/TOKEN e FLORA_FACTORY__API_URL só existem no processo SvelteKit; a resposta é re-parseada para descartar campos desconhecidos."
+    }
+  ]
+}
