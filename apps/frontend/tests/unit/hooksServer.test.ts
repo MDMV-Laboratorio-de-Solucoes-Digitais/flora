@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { handle } from '../../src/hooks.server';
 
 /**
- * O `handle` do servidor (spec 225) com event/resolve simulados: só
- * GET/HEAD na raiz de host interno redireciona (302 + Location); todo o
- * restante passa intacto para o `resolve`.
- */
+O `handle` do servidor (spec 225) com event/resolve simulados: só
+GET/HEAD na raiz de host interno redireciona (302 + Location); todo o
+restante passa intacto para o `resolve`.
+*/
 function callHook(method: string, url: string) {
 	const resolve = vi.fn(async () => new Response('ok', { status: 200 }));
 	const event = {
