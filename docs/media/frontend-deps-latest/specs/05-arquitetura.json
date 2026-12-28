@@ -1,7 +1,7 @@
 {
   "slug": "05-arquitetura",
   "title": "Arquitetura tocada — build e runtime",
-  "subtitle": "Multi-stage Docker: devDependencies só no builder; runtime sem npm/corepack",
+  "subtitle": "Multi-stage Docker: devDependencies só no builder; runtime sem npm/corepack/yarn",
   "density": "compact",
   "footer": "Flora Workspace · PR de dependências · 2026-12-27",
   "sections": [
@@ -19,7 +19,7 @@
         },
         {
           "title": "Runtime Docker",
-          "text": "node:22-alpine sem npm/corepack + build/ + node_modules prod (11 pacotes) + docker-entrypoint.sh"
+          "text": "node:22-alpine sem npm/corepack/yarn + build/ + node_modules prod (14 pacotes) + docker-entrypoint.sh"
         },
         {
           "title": "Browser",
