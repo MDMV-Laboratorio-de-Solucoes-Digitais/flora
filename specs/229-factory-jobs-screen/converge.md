@@ -15,3 +15,10 @@
 - Evidências: 4 arquivos/22 testes factory server; suíte server completa 38/198; `MediaPreview.svelte.spec.ts` browser PASS; `bun run check` 0 erros; `bun run lint` e `bun run build` PASS; E2E `factory-jobs-a11y.e2e.ts` 1 passed com axe sem achados em tabela/quadro/dark; capturas reais 1400×900 em `screenshots/` (antes/depois + tabela + quadro + mídia).
 - Desvios/limites: hub real permanece `[NV]` (fixtures do contrato); `bun run test:e2e` padrão depende do `globalSetup` de mint, bloqueado localmente por lock de outro projeto — mesmo spec executado com API/web reais já iniciados e storageState equivalente; `e2e-browser` do CI é advisory.
 - Validação documental: test-roadmap executado, `validate.md` R4 aprovado, `release.md` R7, kit de mídia MDMV (`docs/media/229-factory-jobs-screen/`) e PR para `dev` com ACR independente/CI remoto antes do merge.
+
+
+## 2026-12-28 — rodada ACR (advisory) e endurecimento
+
+- ACR independente r1: 4 medium + lows; aplicados: chave única de mídia + URL segura no parser; timeout do proxy agora cobre corpo lento e propaga `request.signal` (inclusive já abortado) com teste; checklist `na` restrito a `media`/`mdmv-identity`; E2E explicita que `/api/factory-jobs` é fixture no browser (proxy real coberto por unitários) e audita axe com diálogo aberto; `errors[].message` genérica; timestamp inválido vira desconhecido; API_URL vazio usa fallback.
+- Evidência atualizada: 4 arquivos/25 testes factory server, suíte server 38/201, client MediaPreview 1/1, E2E 1 passed com 4 auditorias axe sem achados (tabela/quadro/diálogo/dark), check/lint/build PASS.
+- Lows registrados como follow-up: strings de idade em i18n, listeners/foco refinados do MediaPreview, `project_logo` do kit, `generated_at` parseável; sem blockers.
