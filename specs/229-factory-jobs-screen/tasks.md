@@ -2,7 +2,7 @@
 
 **Inputs**: `spec.md` · `plan.md` · `checklists/requirements.md` · assessment 202 herdado
 **Formato**: `- [ ] T### Descrição com caminho exato — Bloqueado por: T###`
-**Waiver**: T001–T017 ficam `[ ]` até execução real; nenhuma caixa é marcada sem prova.
+**Waiver**: T001–T016 marcadas `[x]` com evidência local; T017 permanece `[ ]` até PR/CI remoto/merge.
 
 ## Fase 0 — Tipos e fixtures
 
