@@ -23,7 +23,7 @@
         },
         {
           "title": "Promoção",
-          "text": "este PR dev→main com CI babysitado até GREEN; SWE mescla/dispara deploy"
+          "text": "após merge deste kit em dev, PR dev→main separado é babysitado até GREEN e escalado ao SWE (Tier 4)"
         }
       ]
     },
