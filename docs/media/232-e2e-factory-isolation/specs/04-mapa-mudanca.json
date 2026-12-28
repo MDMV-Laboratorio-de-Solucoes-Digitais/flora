@@ -1,0 +1,47 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança e blast radius",
+  "subtitle": "Apenas teste E2E e documentação",
+  "density": "compact",
+  "footer": "Flora Workspace · 232-e2e-factory-isolation · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Áreas afetadas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivo",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "Teste E2E",
+          "apps/frontend/tests/e2e/factory-read-permission.e2e.ts",
+          "baixo — mock catch-all no browser"
+        ],
+        [
+          "Bug/validação",
+          "`.specify/bugs/e2e-factory-isolation/*`, `.specify/validations/232-e2e-factory-isolation/*`",
+          "baixo"
+        ],
+        [
+          "Release/mídia",
+          "`.specify/releases/232-e2e-factory-isolation/release.md`, `docs/media/232-e2e-factory-isolation/*`",
+          "baixo"
+        ],
+        [
+          "Produto/CI/DB",
+          "nenhum",
+          "nenhum"
+        ]
+      ]
+    },
+    {
+      "heading": "Blast radius",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Zero runtime",
+      "text": "Nenhuma linha de `flora-api`, `flora-core`, SvelteKit app code, CI ou migrations é tocada."
+    }
+  ]
+}
