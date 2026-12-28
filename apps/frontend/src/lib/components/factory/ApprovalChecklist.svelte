@@ -56,7 +56,7 @@
 							href={anchorHref(criterion)}
 							target="_blank"
 							rel="noreferrer"
-							class="underline underline-offset-2"
+							class="inline-flex min-h-6 items-center underline underline-offset-2"
 						>
 							{t['factory.checklistAnchor']}
 						</a>
