@@ -1,0 +1,38 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura tocada — build e runtime",
+  "subtitle": "Multi-stage Docker: devDependencies só no builder; runtime sem npm/corepack",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Camadas",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "CI / Bun",
+          "text": "bun.lock + vitest 5 + svelte-check + eslint 10 + prettier 3.10"
+        },
+        {
+          "title": "Builder Docker",
+          "text": "node:22-alpine + npm ci (dev+prod) + npm run build + npm ci --omit=dev --ignore-scripts"
+        },
+        {
+          "title": "Runtime Docker",
+          "text": "node:22-alpine sem npm/corepack + build/ + node_modules prod (11 pacotes) + docker-entrypoint.sh"
+        },
+        {
+          "title": "Browser",
+          "text": "SvelteKit adapter-node serve /login e /config.js runtime"
+        }
+      ]
+    },
+    {
+      "heading": "Por que remove npm do runtime",
+      "kind": "callout",
+      "tone": "info",
+      "title": "CVE do tar",
+      "text": "O npm embutido no node:22-alpine carrega tar 7.5.22 e outras transitivas; o runtime só executa node via entrypoint, então npm/npx/corepack foram removidos."
+    }
+  ]
+}
