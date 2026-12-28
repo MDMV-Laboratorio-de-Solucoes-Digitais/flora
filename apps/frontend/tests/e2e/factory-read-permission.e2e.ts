@@ -60,24 +60,56 @@ async function settle(page: Page): Promise<void> {
 test.describe('factory:read — gate de permissão na sidebar e proxy (spec 230)', () => {
 	test.use({ viewport: { width: 1400, height: 900 } });
 
-	test('factory:read explícito mostra a entrada Fábrica e carrega a página', async ({ page }) => {
+	test('factory:read explícito mostra a entrada Fábrica e carrega a página (fixtures no browser)', async ({
+		page
+	}) => {
 		test.setTimeout(120_000);
 		reseedAliceSession();
-		await page.route('**/api/v1/roles/me', async (route) => {
-			await route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					role_id: 'r-swe',
-					role_name: 'SWE',
-					permissions: ['factory:read']
-				})
-			});
-		});
-		await page.route('**/api/factory-jobs', async (route) => {
-			await route.fulfill({ status: 200, contentType: 'application/json', body: okFixture });
+		await page.route('**/api/**', async (route) => {
+			const pathname = new URL(route.request().url()).pathname;
+			if (pathname === '/api/v1/roles/me') {
+				await route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						role_id: 'r-swe',
+						role_name: 'SWE',
+						permissions: ['factory:read']
+					})
+				});
+				return;
+			}
+			if (pathname === '/api/factory-jobs') {
+				await route.fulfill({ status: 200, contentType: 'application/json', body: okFixture });
+				return;
+			}
+			// Test isolation: no request from this spec reaches the shared API
+			// rate-limit bucket; the real proxy is covered by Vitest and E2E fixtures.
+			await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
 		});
 
+		await page.addInitScript(() => {
+			// Isolamento: nenhuma conexão WebSocket chega à API compartilhada.
+			class StubWebSocket extends EventTarget {
+				static OPEN = 1;
+				static CLOSED = 3;
+				readyState = 1;
+				constructor(url: string) {
+					super();
+					void url;
+					queueMicrotask(() => this.dispatchEvent(new Event('open')));
+				}
+				send() {}
+				close() {
+					this.readyState = 3;
+					this.dispatchEvent(new Event('close'));
+				}
+			}
+			Object.defineProperty(globalThis, 'WebSocket', {
+				value: StubWebSocket,
+				configurable: true
+			});
+		});
 		await page.goto('/login');
 		await mergeStoredAuth(page, { organizationId: ACME_ID });
 		await page.goto('/factory');
@@ -89,28 +121,58 @@ test.describe('factory:read — gate de permissão na sidebar e proxy (spec 230)
 		await capture(page, '01-factory-read-sidebar.png');
 	});
 
-	test('org:admin isolado esconde a entrada e recebe 403 no proxy', async ({ page }) => {
+	test('org:admin isolado esconde a entrada e exibe 403 (fixtures no browser; proxy real no Vitest)', async ({
+		page
+	}) => {
 		test.setTimeout(120_000);
 		reseedAliceSession();
-		await page.route('**/api/v1/roles/me', async (route) => {
-			await route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					role_id: 'r-admin',
-					role_name: 'Admin',
-					permissions: ['org:read', 'org:admin']
-				})
-			});
-		});
-		await page.route('**/api/factory-jobs', async (route) => {
-			await route.fulfill({
-				status: 403,
-				contentType: 'application/json',
-				body: JSON.stringify({ error: 'forbidden' })
-			});
+		await page.route('**/api/**', async (route) => {
+			const pathname = new URL(route.request().url()).pathname;
+			if (pathname === '/api/v1/roles/me') {
+				await route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						role_id: 'r-admin',
+						role_name: 'Admin',
+						permissions: ['org:read', 'org:admin']
+					})
+				});
+				return;
+			}
+			if (pathname === '/api/factory-jobs') {
+				await route.fulfill({
+					status: 403,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'forbidden' })
+				});
+				return;
+			}
+			await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
 		});
 
+		await page.addInitScript(() => {
+			// Isolamento: nenhuma conexão WebSocket chega à API compartilhada.
+			class StubWebSocket extends EventTarget {
+				static OPEN = 1;
+				static CLOSED = 3;
+				readyState = 1;
+				constructor(url: string) {
+					super();
+					void url;
+					queueMicrotask(() => this.dispatchEvent(new Event('open')));
+				}
+				send() {}
+				close() {
+					this.readyState = 3;
+					this.dispatchEvent(new Event('close'));
+				}
+			}
+			Object.defineProperty(globalThis, 'WebSocket', {
+				value: StubWebSocket,
+				configurable: true
+			});
+		});
 		await page.goto('/login');
 		await mergeStoredAuth(page, { organizationId: ACME_ID });
 		await page.goto('/factory');
