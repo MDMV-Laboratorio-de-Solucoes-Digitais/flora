@@ -1,0 +1,38 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura da tela de tarefas após o fix",
+  "subtitle": "Página empilhada com faixa de criação compacta e board flexível",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Estrutura de layout",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "Cabeçalho / ações",
+          "text": "título + descrição e botões de exportar/importar/atualizar com flex-wrap; não empurram o conteúdo."
+        },
+        {
+          "title": "Faixa de criação",
+          "text": "painel data-testid=task-create-panel: grid 1 col → 2 col (md) → 3 campos + ação (xl)."
+        },
+        {
+          "title": "Painel do quadro",
+          "text": "data-testid=task-board-panel em largura total, flex-col, min-w-0; cabeçalho com filtro de responsável."
+        },
+        {
+          "title": "KanbanBoard",
+          "text": "container overflow-x-auto com 3 colunas flex-1 basis-0 min-w-[260px]; cartões com título/descrição e selects."
+        }
+      ]
+    },
+    {
+      "heading": "Fronteira preservada",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Sem mudança de dados",
+      "text": "Page continua consumindo /api/v1/workspaces, /api/v1/tasks, /api/v1/roles/members e mutações existentes; o teste E2E usa fixtures no browser."
+    }
+  ]
+}
