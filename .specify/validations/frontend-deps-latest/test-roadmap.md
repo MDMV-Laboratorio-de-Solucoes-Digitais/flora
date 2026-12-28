@@ -21,7 +21,7 @@ BuildKit, Rust 1.98.1; `DISABLE_TELEMETRY=1 DO_NOT_TRACK=1`.
 | 9 | `bun run build` | adapter-node conclui | Sim | build |
 | 10 | `DOCKER_BUILDKIT=1 docker build -t flora-web:security-test apps/frontend` | imagem construída | Sim | container |
 | 11 | inspecionar runtime e smoke `/` | sem npm/yarn/vite/ws/eslint/vitest (node_modules/tar ausente; /bin/tar busybox permanece); HTTP 200; log `Listening on` | Sim | container |
-| 12 | `cargo check --workspace --all-targets --locked` | exit 0 com `Cargo.lock` herdado | Sim | Cargo |
+| 12 | `cargo check --workspace --all-targets --locked` e `cargo vet --locked --no-minimize-exemptions` | exit 0; vetting succeeded | Sim | Cargo |
 | 13 | scripts CI (`path_policy`, `canaries`, `gate_integrity`, `deploy_workflows`) | PASS | Sim | CLI |
 | 14 | CI remoto no head exato do PR | `ci-gate` e `rust-gate` verdes | Sim | GitHub Actions |
 
