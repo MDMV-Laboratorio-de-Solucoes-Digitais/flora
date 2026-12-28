@@ -7,8 +7,8 @@
 | Passo | Comando/ação | Saída observada | Resultado |
 |---|---|---|---|
 | 1 | `bun install --frozen-lockfile` | 264 pacotes instalados; lock em sincronia | PASS |
-| 2 | `bun run test:unit -- --run --project server tests/unit/factory-jobs-types.test.ts tests/unit/factory-jobs-utilities.test.ts tests/unit/factory-jobs-server.test.ts tests/unit/factory-jobs-table.svelte.spec.ts` | 4 arquivos / 23 testes PASS | PASS |
-| 3 | `bun run test:unit -- --run --project server` | 38 arquivos / 199 testes PASS | PASS |
+| 2 | `bun run test:unit -- --run --project server tests/unit/factory-jobs-types.test.ts tests/unit/factory-jobs-utilities.test.ts tests/unit/factory-jobs-server.test.ts tests/unit/factory-jobs-table.svelte.spec.ts` | 4 arquivos / 25 testes PASS | PASS |
+| 3 | `bun run test:unit -- --run --project server` | 38 arquivos / 201 testes PASS | PASS |
 | 4 | `bun run test:unit -- --run --project client src/lib/components/factory/MediaPreview.svelte.spec.ts` | 1 arquivo / 1 teste PASS (abre, alt/legenda, Escape) | PASS |
 | 5 | `bun run check` | `svelte-check found 0 errors and 1 warning` (warning legado `{@const}`) | PASS |
 | 6 | `bun run lint` | prettier OK; eslint exit 0 | PASS |
