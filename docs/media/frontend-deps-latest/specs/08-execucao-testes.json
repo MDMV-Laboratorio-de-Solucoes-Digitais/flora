@@ -1,0 +1,92 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados localmente e estado remoto",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "npm audit / --omit=dev",
+          "0 vulnerabilidades",
+          "audit metadata"
+        ],
+        [
+          "npm ci",
+          "OK — 277 pacotes",
+          "log de instalação"
+        ],
+        [
+          "bun install --frozen-lockfile",
+          "OK",
+          "288 installs/327 pacotes"
+        ],
+        [
+          "lock parity",
+          "0 divergências",
+          "script de comparação"
+        ],
+        [
+          "svelte-check",
+          "0 erros, 1 warning {@const}",
+          "check log"
+        ],
+        [
+          "eslint + prettier",
+          "PASS",
+          "lint log"
+        ],
+        [
+          "Vitest server",
+          "34 arquivos / 176 testes",
+          "run 5.1.2"
+        ],
+        [
+          "Vitest client",
+          "6 arquivos / 41 testes",
+          "run 5.1.2"
+        ],
+        [
+          "build",
+          "adapter-node done",
+          "vite build"
+        ],
+        [
+          "Docker build + smoke",
+          "HTTP 200; runtime sem npm/yarn/corepack, node_modules/tar ausente, 14 pacotes prod",
+          "docker build/run (deps-v2)"
+        ],
+        [
+          "cargo check --locked",
+          "OK",
+          "workspace all-targets"
+        ],
+        [
+          "cargo vet --locked",
+          "Vetting Succeeded (430 exempted)",
+          "supply-chain config"
+        ],
+        [
+          "CI scripts",
+          "PASS",
+          "path-policy/canaries/gate/deploy"
+        ]
+      ]
+    },
+    {
+      "heading": "Remoto",
+      "kind": "callout",
+      "tone": "info",
+      "title": "CI no head",
+      "text": "O workflow ci-gate/rust-gate será observado no head exato do PR; até lá o estado remoto é [NV] e será atualizado em evidence.md."
+    }
+  ]
+}

@@ -8,8 +8,9 @@ import type { BoardAssigneeOption, BoardTask } from './types';
  * not only by reading the component.
  */
 export function statusPatchBody(status: string): { body: string } | null {
-	if (!(BOARD_STATUSES as readonly string[]).includes(status)) return null;
-	return { body: JSON.stringify({ status: status as BoardStatus }) };
+	return (BOARD_STATUSES as readonly string[]).includes(status)
+		? { body: JSON.stringify({ status: status as BoardStatus }) }
+		: null;
 }
 
 /** Build the tri-state PATCH body for assigning or unassigning a task. */

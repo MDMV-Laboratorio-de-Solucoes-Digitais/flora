@@ -243,8 +243,10 @@
 								aria-label={format('dms.unreadCountTotal', { count: dmUnreadStore.count })}
 								class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground {isSidebarOpen
 									? 'ml-auto'
-									: 'absolute top-1 right-1'}">{dmUnreadStore.count}</span
+									: 'absolute top-1 right-1'}"
 							>
+								{dmUnreadStore.count}
+							</span>
 						{/if}
 					</Button>
 					<Button
@@ -299,11 +301,11 @@
 							</div>
 							{#if isSidebarOpen}
 								<div class="ml-2 flex flex-col items-start overflow-hidden text-sm">
-									<span class="w-full truncate font-medium"
-										>{userEmail === t['nav.userEmail']
+									<span class="w-full truncate font-medium">
+										{userEmail === t['nav.userEmail']
 											? t['nav.userName']
-											: userEmail.split('@', 1)[0]}</span
-									>
+											: userEmail.split('@', 1)[0]}
+									</span>
 									<span class="w-full truncate text-xs text-muted-foreground">{userEmail}</span>
 								</div>
 							{/if}

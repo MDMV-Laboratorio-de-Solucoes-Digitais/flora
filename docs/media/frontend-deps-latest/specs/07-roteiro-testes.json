@@ -1,0 +1,83 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, pré-condições, passos e superfícies",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "npm audit --omit=dev --json",
+          "0 vulnerabilidades"
+        ],
+        [
+          "2",
+          "npm ci && bun install --frozen-lockfile",
+          "exit 0; paridade de locks"
+        ],
+        [
+          "3",
+          "bun run check && bun run lint",
+          "0 erros"
+        ],
+        [
+          "4",
+          "bun run test:unit -- --run --project server",
+          "34 arquivos / 176 testes"
+        ],
+        [
+          "5",
+          "bun run test:unit -- --run --project client",
+          "6 arquivos / 41 testes"
+        ],
+        [
+          "6",
+          "bun run build",
+          "adapter-node concluído"
+        ],
+        [
+          "7",
+          "docker build + smoke /login",
+          "HTTP 200; runtime sem npm/yarn/corepack, node_modules/tar ausente (/bin/tar busybox permanece), 14 pacotes prod"
+        ],
+        [
+          "8",
+          "cargo check --workspace --all-targets --locked",
+          "exit 0"
+        ],
+        [
+          "9",
+          "CI remoto no head",
+          "ci-gate e rust-gate verdes"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Worktree",
+          "value": ".specify/queue/worktrees/frontend-deps-latest"
+        },
+        {
+          "key": "Node/Bun",
+          "value": "Node 22.23.4 · Bun 1.4.4 · Docker com BuildKit"
+        },
+        {
+          "key": "Superfícies",
+          "value": "CLI, unit/server, unit/client browser, build, container, CI remoto"
+        }
+      ]
+    }
+  ]
+}

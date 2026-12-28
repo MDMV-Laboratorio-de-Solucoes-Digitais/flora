@@ -8,12 +8,12 @@ import {
 	validateAddMemberForm
 } from '$lib/utils/members';
 
-const sampleMember = (userId: string, roleId = 'role-member', roleName = 'Member') => ({
+const sampleMember = (userId: string, roleId = 'role-member') => ({
 	userId,
 	email: `${userId}@acme.test`,
 	displayName: `User ${userId}`,
 	roleId,
-	roleName,
+	roleName: 'Member',
 	joinedAt: '2026-11-24T12:00:00Z'
 });
 
@@ -131,7 +131,7 @@ describe('MemberStore', () => {
 		expect(callCount).toBe(2);
 		expect(store.members.map((m) => m.userId)).toEqual(['u-2']);
 
-		store.upsert(sampleMember('u-3', 'r-mem', 'Member'));
+		store.upsert(sampleMember('u-3', 'r-mem'));
 		store.updateRoleLocal('u-3', 'r-view', 'Viewer');
 		expect(store.members.find((m) => m.userId === 'u-3')?.roleName).toBe('Viewer');
 

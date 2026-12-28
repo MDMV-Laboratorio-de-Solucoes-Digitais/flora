@@ -287,12 +287,12 @@
 					{/if}
 				</CardContent>
 				<CardFooter class="flex flex-col gap-2 pt-4">
-					<Button type="submit" class="w-full" disabled={isSubmitting}
-						>{t['auth.setup.submit']}</Button
-					>
-					<Button type="button" variant="ghost" class="w-full" onclick={toggleSetup}
-						>{t['auth.setup.backToLogin']}</Button
-					>
+					<Button type="submit" class="w-full" disabled={isSubmitting}>
+						{t['auth.setup.submit']}
+					</Button>
+					<Button type="button" variant="ghost" class="w-full" onclick={toggleSetup}>
+						{t['auth.setup.backToLogin']}
+					</Button>
 				</CardFooter>
 			</form>
 		{:else}
@@ -332,16 +332,18 @@
 					</div>
 				</CardContent>
 				<CardFooter class="flex flex-col gap-2">
-					<Button type="submit" class="w-full" disabled={isSubmitting}
-						>{t['auth.login.submit']}</Button
-					>
+					<Button type="submit" class="w-full" disabled={isSubmitting}>
+						{t['auth.login.submit']}
+					</Button>
 					<Button
 						type="button"
 						variant="outline"
 						class="w-full"
 						onclick={handleSso}
-						disabled={isSubmitting}>{t['auth.login.sso']}</Button
+						disabled={isSubmitting}
 					>
+						{t['auth.login.sso']}
+					</Button>
 				</CardFooter>
 			</form>
 		{/if}

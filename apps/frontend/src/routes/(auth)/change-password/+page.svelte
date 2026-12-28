@@ -37,9 +37,9 @@
 <div class="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted/40 p-4">
 	<Card class="w-full max-w-md shadow-lg">
 		<CardHeader class="space-y-1 text-center">
-			<CardTitle class="text-2xl font-bold tracking-tight"
-				>{t['auth.changePassword.title']}</CardTitle
-			>
+			<CardTitle class="text-2xl font-bold tracking-tight">
+				{t['auth.changePassword.title']}
+			</CardTitle>
 			<CardDescription>{t['auth.changePassword.description']}</CardDescription>
 		</CardHeader>
 		<CardContent>

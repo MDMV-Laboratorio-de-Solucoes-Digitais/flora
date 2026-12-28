@@ -1,0 +1,56 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda para quem usa",
+  "subtitle": "Linguagem simples: segurança, compatibilidade e manutenção sem mudar a experiência",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Atualização de base",
+      "text": "O Flora Web passa a usar as versões estáveis mais recentes das ferramentas que constroem e testam a interface, e a imagem de produção deixa de carregar ferramentas de desenvolvimento."
+    },
+    {
+      "heading": "Por que agora",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Segurança:",
+          "text": "o scan do Coolify apontou Vite, tar, brace-expansion, cross-spawn e ws vulneráveis na imagem de produção; os alertas foram fechados na origem e na composição da imagem."
+        },
+        {
+          "title": "Manutenção:",
+          "text": "o time evita acumular saltos de versão e mantém os dois gerenciadores (npm no Docker, Bun no CI) alinhados."
+        },
+        {
+          "title": "Evidência:",
+          "text": "gates locais, auditoria npm, build Docker e smoke HTTP 200 executados; CI remoto no head do PR é a prova final."
+        }
+      ]
+    },
+    {
+      "heading": "Impacto e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Quem sente",
+          "value": "nenhum usuário final; operador ganha imagem menor e sem alertas"
+        },
+        {
+          "key": "Custo/risco",
+          "value": "risco baixo; rollback é reverter a branch"
+        },
+        {
+          "key": "Modelos/agentes",
+          "value": "orquestração e revisão com DeepSeek V4.1 Flash (opencode-go); pesquisa com subagentes em paralelo"
+        },
+        {
+          "key": "Dados de custo",
+          "value": "[NV] o harness não expõe tokens/US$ por sessão"
+        }
+      ]
+    }
+  ]
+}

@@ -98,9 +98,9 @@ describe('(auth)/change-password/+page.svelte — troca forçada (spec 192)', ()
 
 	it('senha atual errada (401) mostra erro pt-BR sem derrubar a sessão', async () => {
 		const spy = stubFetch((url) => {
-			if (url.includes(CHANGE_PATH))
-				return Response.json({ error: 'invalid_credentials' }, { status: 401 });
-			return Response.json({}, { status: 200 });
+			return url.includes(CHANGE_PATH)
+				? Response.json({ error: 'invalid_credentials' }, { status: 401 })
+				: Response.json({}, { status: 200 });
 		});
 		authState.login('jwt-teste', { id: 'user-teste' }, null, true);
 		render(ChangePasswordPage);
@@ -123,9 +123,9 @@ describe('(auth)/change-password/+page.svelte — troca forçada (spec 192)', ()
 
 	it('401 de sessão (texto puro do extractor) encerra a sessão local e volta ao login expirado', async () => {
 		stubFetch((url) => {
-			if (url.includes(CHANGE_PATH))
-				return new Response('Invalid or expired session', { status: 401 });
-			return Response.json({}, { status: 200 });
+			return url.includes(CHANGE_PATH)
+				? new Response('Invalid or expired session', { status: 401 })
+				: Response.json({}, { status: 200 });
 		});
 		authState.login('jwt-teste', { id: 'user-teste' }, null, true);
 		render(ChangePasswordPage);
@@ -142,9 +142,9 @@ describe('(auth)/change-password/+page.svelte — troca forçada (spec 192)', ()
 
 	it('troca com sucesso limpa o flag persistido e segue para /select-org', async () => {
 		stubFetch((url) => {
-			if (url.includes(CHANGE_PATH))
-				return Response.json({ must_change_password: false }, { status: 200 });
-			return Response.json({}, { status: 200 });
+			return Response.json(url.includes(CHANGE_PATH) ? { must_change_password: false } : {}, {
+				status: 200
+			});
 		});
 		authState.login('jwt-teste', { id: 'user-teste' }, null, true);
 		render(ChangePasswordPage);

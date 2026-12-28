@@ -39,15 +39,14 @@
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
-		if (!selectedWorkspaceId) {
-			const preferred =
-				workspaces.find((workspace) => workspace.id === authState.workspaceId) ?? workspaces[0];
-			if (preferred) {
-				selectedWorkspaceId = preferred.id;
-				authState.setWorkspace(preferred.id);
-			} else {
-				authState.setWorkspace(null);
-			}
+		if (selectedWorkspaceId) return;
+		const preferred =
+			workspaces.find((workspace) => workspace.id === authState.workspaceId) ?? workspaces[0];
+		if (preferred) {
+			selectedWorkspaceId = preferred.id;
+			authState.setWorkspace(preferred.id);
+		} else {
+			authState.setWorkspace(null);
 		}
 	}
 
