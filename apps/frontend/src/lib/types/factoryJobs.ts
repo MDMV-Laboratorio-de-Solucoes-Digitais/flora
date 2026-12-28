@@ -81,6 +81,19 @@ function nullableString(value: unknown): string | null {
 	return nonEmptyString(value);
 }
 
+function parseTimestamp(value: unknown): string | null {
+	const text = nonEmptyString(value);
+	return text && !Number.isNaN(Date.parse(text)) ? text : null;
+}
+
+function isSafeMediaUrl(url: string): boolean {
+	return (
+		/^https?:\/\//i.test(url) ||
+		(url.startsWith('/') && !url.startsWith('//')) ||
+		/^data:image\//i.test(url)
+	);
+}
+
 const CHECKLIST_RESULTS = new Set<ChecklistResult>(['pass', 'fail', 'unknown', 'na']);
 
 function parseChecklistResult(value: unknown): ChecklistResult {
@@ -107,7 +120,7 @@ function parseMedia(value: unknown): FactoryMediaAsset | null {
 	const url = nonEmptyString(value.url);
 	const alt = nonEmptyString(value.alt);
 	const caption = nonEmptyString(value.caption);
-	return url && alt && caption ? { url, alt, caption } : null;
+	return url && alt && caption && isSafeMediaUrl(url) ? { url, alt, caption } : null;
 }
 
 function parseLinks(value: unknown): FactoryJobLinks {
@@ -139,7 +152,7 @@ function parseItem(value: unknown): FactoryJobItem {
 		queue: value.queue,
 		state: nonEmptyString(value.state) ?? 'unknown',
 		state_source: nonEmptyString(value.state_source) ?? 'unknown',
-		state_at: nullableString(value.state_at),
+		state_at: parseTimestamp(value.state_at),
 		owner: nullableString(value.owner),
 		stale: value.stale === true,
 		links: parseLinks(value.links),
@@ -156,7 +169,7 @@ function parseError(value: unknown): FactoryJobError | null {
 		queue: nonEmptyString(value.queue) ?? 'unknown',
 		source: nonEmptyString(value.source) ?? 'unknown',
 		at: nonEmptyString(value.at) ?? '',
-		message
+		message: 'Erro reportado pelo hub da fábrica'
 	};
 }
 
