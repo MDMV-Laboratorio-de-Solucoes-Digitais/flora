@@ -1,0 +1,52 @@
+{
+  "slug": "06-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e lacunas [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · 232-e2e-factory-isolation · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "prettier + eslint",
+          "rc 0",
+          "arquivo do teste E2E"
+        ],
+        [
+          "Playwright direcionado",
+          "3 passed (setup + 2)",
+          "8–10s; API log sem requests do spec além do setup"
+        ],
+        [
+          "Suíte E2E completa local",
+          "seed-flow passa do 429",
+          "timeout local de 360s na execução completa; CI valida o restante"
+        ],
+        [
+          "svelte-check",
+          "PASS",
+          "sem mudança de código Svelte/TS de app"
+        ],
+        [
+          "CI remoto/ACR",
+          "[NV]",
+          "head do PR"
+        ]
+      ]
+    },
+    {
+      "heading": "Limites",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Fora do escopo",
+      "text": "Proxy real/403 continua no Vitest; nenhum rate limit ou workflow alterado. A prova final é o job e2e-browser no head do PR."
+    }
+  ]
+}
