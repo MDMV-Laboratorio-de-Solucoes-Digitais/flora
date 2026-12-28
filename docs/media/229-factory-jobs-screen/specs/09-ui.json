@@ -1,0 +1,53 @@
+{
+  "slug": "09-ui",
+  "title": "Interface real — capturas do app em desenvolvimento",
+  "subtitle": "Tabela, quadro e diálogo de mídia com dados de fixture factory-jobs/1",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Capturas reais",
+      "kind": "table",
+      "columns": [
+        "Tela",
+        "Arquivo",
+        "Caption"
+      ],
+      "rows": [
+        [
+          "Tabela (padrão)",
+          "01-factory-table.png",
+          "/factory · 1400x900 · node build/index.js + Playwright headless · commit"
+        ],
+        [
+          "Quadro com WIP",
+          "02-factory-board.png",
+          "/factory?view=board · 1400x900 · idem"
+        ],
+        [
+          "Diálogo de mídia",
+          "03-factory-media-dialog.png",
+          "/factory (diálogo) · 1400x900 · idem"
+        ]
+      ]
+    },
+    {
+      "heading": "Acessibilidade",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Teclado/toque",
+          "text": "prévia abre por foco/clique/toque e fecha com Escape; foco retorna ao gatilho."
+        },
+        {
+          "title": "Sem cor isolada",
+          "text": "estado e resultado do checklist sempre têm texto; alvos ≥24x24; tabela com caption e escopos."
+        },
+        {
+          "title": "Dados",
+          "text": "fixtures sem PII/segredo; hub real e integração remota [NV]."
+        }
+      ]
+    }
+  ]
+}
