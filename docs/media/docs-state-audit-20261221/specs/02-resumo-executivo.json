@@ -33,7 +33,7 @@
         },
         {
           "key": "Rollback",
-          "value": "revert dos 3 arquivos; sem migração"
+          "value": "revert dos 3 arquivos de documentação + remoção do kit/validação; sem migração"
         }
       ]
     }
