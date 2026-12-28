@@ -115,18 +115,18 @@
 	aria-busy={busy}
 	role="group"
 	aria-label={t['tasks.listTitle']}
-	class="flex h-full w-full scrollbar-thin gap-4 overflow-x-auto p-2"
+	class="flex w-full min-w-0 scrollbar-thin gap-4 overflow-x-auto overscroll-x-contain p-2"
 >
 	{#each grouped as col (col.id)}
 		<div
-			class="flex h-full min-h-[200px] w-80 shrink-0 flex-col rounded-xl bg-muted/40 p-3"
+			class="flex min-h-[200px] min-w-[260px] flex-1 basis-0 flex-col rounded-xl bg-muted/40 p-3"
 			ondragover={handleDragOver}
 			ondrop={(event) => handleDrop(event, col.status)}
 			role="region"
 			aria-label={`${t['kanban.column']} ${col.title}`}
 		>
 			<div class="mb-3 flex items-center justify-between px-1">
-				<h3 class="font-semibold">{col.title}</h3>
+				<h3 class="min-w-0 font-semibold break-words">{col.title}</h3>
 				<span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
 					{col.items.length}
 				</span>
@@ -144,9 +144,17 @@
 						<Card class="shadow-sm">
 							<CardHeader class="space-y-1 p-3 pb-0">
 								<div class="flex items-start justify-between gap-2">
-									<CardTitle class="text-sm font-medium">{task.title}</CardTitle>
+									<CardTitle class="min-w-0 text-sm font-medium break-words">
+										{task.title}
+									</CardTitle>
 									<span
-										class="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground"
+										class="max-w-[55%] shrink-0 truncate rounded bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground"
+										title={resolveAssigneeLabel(
+											task,
+											assigneeOptions,
+											t['tasks.unassigned'],
+											t['tasks.unknownAssignee']
+										)}
 									>
 										{resolveAssigneeLabel(
 											task,
