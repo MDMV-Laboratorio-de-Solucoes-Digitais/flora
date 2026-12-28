@@ -32,7 +32,7 @@
         [
           "Factory 229",
           "Rota /api/factory-jobs (authz org:admin/*, timeout, sanitização); UI tabela/quadro/checklist/MediaPreview; i18n/nav",
-          "server 38/198; client 1/1; E2E/axe 1 passed 3 audits; check/lint/build PASS"
+          "server 38/201; client 1/1; E2E/axe 1 passed 4 audits; check/lint/build PASS"
         ]
       ]
     },
@@ -41,7 +41,7 @@
       "kind": "callout",
       "tone": "warn",
       "title": "Antes/depois do SWE",
-      "text": "Hub factory-jobs/1 real permanece [NV] (fixtures do contrato); deploy/produção é observado após o merge deste PR; CI do PR de promoção no head exato precisa estar verde."
+      "text": "Hub factory-jobs/1 real permanece [NV] (fixtures do contrato); este PR #995 leva o kit/notas para dev e o PR dev→main é aberto separadamente; deploy/produção [NV] até o SWE mesclar main."
     }
   ]
 }
