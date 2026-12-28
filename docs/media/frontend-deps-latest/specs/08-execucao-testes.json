@@ -61,13 +61,18 @@
         ],
         [
           "Docker build + smoke",
-          "HTTP 200; runtime enxuto",
-          "docker build/run"
+          "HTTP 200; runtime sem npm/yarn/corepack, node_modules/tar ausente, 14 pacotes prod",
+          "docker build/run (deps-v2)"
         ],
         [
           "cargo check --locked",
           "OK",
           "workspace all-targets"
+        ],
+        [
+          "cargo vet --locked",
+          "Vetting Succeeded (430 exempted)",
+          "supply-chain config"
         ],
         [
           "CI scripts",
