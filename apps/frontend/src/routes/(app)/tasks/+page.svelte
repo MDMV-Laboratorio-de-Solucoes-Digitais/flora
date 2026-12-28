@@ -102,14 +102,12 @@
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
-		if (!selectedWorkspaceId) {
-			const stored = authState.workspaceId;
-			const preferred = workspaces.find((workspace) => workspace.id === stored) ?? workspaces[0];
-			if (preferred) {
-				selectedWorkspaceId = preferred.id;
-				authState.setWorkspace(preferred.id);
-			}
-		}
+		if (selectedWorkspaceId) return;
+		const stored = authState.workspaceId;
+		const preferred = workspaces.find((workspace) => workspace.id === stored) ?? workspaces[0];
+		if (!preferred) return;
+		selectedWorkspaceId = preferred.id;
+		authState.setWorkspace(preferred.id);
 	}
 
 	async function loadTasks() {
@@ -410,14 +408,16 @@
 			</p>
 		</div>
 		<div class="flex items-center gap-2">
-			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}
-				>{t['tasks.export']}</Button
-			>
+			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}>
+				{t['tasks.export']}
+			</Button>
 			<Button
 				variant="outline"
 				onclick={exportWorkspace}
-				disabled={isLoading || !selectedWorkspaceId}>{t['tasks.exportWorkspace']}</Button
+				disabled={isLoading || !selectedWorkspaceId}
 			>
+				{t['tasks.exportWorkspace']}
+			</Button>
 			{#if canWriteTasks}
 				<Label for="task-import-assignee" class="text-xs">{t['tasks.importAssignee']}</Label>
 				<select
@@ -434,13 +434,17 @@
 				<Button
 					variant="outline"
 					onclick={() => importInput?.click()}
-					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
+					disabled={isImporting || !selectedWorkspaceId}
 				>
+					{t['tasks.import']}
+				</Button>
 				<Button
 					variant="outline"
 					onclick={() => importJsonInput?.click()}
-					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.importJson']}</Button
+					disabled={isImporting || !selectedWorkspaceId}
 				>
+					{t['tasks.importJson']}
+				</Button>
 			{/if}
 			<input
 				bind:this={importInput}

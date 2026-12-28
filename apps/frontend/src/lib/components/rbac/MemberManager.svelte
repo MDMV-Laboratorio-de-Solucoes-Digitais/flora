@@ -24,11 +24,11 @@
 	import PasswordGeneratorField from '$lib/components/auth/PasswordGeneratorField.svelte';
 	import { apiErrorMessage, format, t, type TranslationKey } from '$lib/i18n';
 
-	let addEmail = $state('');
-	let addRoleId = $state('');
+	let memberEmail = $state('');
+	let memberRoleId = $state('');
 	let shouldCreateLocalAccount = $state(false);
-	let addDisplayName = $state('');
-	let addPassword = $state('');
+	let memberDisplayName = $state('');
+	let memberPassword = $state('');
 	let draftRoleIds = $state<Record<string, string>>({});
 	let isMutating = $state(false);
 	let errorMessage = $state('');
@@ -43,7 +43,7 @@
 		roleStore.roles.find((role) => role.name === 'Member')?.id ?? roleStore.roles[0]?.id ?? ''
 	);
 	const effectiveAddRoleId = $derived(
-		roleStore.roles.some((role) => role.id === addRoleId) ? addRoleId : defaultAddRoleId
+		roleStore.roles.some((role) => role.id === memberRoleId) ? memberRoleId : defaultAddRoleId
 	);
 
 	function contextKey(): string | null {
@@ -66,10 +66,9 @@
 
 	function draftRoleFor(member: OrganizationMemberItem): string {
 		const candidate = draftRoleIds[member.userId];
-		if (candidate && roleStore.roles.some((role) => role.id === candidate)) {
-			return candidate;
-		}
-		return member.roleId;
+		return candidate && roleStore.roles.some((role) => role.id === candidate)
+			? candidate
+			: member.roleId;
 	}
 
 	async function loadMembers(shouldForce = false) {
@@ -156,11 +155,11 @@
 		if (isMutating || memberStore.isLoading) return;
 		const roleId = effectiveAddRoleId;
 		const invalid = validateAddMemberForm({
-			email: addEmail,
+			email: memberEmail,
 			roleId,
 			createNewAccount: shouldCreateLocalAccount,
-			displayName: addDisplayName,
-			password: addPassword
+			displayName: memberDisplayName,
+			password: memberPassword
 		});
 		successMessage = '';
 		if (invalid) {
@@ -177,17 +176,17 @@
 		clearSubmitError();
 		try {
 			const created = await addOrganizationMember({
-				email: addEmail,
+				email: memberEmail,
 				roleId,
-				displayName: shouldProvisionNewAccount ? addDisplayName : undefined,
-				password: shouldProvisionNewAccount ? addPassword : undefined
+				displayName: shouldProvisionNewAccount ? memberDisplayName : undefined,
+				password: shouldProvisionNewAccount ? memberPassword : undefined
 			});
 			if (contextKey() === key) {
 				memberStore.upsert(created);
 				draftRoleIds = { ...draftRoleIds, [created.userId]: created.roleId };
-				addEmail = '';
-				addDisplayName = '';
-				addPassword = '';
+				memberEmail = '';
+				memberDisplayName = '';
+				memberPassword = '';
 				shouldCreateLocalAccount = false;
 				successMessage = format('members.added', { name: created.displayName });
 			}
@@ -217,8 +216,8 @@
 		// Guard before touching the typed input: never destroy it for a no-op (188 ACR).
 		if (isMutating || memberStore.isLoading) return;
 		shouldCreateLocalAccount = false;
-		addDisplayName = '';
-		addPassword = '';
+		memberDisplayName = '';
+		memberPassword = '';
 		clearSubmitError();
 		await performAddMember();
 	}
@@ -229,29 +228,31 @@
 			observedContextKey = null;
 			memberStore.clear();
 			draftRoleIds = {};
-			addEmail = '';
-			addRoleId = '';
-			addDisplayName = '';
-			addPassword = '';
+			memberEmail = '';
+			memberRoleId = '';
+			memberDisplayName = '';
+			memberPassword = '';
 			shouldCreateLocalAccount = false;
 			errorMessage = '';
 			clearSubmitError();
 			successMessage = '';
 			return;
 		}
-		if (key !== observedContextKey) {
-			observedContextKey = key;
-			draftRoleIds = {};
-			addEmail = '';
-			addRoleId = '';
-			addDisplayName = '';
-			addPassword = '';
-			shouldCreateLocalAccount = false;
-			errorMessage = '';
-			clearSubmitError();
-			successMessage = '';
-			void loadMembers();
+		if (key === observedContextKey) {
+			return;
 		}
+
+		observedContextKey = key;
+		draftRoleIds = {};
+		memberEmail = '';
+		memberRoleId = '';
+		memberDisplayName = '';
+		memberPassword = '';
+		shouldCreateLocalAccount = false;
+		errorMessage = '';
+		clearSubmitError();
+		successMessage = '';
+		void loadMembers();
 	});
 </script>
 
@@ -351,7 +352,7 @@
 				<Input
 					id="member-email"
 					type="email"
-					bind:value={addEmail}
+					bind:value={memberEmail}
 					placeholder={t['members.emailPlaceholder']}
 					aria-describedby={submitErrorMessage ? 'member-submit-error' : undefined}
 					oninput={() => clearSubmitError()}
@@ -365,7 +366,7 @@
 					value={effectiveAddRoleId}
 					disabled={isMutating || roleStore.roles.length === 0}
 					onchange={(event) => {
-						addRoleId = event.currentTarget.value;
+						memberRoleId = event.currentTarget.value;
 					}}
 				>
 					{#each roleStore.roles as role (role.id)}
@@ -396,7 +397,7 @@
 					<Input
 						id="member-display-name"
 						type="text"
-						bind:value={addDisplayName}
+						bind:value={memberDisplayName}
 						placeholder={t['members.displayNamePlaceholder']}
 						autocomplete="off"
 						data-1p-ignore="true"
@@ -408,7 +409,7 @@
 				<PasswordGeneratorField
 					id="member-password"
 					label={t['members.passwordLabel']}
-					bind:value={addPassword}
+					bind:value={memberPassword}
 					minlength={15}
 					placeholder={t['auth.setup.adminPasswordPlaceholder']}
 					disabled={isMutating}

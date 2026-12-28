@@ -23,8 +23,9 @@ export function resolveApiBaseUrl(
 
 /** Resolves the WS origin: explicit runtime override, else the resolved API origin. */
 export function resolveWsBaseUrl(runtimeWs: string | null | undefined, apiBaseUrl: string): string {
-	if (typeof runtimeWs === 'string' && runtimeWs.trim().length > 0) return runtimeWs.trim();
-	return apiBaseUrl;
+	return typeof runtimeWs === 'string' && runtimeWs.trim().length > 0
+		? runtimeWs.trim()
+		: apiBaseUrl;
 }
 
 export const API_BASE_URL = resolveApiBaseUrl(
@@ -131,11 +132,7 @@ export const ApiClient = {
 			throw apiErrorFromResponse(response, url, body);
 		}
 
-		if (response.status === 204) {
-			return {} as T;
-		}
-
-		return (body as T) ?? ({} as T);
+		return response.status === 204 ? ({} as T) : ((body as T) ?? ({} as T));
 	},
 
 	/**

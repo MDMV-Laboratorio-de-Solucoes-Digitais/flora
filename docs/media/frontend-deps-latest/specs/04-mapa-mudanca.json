@@ -1,0 +1,79 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança e blast radius",
+  "subtitle": "Onde o diff toca, risco e o que não foi tocado",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "Áreas afetadas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivos",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "Manifestos e locks",
+          "package.json, package-lock.json, bun.lock (48 alterações de versão)",
+          "baixo"
+        ],
+        [
+          "Build e imagem",
+          "apps/frontend/Dockerfile (builder + runtime sem npm)",
+          "médio — validado por build/smoke"
+        ],
+        [
+          "Lint/config",
+          "eslint.config.js e regras unicorn",
+          "baixo"
+        ],
+        [
+          "Código frontend",
+          "43 arquivos: tipagem $props, formatos prettier e regras unicorn",
+          "baixo — sem intenção funcional"
+        ],
+        [
+          "Rust lock",
+          "Cargo.lock (sqlx/tokio patch)",
+          "baixo — cargo check --locked"
+        ],
+        [
+          "Fora do escopo",
+          "Cargo.toml, Rust src, workflows, schema/migrations, hub",
+          "nenhum"
+        ]
+      ]
+    },
+    {
+      "heading": "Blast radius",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "npm ci",
+          "text": "instala tree do package-lock"
+        },
+        {
+          "title": "build",
+          "text": "Vite 8.4.6 + SvelteKit 3.7 gera adapter-node"
+        },
+        {
+          "title": "runtime",
+          "text": "só build + node_modules prod + node"
+        },
+        {
+          "title": "web",
+          "text": "servidor em 3000, /login responde 200"
+        }
+      ]
+    },
+    {
+      "heading": "Limite do diff",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "Sem mudança de UI/UX",
+      "text": "Nenhum layout, texto, rota ou contrato de API foi alterado; a screenshot em anexo é evidência de build real, não antes/depois."
+    }
+  ]
+}

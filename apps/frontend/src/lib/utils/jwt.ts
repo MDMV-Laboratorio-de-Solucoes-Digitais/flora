@@ -12,8 +12,13 @@ export function emailFromToken(token: string | null | undefined): string | null 
 		const binary = atob(padded);
 		const bytes = Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0);
 		const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
-		if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
-		if (!('email' in payload)) return null;
+		if (
+			typeof payload !== 'object' ||
+			payload === null ||
+			Array.isArray(payload) ||
+			!('email' in payload)
+		)
+			return null;
 		const email = payload.email;
 		return typeof email === 'string' && email.trim() ? email : null;
 	} catch {

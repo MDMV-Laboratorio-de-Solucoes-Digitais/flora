@@ -73,14 +73,9 @@ export function buildWsUrl(baseUrl: string, token: string): string {
 export function parseWsEnvelope(raw: string): WsEnvelope | null {
 	try {
 		const data = JSON.parse(raw) as unknown;
-		if (
-			!data ||
-			typeof data !== 'object' ||
-			typeof (data as { type?: unknown }).type !== 'string'
-		) {
-			return null;
-		}
-		return data as WsEnvelope;
+		return data && typeof data === 'object' && typeof (data as { type?: unknown }).type === 'string'
+			? (data as WsEnvelope)
+			: null;
 	} catch {
 		return null;
 	}
@@ -297,10 +292,12 @@ export class WsClient {
 			);
 			for (const message of missed) {
 				const mapped = toMessage(message);
-				if (mapped.channelId === channelId) {
-					messageStore.upsertMessage(mapped);
-					this.lastKnownMessageId = mapped.id;
+				if (mapped.channelId !== channelId) {
+					continue;
 				}
+
+				messageStore.upsertMessage(mapped);
+				this.lastKnownMessageId = mapped.id;
 			}
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);

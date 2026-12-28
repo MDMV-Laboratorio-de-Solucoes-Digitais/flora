@@ -198,8 +198,10 @@
 										class="flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-[10px] {message.self
 											? 'bg-forest text-paper'
 											: 'bg-sprout-soft text-forest'}"
-										aria-hidden="true">{message.initials}</span
+										aria-hidden="true"
 									>
+										{message.initials}
+									</span>
 									<div class="min-w-0">
 										<p class="flex items-baseline gap-2">
 											<span class="text-xs font-semibold text-ink">{message.name}</span>
@@ -229,9 +231,9 @@
 						class="min-h-[320px] p-2 focus-visible:ring-2 focus-visible:ring-flora focus-visible:outline-none focus-visible:ring-inset sm:p-3"
 					>
 						<div class="mb-3 flex items-center px-1">
-							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase"
-								>visão do gestor</span
-							>
+							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase">
+								visão do gestor
+							</span>
 						</div>
 						<div class="grid gap-2 sm:grid-cols-3">
 							{#each taskColumns as column (column.title)}
@@ -272,9 +274,9 @@
 						class="min-h-[320px] p-2 focus-visible:ring-2 focus-visible:ring-flora focus-visible:outline-none focus-visible:ring-inset sm:p-3"
 					>
 						<div class="mb-2 flex items-center justify-between gap-3 px-1">
-							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase"
-								>acesso por equipe</span
-							>
+							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase">
+								acesso por equipe
+							</span>
 						</div>
 						<ul class="border-t border-hairline">
 							{#each files as file (file.name)}
@@ -309,9 +311,9 @@
 						class="min-h-[320px] p-2 focus-visible:ring-2 focus-visible:ring-flora focus-visible:outline-none focus-visible:ring-inset sm:p-3"
 					>
 						<div class="mb-2 flex items-center justify-between gap-3 px-1">
-							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase"
-								>busca interna</span
-							>
+							<span class="font-mono text-[9px] tracking-[0.16em] text-ink/60 uppercase">
+								busca interna
+							</span>
 							<span class="font-mono text-[9px] text-ink/60">⌘K</span>
 						</div>
 						<div
@@ -321,8 +323,9 @@
 							<span class="flex-1 text-xs text-ink">contrato</span>
 							<span
 								class="rounded-[3px] border border-hairline bg-paper px-1.5 py-0.5 font-mono text-[9px] text-ink/60"
-								>⏎</span
 							>
+								⏎
+							</span>
 						</div>
 						<ul class="mt-2 space-y-0.5">
 							{#each results as result (result.title)}
@@ -335,8 +338,9 @@
 												{#if result.accent}
 													{result.title.split(result.accent)[0]}<mark
 														class="rounded-[2px] bg-sprout-soft px-0.5 text-forest"
-														>{result.accent}</mark
-													>{result.title.split(result.accent)[1]}
+													>
+														{result.accent}
+													</mark>{result.title.split(result.accent)[1]}
 												{:else}
 													{result.title}
 												{/if}

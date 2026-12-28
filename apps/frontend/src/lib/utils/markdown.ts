@@ -49,11 +49,7 @@ export function renderMarkdown(source: string): string {
 			continue;
 		}
 		closeList();
-		if (line.trim() === '') {
-			html.push('<br>');
-		} else {
-			html.push(`<p>${inline(line)}</p>`);
-		}
+		html.push(line.trim() === '' ? '<br>' : `<p>${inline(line)}</p>`);
 	}
 	closeList();
 	return html.join('');
