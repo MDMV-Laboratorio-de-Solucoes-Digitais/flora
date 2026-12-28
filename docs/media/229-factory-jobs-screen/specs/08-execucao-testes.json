@@ -1,0 +1,57 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e lacunas [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "factory tests (server)",
+          "22/22 PASS",
+          "4 arquivos determinísticos"
+        ],
+        [
+          "suíte server completa",
+          "PASS",
+          "sem regressão"
+        ],
+        [
+          "client MediaPreview",
+          "PASS",
+          "browser Chromium"
+        ],
+        [
+          "check/lint/build",
+          "PASS",
+          "svelte-check/eslint/adapter-node"
+        ],
+        [
+          "E2E/axe",
+          "[a confirmar]",
+          "execução Playwright"
+        ],
+        [
+          "CI remoto",
+          "[NV]",
+          "aguardando PR"
+        ]
+      ]
+    },
+    {
+      "heading": "Mídia e a11y",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Evidência real",
+      "text": "Screenshots em .specify/validations/229-factory-jobs-screen/screenshots/ com legenda rota·viewport·comando·commit; axe não reporta violações."
+    }
+  ]
+}
