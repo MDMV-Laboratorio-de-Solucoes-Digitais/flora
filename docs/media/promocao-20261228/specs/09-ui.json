@@ -17,7 +17,7 @@
         [
           "Antes (sidebar sem Fábrica)",
           "00-antes-sidebar.png",
-          "/tasks (build dev) · 1400x900 · node build/index.js + Playwright headless · ac75a4554"
+          "/tasks (build dev/PR #992 sem feature 229) · 1400x900 · node build/index.js + Playwright headless · 50a8cda53"
         ],
         [
           "Tabela padrão",
@@ -46,7 +46,7 @@
         },
         {
           "title": "WCAG 2.2 AA",
-          "text": "axe sem achados em tabela/quadro/dark; alvos ≥24px; textos e alt/legenda; sem cor isolada."
+          "text": "axe sem achados em tabela/quadro/diálogo de mídia/dark; alvos ≥24px; textos e alt/legenda; sem cor isolada."
         }
       ]
     }
