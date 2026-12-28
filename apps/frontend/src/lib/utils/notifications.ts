@@ -31,16 +31,13 @@ export interface NotificationContextInput {
 }
 
 export function buildNotificationContextKey(context: NotificationContextInput): string | null {
-	if (
-		!context.isAuthenticated ||
+	return !context.isAuthenticated ||
 		!context.token ||
 		!context.organizationId ||
 		context.isSessionLocked ||
 		context.isInvalidated
-	) {
-		return null;
-	}
-	return `${context.organizationId}|${context.token}`;
+		? null
+		: `${context.organizationId}|${context.token}`;
 }
 
 export function notificationsQueryPath(options?: { unreadOnly?: boolean; limit?: number }): string {
