@@ -1,0 +1,78 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, passos e superfícies",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "E2E tasks-layout no build pré-fix adadb4b16",
+          "RED: boardScrollWidth 1008 > clientWidth 507 + captura antes"
+        ],
+        [
+          "2",
+          "E2E tasks-layout após fix",
+          "2 passed (setup + cenário); captura depois"
+        ],
+        [
+          "3",
+          "axe WCAG 2.2 AA em /tasks (dentro do E2E)",
+          "sem achados"
+        ],
+        [
+          "4",
+          "prettier + eslint nos arquivos alterados",
+          "rc 0"
+        ],
+        [
+          "5",
+          "svelte-kit sync && svelte-check",
+          "0 erros (1 warning legado)"
+        ],
+        [
+          "6",
+          "npm run build",
+          "adapter-node ✔ done"
+        ],
+        [
+          "7",
+          "Vitest server suíte completa",
+          "39 arquivos / 203 testes PASS"
+        ],
+        [
+          "8",
+          "CI remoto + ACR independente",
+          "required verdes; ACR advisory sem bloqueadores"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Worktree",
+          "value": ".specify/queue/worktrees/tasks-layout (base origin/dev@adadb4b16)"
+        },
+        {
+          "key": "Ambiente",
+          "value": "API real :3000 para setup de sessão, preview :4173, /api/** mockado no browser com fixtures sintéticas e StubWebSocket"
+        },
+        {
+          "key": "Surfaces",
+          "value": "browser real, CLI, build, Vitest, CI GitHub"
+        }
+      ]
+    }
+  ]
+}
