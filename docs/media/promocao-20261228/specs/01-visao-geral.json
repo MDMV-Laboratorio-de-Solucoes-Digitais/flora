@@ -1,0 +1,55 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Promoção dev → main · 2026-12-28",
+  "subtitle": "Dependências latest stable + limpeza da imagem web, auditoria documental e tela de jobs da fábrica",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Conteúdo promovido",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "PR #992 · deps/build",
+          "text": "Frontend latest stable compatível, lockfiles sincronizados, Cargo.lock/cargo-vet validados, imagem Docker enxuta (14 pacotes prod; sem npm/yarn/corepack)."
+        },
+        {
+          "title": "PR #993 · docs/estado",
+          "text": "AGENTS.md corrigido (16 SECURITY DEFINER, screenshots/) + apêndice append-only de auditoria 2026-12-21 em OBJETIVO/ROADMAP."
+        },
+        {
+          "title": "PR #994 · feature 229",
+          "text": "Tela read-only (app)/factory com quatro filas, checklist do estado final, tabela/quadro e prévia de mídia acessível; rota server-side /api/factory-jobs."
+        }
+      ]
+    },
+    {
+      "heading": "Dimensão do diff",
+      "kind": "metrics",
+      "items": [
+        {
+          "value": "190",
+          "label": "arquivos",
+          "hint": "desde main@9a3e722ef até o head promovido"
+        },
+        {
+          "value": "+9445 / −1840",
+          "label": "linhas",
+          "hint": "código, locks, docs, mídia e validação"
+        },
+        {
+          "value": "3",
+          "label": "PRs novos",
+          "hint": "#992, #993, #994 + 25 commits herdados desde a última promoção"
+        }
+      ]
+    },
+    {
+      "heading": "Decisão Tier 4",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "Merge humano/SWE",
+      "text": "A promoção dev→main dispara deploy; o SWE revisa e mescla este PR. CI obrigatório precisa ficar verde no head exato."
+    }
+  ]
+}
