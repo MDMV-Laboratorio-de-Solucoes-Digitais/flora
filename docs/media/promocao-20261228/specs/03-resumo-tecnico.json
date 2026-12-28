@@ -1,0 +1,47 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — entregas, testes e limites",
+  "subtitle": "O que um engenheiro precisa conferir no pacote dev→main",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Entregas por área",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Mudança",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "Frontend deps",
+          "Vite 8.4.6, Vitest 5.1.2, Svelte 5.63, Kit 3.7, TS 6.0.3, ESLint 10.17, Unicorn 81; locks npm/Bun paridade 0",
+          "npm audit 0; server 34/176; client 6/41; build; Docker HTTP 200"
+        ],
+        [
+          "Rust lock/supply-chain",
+          "sqlx 0.9.1, tokio 1.54.1, Cargo.lock + isenções cargo-vet",
+          "cargo check --locked; cargo vet PASS 430 exempted"
+        ],
+        [
+          "Docs/estado",
+          "AGENTS 16 SECURITY DEFINER + screenshots/; OBJETIVO/ROADMAP append-only 2026-12-21",
+          "diff --check; CI #993 verde"
+        ],
+        [
+          "Factory 229",
+          "Rota /api/factory-jobs (authz org:admin/*, timeout, sanitização); UI tabela/quadro/checklist/MediaPreview; i18n/nav",
+          "server 38/198; client 1/1; E2E/axe 1 passed 3 audits; check/lint/build PASS"
+        ]
+      ]
+    },
+    {
+      "heading": "Limites [NV]",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "Antes/depois do SWE",
+      "text": "Hub factory-jobs/1 real permanece [NV] (fixtures do contrato); deploy/produção é observado após o merge deste PR; CI do PR de promoção no head exato precisa estar verde."
+    }
+  ]
+}
