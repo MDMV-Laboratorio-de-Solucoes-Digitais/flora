@@ -1,0 +1,52 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda",
+  "subtitle": "CI confiável sem tocar no produto",
+  "density": "compact",
+  "footer": "Flora Workspace · 232-e2e-factory-isolation · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Teste mais previsível",
+      "text": "Os cenários de permissão da fábrica deixam de disputar o limite de requisições da API com o resto da suíte E2E."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Para usuários:",
+          "text": "nada — nenhum código de produto é alterado."
+        },
+        {
+          "title": "Para o CI:",
+          "text": "`e2e-browser` deixa de estourar 429 no `seed-flow` e de cascatear falha no `workspace-export`."
+        },
+        {
+          "title": "Para revisores:",
+          "text": "testes dizem exatamente o que cobrem; proxy real permanece no Vitest."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Modelo/harness",
+          "value": "opencode-go/deepseek-v4.1-flash"
+        },
+        {
+          "key": "Custo",
+          "value": "[NV] harness não expõe tokens/US$"
+        },
+        {
+          "key": "Rollback",
+          "value": "reverter o commit do teste"
+        }
+      ]
+    }
+  ]
+}
