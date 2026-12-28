@@ -159,9 +159,9 @@
 		</div>
 	</div>
 	<div class="pt-4">
-		<Button type="submit" class="w-full" disabled={isSubmitting}
-			>{t['auth.changePassword.submit']}</Button
-		>
+		<Button type="submit" class="w-full" disabled={isSubmitting}>
+			{t['auth.changePassword.submit']}
+		</Button>
 	</div>
 </form>
 {#if errorMessage}
