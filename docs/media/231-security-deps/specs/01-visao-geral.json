@@ -1,0 +1,52 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Deps de segurança Rust — rustls-webpki e cookie",
+  "subtitle": "Patches de advisories 2026 com lock e cargo-vet em sincronia",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "rustls-webpki 0.103.17",
+          "text": "Corrige RUSTSEC-2026-0382 / CVE-2026-111943: cadeias com intermediário distrusted podiam ser aceitas (patched >=0.103.16)."
+        },
+        {
+          "title": "cookie 0.18.4",
+          "text": "Corrige RUSTSEC-2026-0594 / CVE-2026-140014: nonce privado podia repetir em processos que fazem fork (patched >=0.18.3)."
+        },
+        {
+          "title": "Supply chain em sync",
+          "text": "Cargo.lock com 2 crates atualizadas + 6 arestas windows-sys; isenções cargo-vet alinhadas; check/clippy/test/vet/deny PASS."
+        },
+        {
+          "title": "Sem código de produto",
+          "text": "Nenhuma mudança de API, UI, schema ou runtime; risco confinado a dependências transitivas."
+        }
+      ]
+    },
+    {
+      "heading": "Decisão",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Por que agora",
+          "value": "advisories de out/nov 2026 verificados nas fontes primárias em 28/12/2026"
+        },
+        {
+          "key": "Fora do escopo",
+          "value": "PostgreSQL ≥18.7, Node 22.24/imagem base e outros crates fora destes advisories"
+        }
+      ]
+    },
+    {
+      "heading": "Leitura para revisor",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Patch pequeno e reversível",
+      "text": "Somente Cargo.lock + supply-chain/config.toml (+ docs/mídia); rollback é reverter o commit."
+    }
+  ]
+}

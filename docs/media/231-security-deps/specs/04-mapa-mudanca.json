@@ -1,0 +1,52 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança e blast radius",
+  "subtitle": "Apenas lockfile, política de isenções e documentação",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Áreas afetadas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivo",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "Dependências Rust",
+          "Cargo.lock",
+          "baixo — patch de 2 crates transitivas"
+        ],
+        [
+          "Supply chain",
+          "supply-chain/config.toml",
+          "baixo — versões de isenção"
+        ],
+        [
+          "Validação/release",
+          "`.specify/validations/231-security-deps/*`, `.specify/releases/231-security-deps/release.md`",
+          "baixo"
+        ],
+        [
+          "Mídia",
+          "`docs/media/231-security-deps/*`",
+          "baixo"
+        ],
+        [
+          "Código/UI/DB",
+          "nenhum",
+          "nenhum"
+        ]
+      ]
+    },
+    {
+      "heading": "Blast radius",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Superfície mínima",
+      "text": "Apenas processos que usam TLS de saída/OIDC (rustls-webpki) e cookies privados (cookie); sem migração, sem mudança de contrato."
+    }
+  ]
+}
