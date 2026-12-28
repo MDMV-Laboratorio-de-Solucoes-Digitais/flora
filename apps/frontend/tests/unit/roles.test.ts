@@ -67,9 +67,10 @@ describe('roles helpers', () => {
 
 	it('exposes only canonical backend permissions as options (no wildcard)', () => {
 		expect(ROLE_PERMISSION_OPTIONS).toContain('role:write');
+		expect(ROLE_PERMISSION_OPTIONS).toContain('factory:read');
 		expect(ROLE_PERMISSION_OPTIONS).not.toContain('*');
 		expect(new Set(ROLE_PERMISSION_OPTIONS).size).toBe(ROLE_PERMISSION_OPTIONS.length);
-		expect(ROLE_PERMISSION_OPTIONS).toHaveLength(27);
+		expect(ROLE_PERMISSION_OPTIONS).toHaveLength(28);
 	});
 });
 

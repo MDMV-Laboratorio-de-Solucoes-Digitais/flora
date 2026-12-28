@@ -92,7 +92,8 @@ VALUES (
         "NotificationRead", "NotificationWrite", "NotificationAdmin",
         "UserRead", "UserWrite", "UserAdmin",
         "RoleRead", "RoleWrite", "RoleAdmin",
-        "MembershipRead", "MembershipWrite", "MembershipAdmin"
+        "MembershipRead", "MembershipWrite", "MembershipAdmin",
+        "factory:read"
     ]'::jsonb,
     'Full administrative access to the organization',
     true

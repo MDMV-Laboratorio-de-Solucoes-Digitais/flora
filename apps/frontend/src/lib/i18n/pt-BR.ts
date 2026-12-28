@@ -488,7 +488,7 @@ export const t = {
 	'factory.errorUnavailable': 'Não foi possível consultar o hub da fábrica.',
 	'factory.errorInvalidResponse': 'O hub da fábrica retornou uma resposta inválida.',
 	'factory.errorUnauthorized': 'Sua sessão expirou. Entre novamente para ver os jobs da fábrica.',
-	'factory.errorForbidden': 'Apenas administradores da organização podem ver os jobs da fábrica.',
+	'factory.errorForbidden': 'Você não tem permissão para ver os jobs da fábrica.',
 	'factory.errorTimeout': 'A consulta ao hub da fábrica expirou. Tente novamente.',
 	'factory.queue.running': 'Em andamento',
 	'factory.queue.runningHint': 'Jobs na fila ou em execução.',

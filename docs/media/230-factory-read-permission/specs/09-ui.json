@@ -1,0 +1,48 @@
+{
+  "slug": "09-ui",
+  "title": "Interface real — capturas do app em desenvolvimento",
+  "subtitle": "Gate de permissão na sidebar e estado 403 com API/preview reais",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Capturas reais",
+      "kind": "table",
+      "columns": [
+        "Estado",
+        "Arquivo",
+        "Caption"
+      ],
+      "rows": [
+        [
+          "factory:read explícito",
+          "01-factory-read-sidebar.png",
+          "/factory · 1400x900 · API real :3000 + preview :4173 + npx playwright test tests/e2e/factory-read-permission.e2e.ts · 901fc5ecb"
+        ],
+        [
+          "org:admin isolado",
+          "02-org-admin-hidden.png",
+          "/factory · 1400x900 · mesmo comando/commit · 901fc5ecb"
+        ]
+      ]
+    },
+    {
+      "heading": "Leitura e acessibilidade",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Antes/depois:",
+          "text": "baseline 229 (dev, Admin com org:admin) mostrava a entrada; depois, papel dedicado com factory:read vê a entrada e org:admin isolado não vê (403)."
+        },
+        {
+          "title": "Sem cor isolada:",
+          "text": "ausência do link na sidebar é acompanhada do alerta textual de permissão e botão Tentar novamente."
+        },
+        {
+          "title": "Dados:",
+          "text": "fixtures sem PII/segredo; papéis interceptados no browser; proxy real coberto por testes server-side."
+        }
+      ]
+    }
+  ]
+}

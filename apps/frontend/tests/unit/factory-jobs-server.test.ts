@@ -78,10 +78,14 @@ describe('GET /api/factory-jobs', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
-	it('denies a session without org:admin or wildcard with 403', async () => {
+	it('denies a session without factory:read or wildcard with 403', async () => {
 		mockFetch((url) => {
 			if (url.endsWith('/api/v1/roles/me')) {
-				return jsonResponse({ role_id: 'r1', role_name: 'Member', permissions: ['org:read'] });
+				return jsonResponse({
+					role_id: 'r1',
+					role_name: 'Member',
+					permissions: ['org:read', 'org:admin']
+				});
 			}
 			throw new Error('hub must not be called');
 		});
@@ -90,8 +94,8 @@ describe('GET /api/factory-jobs', () => {
 		expect(await response.json()).toEqual({ error: 'forbidden' });
 	});
 
-	it('accepts org:admin, legacy OrganizationAdmin and wildcard sessions', async () => {
-		for (const permissions of [['org:admin'], ['OrganizationAdmin'], ['*']]) {
+	it('accepts factory:read, legacy FactoryRead and wildcard sessions', async () => {
+		for (const permissions of [['factory:read'], ['FactoryRead'], ['*']]) {
 			const response = await (async () => {
 				mockFetch((url) =>
 					jsonResponse(
@@ -111,7 +115,7 @@ describe('GET /api/factory-jobs', () => {
 		const fetchMock = mockFetch((url, init) => {
 			if (url === `${API_URL}/api/v1/roles/me`) {
 				expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer user-token');
-				return jsonResponse({ role_id: 'r1', role_name: 'Admin', permissions: ['org:admin'] });
+				return jsonResponse({ role_id: 'r1', role_name: 'Admin', permissions: ['factory:read'] });
 			}
 			expect(url).toBe(`${HUB_URL}/factory/jobs`);
 			expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${HUB_TOKEN}`);
@@ -141,7 +145,7 @@ describe('GET /api/factory-jobs', () => {
 		process.env.FLORA_FACTORY__TIMEOUT_MS = '10';
 		mockFetch((url, init) => {
 			if (url.endsWith('/api/v1/roles/me')) {
-				return jsonResponse({ permissions: ['org:admin'] });
+				return jsonResponse({ permissions: ['factory:read'] });
 			}
 			return new Promise((_resolve, reject) => {
 				init?.signal?.addEventListener('abort', () =>
@@ -172,7 +176,7 @@ describe('GET /api/factory-jobs', () => {
 	it('times out while reading a slow upstream body', async () => {
 		process.env.FLORA_FACTORY__TIMEOUT_MS = '10';
 		mockFetch((url) => {
-			if (url.endsWith('/api/v1/roles/me')) return jsonResponse({ permissions: ['org:admin'] });
+			if (url.endsWith('/api/v1/roles/me')) return jsonResponse({ permissions: ['factory:read'] });
 			const slow = { ok: true, status: 200, text: () => new Promise<string>(() => {}) };
 			return slow as unknown as Response;
 		});
@@ -184,7 +188,7 @@ describe('GET /api/factory-jobs', () => {
 	it('maps hub errors and invalid payloads without echoing upstream bodies', async () => {
 		mockFetch((url) => {
 			return url.endsWith('/api/v1/roles/me')
-				? jsonResponse({ permissions: ['org:admin'] })
+				? jsonResponse({ permissions: ['factory:read'] })
 				: new Response('upstream secret detail', { status: 500 });
 		});
 		const failed = await GET(requestWithToken('user-token'));
@@ -194,7 +198,7 @@ describe('GET /api/factory-jobs', () => {
 		vi.unstubAllGlobals();
 		mockFetch((url) => {
 			return url.endsWith('/api/v1/roles/me')
-				? jsonResponse({ permissions: ['org:admin'] })
+				? jsonResponse({ permissions: ['factory:read'] })
 				: new Response('not-json', { status: 200 });
 		});
 		const badJson = await GET(requestWithToken('user-token'));
@@ -205,7 +209,7 @@ describe('GET /api/factory-jobs', () => {
 		mockFetch((url) =>
 			jsonResponse(
 				url.endsWith('/api/v1/roles/me')
-					? { permissions: ['org:admin'] }
+					? { permissions: ['factory:read'] }
 					: { schema: 'factory-jobs/2', generated_at: 'x', queues: {}, items: [] }
 			)
 		);

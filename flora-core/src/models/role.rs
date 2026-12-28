@@ -106,6 +106,7 @@ const fn legacy_permission_name(permission: Permission) -> &'static str {
         Permission::MemberRead => "MemberRead",
         Permission::MemberInvite => "MemberInvite",
         Permission::MemberRemove => "MemberRemove",
+        Permission::FactoryRead => "FactoryRead",
     }
 }
 
@@ -177,6 +178,9 @@ pub enum Permission {
     MemberInvite,
     /// Remove members.
     MemberRemove,
+    // Factory
+    /// Read factory jobs monitor data.
+    FactoryRead,
 }
 
 impl std::fmt::Display for Permission {
@@ -209,6 +213,7 @@ impl std::fmt::Display for Permission {
             Self::MemberRead => "member:read",
             Self::MemberInvite => "member:invite",
             Self::MemberRemove => "member:remove",
+            Self::FactoryRead => "factory:read",
         };
         write!(f, "{s}")
     }
@@ -246,6 +251,7 @@ impl std::str::FromStr for Permission {
             "member:read" => Ok(Self::MemberRead),
             "member:invite" => Ok(Self::MemberInvite),
             "member:remove" => Ok(Self::MemberRemove),
+            "factory:read" => Ok(Self::FactoryRead),
             _ => Err(format!("unknown permission: {s}")),
         }
     }
@@ -291,7 +297,8 @@ mod tests {
             "RoleAdmin",
             "MembershipRead",
             "MembershipWrite",
-            "MembershipAdmin"
+            "MembershipAdmin",
+            "factory:read"
         ])
     }
 
@@ -301,6 +308,18 @@ mod tests {
         role.permissions = seeded_admin_permissions();
         assert!(role.has_permission(Permission::OrgRead));
         assert!(role.has_permission(Permission::OrgAdmin));
+        assert!(role.has_permission(Permission::FactoryRead));
+    }
+
+    #[test]
+    fn factory_read_permission_is_canonical_and_legacy() {
+        let mut role = Role::new(Uuid::now_v7(), "SWE");
+        role.permissions = serde_json::json!(["FactoryRead"]);
+        assert!(role.has_permission(Permission::FactoryRead));
+        role.permissions = serde_json::json!(["factory:read"]);
+        assert!(role.has_permission(Permission::FactoryRead));
+        role.permissions = serde_json::json!(["org:admin"]);
+        assert!(!role.has_permission(Permission::FactoryRead));
     }
 
     #[test]
@@ -485,5 +504,6 @@ impl Permission {
         Self::MemberRead,
         Self::MemberInvite,
         Self::MemberRemove,
+        Self::FactoryRead,
     ];
 }

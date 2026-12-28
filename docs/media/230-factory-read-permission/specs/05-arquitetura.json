@@ -1,0 +1,42 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura tocada — autorização de duas camadas",
+  "subtitle": "RBAC persistido em JSONB, sessão autoritativa e proxy same-origin",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Contexto de containers",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "Browser (Svelte 5)",
+          "text": "Sidebar consulta PermissionStore; página /factory chama /api/factory-jobs same-origin."
+        },
+        {
+          "title": "SvelteKit adapter-node",
+          "text": "+server.ts valida Bearer chamando /api/v1/roles/me e só então consulta o hub com token server-only."
+        },
+        {
+          "title": "Flora API (Rust/Axum)",
+          "text": "/api/v1/roles/me resolve membership/sessão no tenant e devolve permissões canônicas (wildcard expandido, legado mapeado)."
+        },
+        {
+          "title": "PostgreSQL 18",
+          "text": "roles.permissions JSONB; migration adiciona factory:read a builtin Admin existente sem DDL."
+        },
+        {
+          "title": "Hub factory-jobs/1",
+          "text": "Não muda: continua atrás do proxy e do token FLORA_FACTORY__HUB_TOKEN."
+        }
+      ]
+    },
+    {
+      "heading": "Fronteira de autorização",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Servidor decide",
+      "text": "O PermissionStore e a sidebar são UX; a negação efetiva ocorre em /api/factory-jobs antes de chamar o hub. /roles/me só devolve permissões canônicas do próprio membro."
+    }
+  ]
+}

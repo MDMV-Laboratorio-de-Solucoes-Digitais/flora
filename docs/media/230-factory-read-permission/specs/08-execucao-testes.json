@@ -1,0 +1,72 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e lacunas [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "Rust fmt/clippy",
+          "PASS",
+          "fmt rc 0; clippy --all-targets -D warnings rc 0"
+        ],
+        [
+          "Rust workspace",
+          "PASS",
+          "flora-core 110, flora-api 57, flora-tests 43/181 ignored; 0 failed"
+        ],
+        [
+          "Rust role",
+          "7/7 PASS",
+          "Permission::FactoryRead canônico, legado e negativa org:admin"
+        ],
+        [
+          "DB contract RBAC",
+          "7/7 PASS",
+          "wildcard = 28 permissões; legacy FactoryRead → factory:read"
+        ],
+        [
+          "Migração local",
+          "UPDATE 1 → UPDATE 0",
+          "DB seedado; Admin|t; Member/Viewer sem a permissão"
+        ],
+        [
+          "Vitest server",
+          "39 arquivos / 203 testes PASS",
+          "inclui factory-jobs-server 12 e factory-read 2"
+        ],
+        [
+          "svelte-check/build",
+          "0 erros; build ok",
+          "1 warning legado {@const}; adapter-node done"
+        ],
+        [
+          "Playwright E2E",
+          "3 passed",
+          "setup + factory:read visível + org:admin oculto/403"
+        ],
+        [
+          "CI remoto / ACR",
+          "[NV] na escrita",
+          "ci-gate/rust-gate no head e ACR advisory antes do merge"
+        ]
+      ]
+    },
+    {
+      "heading": "Limites e mídia",
+      "kind": "callout",
+      "tone": "info",
+      "title": "O que ainda não é [EV]",
+      "text": "Hub factory-jobs/1 real e PostgreSQL de produção ≥18.7 não foram observados neste ciclo. Suíte eslint completa fica para o CI; localmente eslint direcionado + prettier full passaram."
+    }
+  ]
+}

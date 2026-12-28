@@ -1,0 +1,56 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Permissão granular factory:read no Flora",
+  "subtitle": "Least privilege no monitor de jobs da fábrica, com backfill idempotente do Admin existente",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Permissão própria",
+          "text": "factory:read (alias legado FactoryRead) entra no enum Rust, no editor de papéis e no universo canônico de 28 permissões."
+        },
+        {
+          "title": "Backfill sem quebrar Admin",
+          "text": "Migração append-only adiciona factory:read aos papéis builtin Admin existentes; dev-seed.sql e o papel Owner padrão já nascem com ela."
+        },
+        {
+          "title": "Negação fail-closed",
+          "text": "Proxy /api/factory-jobs e sidebar passam a exigir factory:read ou *; papel só com org:admin recebe 403 e não vê a entrada."
+        },
+        {
+          "title": "Evidência real",
+          "text": "Rust/DB contract, Vitest server 203 testes, E2E Playwright com API/preview reais e duas capturas 1400×900."
+        }
+      ]
+    },
+    {
+      "heading": "Contrato e decisão",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Consumidor",
+          "value": "Operador/SWE com papel dedicado sem admin total da organização"
+        },
+        {
+          "key": "Admin existente",
+          "value": "backfill idempotente pela migration 20261228000001 + seed; wildcard * continua aceito"
+        },
+        {
+          "key": "Fora do escopo",
+          "value": "novo papel SWE builtin, mudança de schema/RLS, deploy/main (Tier 4)"
+        }
+      ]
+    },
+    {
+      "heading": "Leitura para revisor",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Menor privilégio sem degrau de rollout",
+      "text": "Admin builtin mantém acesso via migration; um papel operacional pode receber factory:read sozinho."
+    }
+  ]
+}
