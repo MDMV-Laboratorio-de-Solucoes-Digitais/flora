@@ -1,0 +1,60 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — isolamento do spec E2E",
+  "subtitle": "page.route catch-all e cobertura preservada",
+  "density": "compact",
+  "footer": "Flora Workspace · 232-e2e-factory-isolation · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Mudança",
+      "kind": "table",
+      "columns": [
+        "Arquivo",
+        "Mudança"
+      ],
+      "rows": [
+        [
+          "tests/e2e/factory-read-permission.e2e.ts",
+          "handler único `**/api/**` por cenário: roles/me fixture, factory-jobs fixture/403, fallback `{}` 200; títulos ajustados"
+        ],
+        [
+          "docs/media/232-e2e-factory-isolation/*",
+          "kit visual, specs e renders MDMV"
+        ],
+        [
+          ".specify/bugs + validations + releases",
+          "assessment/fix/test, roteiro/evidência/validate/release"
+        ],
+        [
+          "Produto/CI/DB",
+          "nenhuma alteração"
+        ]
+      ]
+    },
+    {
+      "heading": "Por que funciona",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Elimina tráfego ao bucket:",
+          "text": "nenhum fetch do browser chega à API real durante os dois cenários; o rate limiter (`DEFAULT_GENERAL_LIMIT=100/60s`) não é consumido."
+        },
+        {
+          "title": "Mantém o que importa:",
+          "text": "sidebar e página continuam exercitadas com fixtures; proxy real, timeout e 403 seguem no Vitest server-side."
+        },
+        {
+          "title": "Sem enfraquecer gate:",
+          "text": "nenhum limite, check, timeout ou proteção de CI foi alterado."
+        }
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Evidência",
+      "text": "Teste E2E direcionado + lint/check locais; suíte completa/CI e `e2e-browser` no head — detalhes em 06."
+    }
+  ]
+}
