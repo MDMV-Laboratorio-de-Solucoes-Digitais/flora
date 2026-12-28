@@ -107,7 +107,7 @@
         },
         {
           "title": "Docker:",
-          "text": "npm ci --omit=dev --ignore-scripts após o build e remoção de /usr/local/lib/node_modules e bins do npm/corepack."
+          "text": "estágios prod-deps e builder copiam .npmrc; runtime remove npm/npx/corepack/yarn e /opt/yarn-v1.22.22, mantendo node + 14 pacotes prod."
         }
       ]
     },
