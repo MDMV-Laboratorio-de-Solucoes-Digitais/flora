@@ -3211,3 +3211,10 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[EV]` PR #994 (`feature/229-factory-jobs-screen`) mergeado em `dev` em 2026-12-28T05:58:32Z (`bf2d8f2ac`): tela read-only `/factory`, proxy server-side `/api/factory-jobs` (Bearer → `/api/v1/roles/me` org:admin/* → hub com token server-only, timeout de fetch+corpo, erros sanitizados), checklist/tabela/quadro/MediaPreview acessível, 25 testes factory/201 server, MediaPreview browser, E2E+axe 4 auditorias sem achados, check/lint/build; ACR independente advisory (subagentes de contexto limpo) sem blockers [RELATO].
 - `[EV]` Pacote documental da promoção preparado em `docs/media/promocao-20261228` + validação; o PR `dev → main` será aberto separadamente após o merge deste kit em `dev`; merge em `main`/deploy são Tier 4 (SWE) e permanecem `[NV]` neste registro.
 - `[NV]` Integração real com o hub `factory-jobs/1` (PR do hub), deploy/pós-deploy e payload real em produção.
+
+## Estado verificado — 2026-12-28 (deps de segurança Rust)
+
+- `[EV]` Branch `chore/security-deps-20261228` (base `origin/dev@c164ec74c`): advisories primários confirmados em rustsec.org (RUSTSEC-2026-0382 patched >=0.103.16; RUSTSEC-2026-0594 patched >=0.18.3); `cargo update -p rustls-webpki -p cookie` → `0.103.17` e `0.18.4`; isenções `cargo-vet` atualizadas.
+- `[EV]` Validação local: `cargo check --locked --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (0 failed), `cargo vet --locked` (430 exempted), `cargo deny check bans licenses sources` e scripts CI PASS.
+- `[NV]` CI/ACR remotos no head do PR; PostgreSQL ≥18.7/Node 22.24 em produção e demais crates fora dos advisories não verificados neste ciclo.
+
