@@ -3223,3 +3223,10 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - `[EV]` Branch `chore/security-deps-20261228` (base `origin/dev@c164ec74c`): advisories primários confirmados em rustsec.org (RUSTSEC-2026-0382 patched >=0.103.16; RUSTSEC-2026-0594 patched >=0.18.3); `cargo update -p rustls-webpki -p cookie` → `0.103.17` e `0.18.4`; isenções `cargo-vet` atualizadas.
 - `[EV]` Validação local: `cargo check --locked --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (0 failed), `cargo vet --locked` (430 exempted), `cargo deny check bans licenses sources` e scripts CI PASS.
 - `[NV]` CI/ACR remotos no head do PR; PostgreSQL ≥18.7/Node 22.24 em produção e demais crates fora dos advisories não verificados neste ciclo.
+
+## Estado verificado — 2026-12-28 (bug tasks-page-layout)
+
+- `[EV]` Bug reportado pelo operador (captura `/tasks` com painel de criação e quadro lado a lado; colunas cortadas) reproduzido em `tests/e2e/tasks-layout.e2e.ts` no `adadb4b16`: `boardScrollWidth=1008` vs `boardClientWidth=507` (E2E RED) e captura `01-tasks-antes.png` 1400×900.
+- `[EV]` Fix `fix/tasks-page-layout` (commits `b730ba33f`, `0305b6729`, `fffa30e5c`): criação vira faixa compacta acima do quadro; quadro em largura total com 3 colunas flexíveis (`min-w-[260px] flex-1 basis-0`) e scroll horizontal interno em telas estreitas; cartões/cabeçalho com wrap e truncamento acessível. Validação local: E2E pós-fix `2 passed` (1400 e 900, axe sem achados, captura `02-tasks-depois.png`), svelte-check 0 erros, eslint/prettier rc 0, build adapter-node, Vitest server 39/203.
+- `[NV]` CI/ACR remotos do PR da branch e suíte E2E completa no CI; PR #996 (`dev → main`) continua com required `ci-gate`/`rust-gate` verdes e `e2e-browser` verde, mas os dois `build-and-push` de staging falham no webhook Coolify 404 (Tier 4/SE, pré-existente); merge em `main`/deploy não executados pelo agente.
+
