@@ -19,7 +19,7 @@
         },
         {
           "title": "Supply chain em sync",
-          "text": "Cargo.lock com duas linhas alteradas; isenções cargo-vet alinhadas; check/clippy/test/vet/deny PASS."
+          "text": "Cargo.lock com 2 crates atualizadas + 6 arestas windows-sys; isenções cargo-vet alinhadas; check/clippy/test/vet/deny PASS."
         },
         {
           "title": "Sem código de produto",
