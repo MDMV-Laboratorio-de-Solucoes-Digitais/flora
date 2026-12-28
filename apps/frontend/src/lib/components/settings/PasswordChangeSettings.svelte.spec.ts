@@ -29,9 +29,9 @@ function changeCalls(spy: FetchSpy): Array<[unknown, RequestInit?]> {
 	return spy.mock.calls.filter(([url]) => String(url).includes(CHANGE_PATH));
 }
 
-async function fillForm(current: string, next: string, confirm: string) {
-	await page.getByPlaceholder(t['auth.changePassword.currentPassword']).fill(current);
-	await page.getByPlaceholder(t['auth.changePassword.newPasswordPlaceholder']).fill(next);
+async function fillForm(confirm: string = NEXT) {
+	await page.getByPlaceholder(t['auth.changePassword.currentPassword']).fill(CURRENT);
+	await page.getByPlaceholder(t['auth.changePassword.newPasswordPlaceholder']).fill(NEXT);
 	await page.getByPlaceholder(t['auth.changePassword.confirmPasswordPlaceholder']).fill(confirm);
 }
 
@@ -70,7 +70,7 @@ describe('PasswordChangeSettings — troca voluntária em settings (spec 194)', 
 		const spy = stubFetch(() => Response.json({}, { status: 401 }));
 		authState.login('jwt-teste', { id: 'user-teste' }, 'org-teste', false, 'password');
 		render(PasswordChangeSettings);
-		await fillForm(CURRENT, NEXT, 'SenhaOutra@123456');
+		await fillForm('SenhaOutra@123456');
 		await submit();
 
 		await expect.element(page.getByText(t['error.changePasswordMismatch'])).toBeInTheDocument();
@@ -79,9 +79,9 @@ describe('PasswordChangeSettings — troca voluntária em settings (spec 194)', 
 
 	it('troca com sucesso confirma na página, limpa campos e chama o endpoint com Bearer', async () => {
 		const spy = stubFetch((url) => {
-			if (url.includes(CHANGE_PATH))
-				return Response.json({ must_change_password: false }, { status: 200 });
-			return Response.json({}, { status: 200 });
+			return Response.json(url.includes(CHANGE_PATH) ? { must_change_password: false } : {}, {
+				status: 200
+			});
 		});
 		authState.login('jwt-teste', { id: 'user-teste' }, 'org-teste', false, 'password');
 		authState.hasPendingPasswordChange = false;
@@ -89,7 +89,7 @@ describe('PasswordChangeSettings — troca voluntária em settings (spec 194)', 
 		await expect
 			.element(page.getByRole('heading', { name: t['settings.password.title'], exact: true }))
 			.toBeInTheDocument();
-		await fillForm(CURRENT, NEXT, NEXT);
+		await fillForm();
 		await submit();
 
 		await expect.element(page.getByText(t['settings.passwordChanged'])).toBeInTheDocument();
@@ -108,13 +108,13 @@ describe('PasswordChangeSettings — troca voluntária em settings (spec 194)', 
 
 	it('401 de sessão (texto puro do extractor) encerra a sessão local e volta ao login expirado', async () => {
 		stubFetch((url) => {
-			if (url.includes(CHANGE_PATH))
-				return new Response('Invalid or expired session', { status: 401 });
-			return Response.json({}, { status: 200 });
+			return url.includes(CHANGE_PATH)
+				? new Response('Invalid or expired session', { status: 401 })
+				: Response.json({}, { status: 200 });
 		});
 		authState.login('jwt-teste', { id: 'user-teste' }, 'org-teste', false, 'password');
 		render(PasswordChangeSettings);
-		await fillForm(CURRENT, NEXT, NEXT);
+		await fillForm();
 		await submit();
 
 		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/login?error=session_expired'));
@@ -124,13 +124,14 @@ describe('PasswordChangeSettings — troca voluntária em settings (spec 194)', 
 
 	it('com revoked_sessions na resposta, a confirmação exibe a contagem', async () => {
 		stubFetch((url) => {
-			if (url.includes(CHANGE_PATH))
-				return Response.json({ must_change_password: false, revoked_sessions: 2 }, { status: 200 });
-			return Response.json({}, { status: 200 });
+			return Response.json(
+				url.includes(CHANGE_PATH) ? { must_change_password: false, revoked_sessions: 2 } : {},
+				{ status: 200 }
+			);
 		});
 		authState.login('jwt-teste', { id: 'user-teste' }, 'org-teste', false, 'password');
 		render(PasswordChangeSettings);
-		await fillForm(CURRENT, NEXT, NEXT);
+		await fillForm();
 		await submit();
 
 		await expect
