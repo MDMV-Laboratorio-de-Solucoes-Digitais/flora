@@ -117,6 +117,7 @@ async function fetchJsonWithTimeout(
 	externalSignal.addEventListener('abort', onExternalAbort, { once: true });
 	const abortError = () => (hasTimedOut ? new UpstreamTimeoutError() : new RequestAbortedError());
 	try {
+		if (externalSignal.aborted) throw new RequestAbortedError();
 		const response = await raceWithAbort(
 			fetch(url, { ...init, signal: controller.signal }),
 			controller.signal,
