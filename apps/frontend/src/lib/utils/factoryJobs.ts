@@ -58,6 +58,7 @@ export const CHECKLIST_RESULT_LABELS: Readonly<Record<ChecklistResult, Translati
 };
 
 export const FACTORY_MEDIA_NA_LINE = 'N/A — sem superfície de usuário';
+export const NA_ALLOWED_CHECKLIST_IDS: ReadonlySet<string> = new Set(['media', 'mdmv-identity']);
 
 export type FactoryViewMode = 'table' | 'board';
 
@@ -110,7 +111,11 @@ export function isItemStale(item: FactoryJobItem): boolean {
 export function isChecklistApprovable(checklist: readonly FactoryChecklistCriterion[]): boolean {
 	return (
 		checklist.length > 0 &&
-		checklist.every((criterion) => criterion.result === 'pass' || criterion.result === 'na')
+		checklist.every(
+			(criterion) =>
+				criterion.result === 'pass' ||
+				(criterion.result === 'na' && NA_ALLOWED_CHECKLIST_IDS.has(criterion.id))
+		)
 	);
 }
 
