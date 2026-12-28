@@ -80,10 +80,7 @@ function readStoredSetting(storage: ThemeStorageLike | null): string | null {
 }
 
 export function parseThemePreference(value: string | null | undefined): ThemePreference | null {
-	if (value === 'light' || value === 'dark') {
-		return value;
-	}
-	return null;
+	return value === 'light' || value === 'dark' ? value : null;
 }
 
 const THEME_SETTINGS = new Set<ThemeSetting>(['light', 'dark', 'system']);
@@ -188,8 +185,5 @@ export function applyThemeSetting(
 
 /** Returns the media query to track for live OS following, or null when unavailable. */
 export function resolveMediaQuery(options?: ThemeEnvironmentOptions): ThemeMediaQueryLike | null {
-	if (options?.mediaQuery === undefined) {
-		return getDefaultMediaQuery();
-	}
-	return options.mediaQuery;
+	return options?.mediaQuery === undefined ? getDefaultMediaQuery() : options.mediaQuery;
 }
