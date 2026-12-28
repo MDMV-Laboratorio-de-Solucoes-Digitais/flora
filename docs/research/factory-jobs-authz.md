@@ -48,3 +48,13 @@ chama a rota same-origin `/api/factory-jobs`; nunca fala com o hub diretamente.
 - O endpointhub ainda pode não estar implantado no ambiente do operador
   (`[NV]`); a rota responde 503 explícito e a UI oferece retry, nunca uma fila
   vazia enganosa.
+
+
+## Atualização 2026-12-28 (spec 230)
+
+A rota `/api/factory-jobs` e a entrada da sidebar passam a exigir a permissão
+granular `factory:read` (ou `*`). `org:admin` sozinho deixa de conceder acesso;
+a migração `20261228000001_factory_read_permission.sql` faz backfill da
+permissão nos papéis builtin `Admin` existentes e `dev-seed.sql` já a inclui.
+Assim um papel dedicado pode receber `factory:read` sem receber administração
+total da organização.

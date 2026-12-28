@@ -1,0 +1,57 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança e blast radius",
+  "subtitle": "Rust core + migration + seed + frontend/proxy/tests; sem schema novo",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Áreas afetadas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivos",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "RBAC core",
+          "flora-core/src/models/role.rs, services/rbac_service.rs",
+          "baixo — enum e papel default"
+        ],
+        [
+          "Migração/seed",
+          "migrations/sql/20261228000001_factory_read_permission.sql, dev-seed.sql",
+          "baixo/médio — backfill JSONB idempotente"
+        ],
+        [
+          "Proxy/authz",
+          "apps/frontend/src/routes/api/factory-jobs/+server.ts",
+          "médio — nega org:admin isolado"
+        ],
+        [
+          "UI/i18n",
+          "permissions.ts, roles.ts, (app)/+layout.svelte, i18n/pt-BR.ts",
+          "baixo — gate de link e opção no editor"
+        ],
+        [
+          "Testes",
+          "flora-tests/contract/rbac.rs, tests/unit/*, tests/e2e/factory-read-permission.e2e.ts",
+          "baixo"
+        ],
+        [
+          "Docs/mídia",
+          "specs/230*, .specify/{validations,releases}/230*, docs/media/230*, STATE/ROADMAP/OBJETIVO",
+          "baixo"
+        ]
+      ]
+    },
+    {
+      "heading": "Blast radius",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "Mudança intencional de acesso",
+      "text": "Papéis customizados que tinham apenas org:admin perdem acesso à fábrica até receberem factory:read. Admin builtin é preservado pelo backfill/seed e wildcard * continua aceito. Nenhum dado é apagado; migration é aditiva."
+    }
+  ]
+}

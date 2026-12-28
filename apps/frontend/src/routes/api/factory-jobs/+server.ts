@@ -154,7 +154,7 @@ function upstreamFailureResponse(error: unknown): Response {
 function hasFactoryPermission(rawBody: unknown): boolean {
 	if (!isRecord(rawBody)) return false;
 	const permissions = normalizePermissions(rawBody.permissions);
-	return permissions.includes('*') || permissions.includes('org:admin');
+	return permissions.includes('*') || permissions.includes('factory:read');
 }
 
 export async function GET({ request }: FactoryRouteEvent): Promise<Response> {

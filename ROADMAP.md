@@ -819,3 +819,9 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 - `[EV]` `dev@bf2d8f2ac`: PRs #992 (deps/segurança/imagem), #993 (docs/estado) e #994 (feature 229 tela de jobs da fábrica) mergeados com required checks verdes nos heads exatos; worktrees herdadas (deps, docs, 229) drenadas; 0 PRs de dev abertos antes desta promoção.
 - `[EV]` Gates: `npm audit` 0; Vitest server 38/201 (201 testes); client MediaPreview 1/1; E2E+axe 1 passed/4 auditorias sem achados; `cargo check --locked`; `cargo vet` 430 exempted; Docker `deps-v2` HTTP 200; scripts CI PASS.
 - `[NV]` Promoção `dev → main` (PR próprio após o merge do kit documental em dev) e deploy são humano/SWE-gated; hub `factory-jobs/1` real e observação pós-deploy permanecem `[NV]` até ação do SWE/operador.
+
+## Estado verificado — 2026-12-28 (spec 230: permissão granular `factory:read`)
+
+- `[EV]` Follow-up NC-3 da spec 229 entregue em branch própria: `factory:read` granular em Rust/DB/seed/TS/UI/proxy com backfill idempotente do Admin builtin; `org:admin` isolado deixa de acessar `/factory` e `/api/factory-jobs`.
+- `[EV]` Testes locais: Rust workspace + clippy/fmt, DB contract RBAC 7/7, migração local idempotente, Vitest server 203/203, svelte-check/build, Playwright 2 cenários + 2 capturas 1400×900, scripts CI e `cargo deny` verdes.
+- `[NV]` CI/ACR no head do PR; PR #996 `dev → main` e deploy continuam pendentes de ação do SWE (Tier 4). PostgreSQL local 18.3 vs recomendação ≥18.7 em produção segue como follow-up operacional.
