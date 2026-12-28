@@ -47,7 +47,7 @@
         [
           "7",
           "docker build + smoke /login",
-          "HTTP 200; runtime sem npm/vite/ws/tar"
+          "HTTP 200; runtime sem npm/yarn/corepack, node_modules/tar ausente (/bin/tar busybox permanece), 14 pacotes prod"
         ],
         [
           "8",
