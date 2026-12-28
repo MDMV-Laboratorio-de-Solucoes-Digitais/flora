@@ -7,7 +7,7 @@
 | # | Ação | Esperado | Superfície |
 |---|---|---|---|
 | 1 | Confirmar advisories nas fontes primárias (rustsec.org) | RUSTSEC-2026-0382 patched >=0.103.16; RUSTSEC-2026-0594 patched >=0.18.3 | web primária |
-| 2 | `cargo update -p rustls-webpki -p cookie` | 0.103.15→0.103.17; 0.18.2→0.18.4; somente 2 linhas de lock | Cargo.lock |
+| 2 | `cargo update -p rustls-webpki -p cookie` | 0.103.15→0.103.17; 0.18.2→0.18.4; lock +10/−10 = 2 crates (versão/checksum) + 6 arestas windows-sys 0.52.0→0.61.2 | Cargo.lock |
 | 3 | Atualizar `supply-chain/config.toml` | isenções com as versões novas; `cargo vet --locked` 430 exempted | cargo-vet |
 | 4 | `cargo check --locked --workspace` | rc 0 | Rust build |
 | 5 | `cargo clippy --workspace --all-targets -- -D warnings` | rc 0 | Rust lint |
