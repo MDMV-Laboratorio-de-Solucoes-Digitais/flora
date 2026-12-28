@@ -8,14 +8,11 @@
 export function withImportAssignee(items: unknown[], assigneeId: string): unknown[] {
 	if (!assigneeId) return items;
 	return items.map((item) => {
-		if (
-			item !== null &&
+		return item !== null &&
 			typeof item === 'object' &&
 			!Array.isArray(item) &&
 			!('assignee_id' in item)
-		) {
-			return { ...(item as Record<string, unknown>), assignee_id: assigneeId };
-		}
-		return item;
+			? { ...(item as Record<string, unknown>), assignee_id: assigneeId }
+			: item;
 	});
 }
