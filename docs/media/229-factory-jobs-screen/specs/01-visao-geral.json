@@ -1,0 +1,56 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Tela de jobs da fábrica no Flora",
+  "subtitle": "Visão read-only das quatro filas da mdmv-dark-factory com checklist, formatos e mídia acessível",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Quatro filas + risco/idade",
+          "text": "Em andamento, aguardando aprovação, atenção do SWE e prontos para entrega; ordenação determinística risco → idade → id; desconhecido/stale nunca aparece verde."
+        },
+        {
+          "title": "Checklist do ESTADO FINAL ACEITÁVEL",
+          "text": "pass/fail/unknown/na com âncora por critério e N/A explícito; item só é apto com todos pass ou na."
+        },
+        {
+          "title": "Tabela e quadro com URL",
+          "text": "Tabela é o padrão; quadro mostra WIP por fila; filtros, formato, página e item selecionado persistidos na query string."
+        },
+        {
+          "title": "Proxy server-side + mídia",
+          "text": "Rota /api/factory-jobs valida sessão/permissão e chama o hub com token só no servidor; prévia de mídia em diálogo acessível."
+        }
+      ]
+    },
+    {
+      "heading": "Contrato consumido",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Endpoint",
+          "value": "GET /factory/jobs → factory-jobs/1 (mockado por fixtures no desenvolvimento; hub real [NV])"
+        },
+        {
+          "key": "Authz",
+          "value": "Bearer Flora validado em /api/v1/roles/me; exige org:admin ou *"
+        },
+        {
+          "key": "Fora do escopo",
+          "value": "Escrita/aprovação, DAG/timeline, SSE/WebSocket, mudanças no hub"
+        }
+      ]
+    },
+    {
+      "heading": "Leitura para revisor",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Menos CLI na triagem",
+      "text": "O operador vê os jobs e o checklist em uma tela só, com erros explícitos e retry quando o hub está indisponível."
+    }
+  ]
+}
