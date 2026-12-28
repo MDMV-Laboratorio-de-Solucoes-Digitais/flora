@@ -230,7 +230,7 @@
 						<Files class="h-4 w-4 {isSidebarOpen ? 'mr-2' : ''}" />
 						{#if isSidebarOpen}<span>{t['nav.files']}</span>{/if}
 					</Button>
-					{#if permissionStore.has('org:admin')}
+					{#if permissionStore.has('factory:read')}
 						<Button
 							variant="ghost"
 							class="w-full justify-start {isSidebarOpen ? 'px-3' : 'justify-center px-0'}"
