@@ -29,7 +29,8 @@ export const ROLE_PERMISSION_OPTIONS: readonly string[] = [
 	'role:write',
 	'member:read',
 	'member:invite',
-	'member:remove'
+	'member:remove',
+	'factory:read'
 ];
 
 export interface ApiRole {
