@@ -154,6 +154,18 @@ describe('GET /api/factory-jobs', () => {
 		expect(await timeout.json()).toEqual({ error: 'factory_timeout' });
 	});
 
+	it('times out while reading a slow upstream body', async () => {
+		process.env.FLORA_FACTORY__TIMEOUT_MS = '10';
+		mockFetch((url) => {
+			if (url.endsWith('/api/v1/roles/me')) return jsonResponse({ permissions: ['org:admin'] });
+			const slow = { ok: true, status: 200, text: () => new Promise<string>(() => {}) };
+			return slow as unknown as Response;
+		});
+		const response = await GET(requestWithToken('user-token'));
+		expect(response.status).toBe(504);
+		expect(await response.json()).toEqual({ error: 'factory_timeout' });
+	});
+
 	it('maps hub errors and invalid payloads without echoing upstream bodies', async () => {
 		mockFetch((url) => {
 			return url.endsWith('/api/v1/roles/me')
