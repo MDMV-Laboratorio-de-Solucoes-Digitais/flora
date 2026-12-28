@@ -1,0 +1,45 @@
+{
+  "slug": "05-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Checagens documentais e de integridade de gates",
+  "density": "compact",
+  "footer": "Flora Workspace · auditoria de estado 2026-12-21 · docs only",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "git diff --check",
+          "RC 0"
+        ],
+        [
+          "2",
+          "grep -n 'ready == 16' flora-api/src/main.rs",
+          "contagem confere"
+        ],
+        [
+          "3",
+          "grep -n screenshots AGENTS.md",
+          "pasta curada citada"
+        ],
+        [
+          "4",
+          "check_ci_path_policy.py / check_gate_integrity.py",
+          "PASS"
+        ],
+        [
+          "5",
+          "CI remoto no head",
+          "ci-gate/rust-gate verdes"
+        ]
+      ]
+    }
+  ]
+}
