@@ -28,7 +28,7 @@
       "kind": "callout",
       "tone": "info",
       "title": "Docs puro",
-      "text": "Rollback é reverter os três arquivos; nenhum efeito em runtime, CI, dados ou deploy."
+      "text": "Rollback é reverter os 3 arquivos de documentação e remover os artefatos do kit/validação; nenhum efeito em runtime, CI, dados ou deploy."
     }
   ]
 }
