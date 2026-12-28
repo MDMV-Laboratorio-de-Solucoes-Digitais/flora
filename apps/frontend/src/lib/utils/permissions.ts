@@ -26,7 +26,8 @@ export type Permission =
 	| 'role:write'
 	| 'member:read'
 	| 'member:invite'
-	| 'member:remove';
+	| 'member:remove'
+	| 'factory:read';
 
 /**
  * Legacy PascalCase aliases from the seed dataset. The API canonicalizes
@@ -60,7 +61,8 @@ const LEGACY_ALIASES = new Map<string, Permission>([
 	['RoleWrite', 'role:write'],
 	['MemberRead', 'member:read'],
 	['MemberInvite', 'member:invite'],
-	['MemberRemove', 'member:remove']
+	['MemberRemove', 'member:remove'],
+	['FactoryRead', 'factory:read']
 ]);
 
 export interface ApiMyPermissions {
