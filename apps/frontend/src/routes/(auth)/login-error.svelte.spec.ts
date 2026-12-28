@@ -120,8 +120,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('mostra mensagem genérica em pt-BR para credenciais inválidas', async () => {
 		stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(false);
-			return jsonResponse({ error: 'invalid_credentials', message: 'Invalid credentials' }, 401);
+			return url.includes(STATUS_PATH)
+				? statusResponse(false)
+				: jsonResponse({ error: 'invalid_credentials', message: 'Invalid credentials' }, 401);
 		});
 
 		render(LoginPage);
@@ -138,8 +139,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('exibe a mensagem de sessão expirada via ?error=session_expired', async () => {
 		stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(false);
-			return jsonResponse({}, 200);
+			return url.includes(STATUS_PATH) ? statusResponse(false) : jsonResponse({}, 200);
 		});
 		history.pushState({}, '', '/login?error=session_expired');
 		try {
@@ -152,8 +152,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('mostra mensagem pt-BR quando o provedor OIDC falha', async () => {
 		stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(false);
-			return jsonResponse({ error: 'oidc_error' }, 400);
+			return url.includes(STATUS_PATH)
+				? statusResponse(false)
+				: jsonResponse({ error: 'oidc_error' }, 400);
 		});
 
 		render(LoginPage);
@@ -166,8 +167,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('explica a limitação de tentativas em pt-BR', async () => {
 		stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(false);
-			return jsonResponse({ error: 'rate_limited' }, 429);
+			return url.includes(STATUS_PATH)
+				? statusResponse(false)
+				: jsonResponse({ error: 'rate_limited' }, 429);
 		});
 
 		render(LoginPage);
@@ -230,8 +232,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('mostra conflito em pt-BR quando o workspace já existe', async () => {
 		const fetchSpy = stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(true);
-			return jsonResponse({ error: 'conflict', message: 'bootstrap already completed' }, 409);
+			return url.includes(STATUS_PATH)
+				? statusResponse(true)
+				: jsonResponse({ error: 'conflict', message: 'bootstrap already completed' }, 409);
 		});
 
 		render(LoginPage);
@@ -251,8 +254,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('explica em pt-BR a senha inválida do administrador', async () => {
 		stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(true);
-			return jsonResponse({ error: 'validation', field: 'admin_password' }, 422);
+			return url.includes(STATUS_PATH)
+				? statusResponse(true)
+				: jsonResponse({ error: 'validation', field: 'admin_password' }, 422);
 		});
 
 		render(LoginPage);
@@ -266,8 +270,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('mostra o formulário de primeira configuração quando a instalação está vazia', async () => {
 		const fetchSpy = stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(true);
-			return jsonResponse({}, 200);
+			return url.includes(STATUS_PATH) ? statusResponse(true) : jsonResponse({}, 200);
 		});
 
 		render(LoginPage);
@@ -284,8 +287,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 
 	it('oculta o formulário de configuração quando a instalação já foi configurada', async () => {
 		const fetchSpy = stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(false);
-			return jsonResponse({}, 200);
+			return url.includes(STATUS_PATH) ? statusResponse(false) : jsonResponse({}, 200);
 		});
 
 		render(LoginPage);
@@ -300,8 +302,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		'oculta o formulário quando o status responde %i (fail closed)',
 		async (status) => {
 			const fetchSpy = stubFetch((url) => {
-				if (url.includes(STATUS_PATH)) return jsonResponse({ error: 'unavailable' }, status);
-				return jsonResponse({}, 200);
+				return url.includes(STATUS_PATH)
+					? jsonResponse({ error: 'unavailable' }, status)
+					: jsonResponse({}, 200);
 			});
 
 			render(LoginPage);
