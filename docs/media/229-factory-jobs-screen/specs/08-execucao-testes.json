@@ -16,33 +16,33 @@
       "rows": [
         [
           "factory tests (server)",
-          "22/22 PASS",
-          "4 arquivos determinísticos"
+          "22/22 PASS — 4 arquivos",
+          "types/utilities/server/table SSR"
         ],
         [
           "suíte server completa",
-          "PASS",
-          "sem regressão"
+          "38 arquivos / 198 testes PASS",
+          "vitest 5.1.2"
         ],
         [
           "client MediaPreview",
-          "PASS",
-          "browser Chromium"
+          "1/1 PASS",
+          "browser Chromium; Escape/alt/legenda"
         ],
         [
           "check/lint/build",
           "PASS",
-          "svelte-check/eslint/adapter-node"
+          "svelte-check 0 erros; eslint/prettier; adapter-node"
         ],
         [
-          "E2E/axe",
-          "[a confirmar]",
-          "execução Playwright"
+          "E2E Playwright + axe",
+          "1 passed; 3 auditorias sem achados",
+          "tabela/quadro/dark WCAG 2.2 AA"
         ],
         [
           "CI remoto",
-          "[NV]",
-          "aguardando PR"
+          "[NV] no momento da escrita",
+          "ci-gate/rust-gate no head do PR"
         ]
       ]
     },
@@ -51,7 +51,7 @@
       "kind": "callout",
       "tone": "info",
       "title": "Evidência real",
-      "text": "Screenshots em .specify/validations/229-factory-jobs-screen/screenshots/ com legenda rota·viewport·comando·commit; axe não reporta violações."
+      "text": "Screenshots reais em .specify/validations/229-factory-jobs-screen/screenshots/ com legenda rota·viewport·comando·commit; axe sem achados em tabela, quadro e dark mode."
     }
   ]
 }
