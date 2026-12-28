@@ -16,12 +16,12 @@
       "rows": [
         [
           "factory tests (server)",
-          "22/22 PASS — 4 arquivos",
-          "types/utilities/server/table SSR"
+          "23/23 PASS — 4 arquivos",
+          "types/utilities/server/table SSR; inclui timeout de corpo lento"
         ],
         [
           "suíte server completa",
-          "38 arquivos / 198 testes PASS",
+          "38 arquivos / 199 testes PASS",
           "vitest 5.1.2"
         ],
         [
@@ -36,8 +36,8 @@
         ],
         [
           "E2E Playwright + axe",
-          "1 passed; 3 auditorias sem achados",
-          "tabela/quadro/dark WCAG 2.2 AA"
+          "1 passed; 4 auditorias sem achados",
+          "tabela/quadro/diálogo/dark WCAG 2.2 AA"
         ],
         [
           "CI remoto",
@@ -51,7 +51,7 @@
       "kind": "callout",
       "tone": "info",
       "title": "Evidência real",
-      "text": "Screenshots reais em .specify/validations/229-factory-jobs-screen/screenshots/ com legenda rota·viewport·comando·commit; axe sem achados em tabela, quadro e dark mode."
+      "text": "Screenshots reais em .specify/validations/229-factory-jobs-screen/screenshots/. E2E intercepta /api/factory-jobs no browser com fixture ok; o proxy real é coberto em factory-jobs-server.test.ts (hub real [NV]). axe sem achados inclusive com o diálogo de mídia aberto."
     }
   ]
 }
