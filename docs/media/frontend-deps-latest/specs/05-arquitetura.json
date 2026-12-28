@@ -15,7 +15,7 @@
         },
         {
           "title": "Builder Docker",
-          "text": "node:22-alpine + npm ci (dev+prod) + npm run build + npm ci --omit=dev --ignore-scripts"
+          "text": "estágio prod-deps (npm ci --omit=dev --ignore-scripts) e builder (npm ci + npm run build) em paralelo; runtime copia build + node_modules prod"
         },
         {
           "title": "Runtime Docker",
@@ -32,7 +32,7 @@
       "kind": "callout",
       "tone": "info",
       "title": "CVE do tar",
-      "text": "O npm embutido no node:22-alpine carrega tar 7.5.22 e outras transitivas; o runtime só executa node via entrypoint, então npm/npx/corepack foram removidos."
+      "text": "O npm embutido no node:22-alpine carrega tar 7.5.22 e outras transitivas; o runtime só executa node via entrypoint, então npm/npx/corepack/yarn e /opt/yarn-v1.22.22 foram removidos."
     }
   ]
 }
