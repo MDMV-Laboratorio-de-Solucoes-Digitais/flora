@@ -1,6 +1,6 @@
 # Test roadmap — promoção dev → main 2026-12-28
 
-**Escopo:** pacote de promoção Tier 4 (`dev → main`) com o kit visual MDMV, os três PRs
+**Escopo:** pacote documental para `dev` preparando a promoção Tier 4 (`dev → main`) com o kit visual MDMV, os três PRs
 mergeados em `dev` (#992 deps/build, #993 docs/estado, #994 tela de jobs da fábrica) e a
 nota de estado do ciclo. O merge em `main` é do SWE e dispara deploy; este PR não o executa.
 
