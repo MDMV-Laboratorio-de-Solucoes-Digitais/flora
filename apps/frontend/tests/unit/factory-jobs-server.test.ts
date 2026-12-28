@@ -154,6 +154,21 @@ describe('GET /api/factory-jobs', () => {
 		expect(await timeout.json()).toEqual({ error: 'factory_timeout' });
 	});
 
+	it('returns 503 without calling upstream when the client request is already aborted', async () => {
+		const fetchMock = mockFetch(() => jsonResponse({}));
+		const controller = new AbortController();
+		controller.abort();
+		const headers = new Headers({ Authorization: 'Bearer user-token' });
+		const response = await GET({
+			request: new Request('http://localhost/api/factory-jobs', {
+				headers,
+				signal: controller.signal
+			})
+		});
+		expect(response.status).toBe(503);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
 	it('times out while reading a slow upstream body', async () => {
 		process.env.FLORA_FACTORY__TIMEOUT_MS = '10';
 		mockFetch((url) => {
