@@ -1,0 +1,56 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda para quem usa",
+  "subtitle": "Linguagem simples para o operador SWE e para o time",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Visão única da fábrica",
+      "text": "O Flora ganha uma tela administrativa para acompanhar os jobs da fábrica, o que está aguardando aprovação e o que exige atenção, sem precisar abrir CLI ou banco."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Trabalho em andamento:",
+          "text": "duas visões (tabela e quadro) com busca, filtros e contagem por fila."
+        },
+        {
+          "title": "Aprovação segura:",
+          "text": "cada item aguardando aprovação mostra os seis critérios do estado final aceitável; falta de mídia/CI bloqueia o rótulo de apto."
+        },
+        {
+          "title": "Mídia acessível:",
+          "text": "prévia de imagem abre por mouse, foco ou toque, com alt text e legenda, e fecha com Escape."
+        },
+        {
+          "title": "Acesso restrito:",
+          "text": "só admin da organização vê; sem sessão válida o servidor responde 401/403 sem consultar o hub."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Modelo/harness",
+          "value": "opencode-go/deepseek-v4.1-flash + subagentes de pesquisa/ACR"
+        },
+        {
+          "key": "Custo",
+          "value": "[NV] o harness não expõe tokens/US$ por sessão"
+        },
+        {
+          "key": "Rollback",
+          "value": "reverter a branch; rota/página/componentes são aditivos"
+        }
+      ]
+    }
+  ]
+}
