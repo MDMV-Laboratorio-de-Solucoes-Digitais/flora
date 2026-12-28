@@ -1,0 +1,49 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — diff mínimo e checks",
+  "subtitle": "3 arquivos, 16 inserções, 2 remoções",
+  "density": "compact",
+  "footer": "Flora Workspace · auditoria de estado 2026-12-21 · docs only",
+  "sections": [
+    {
+      "heading": "Arquivos alterados",
+      "kind": "table",
+      "columns": [
+        "Arquivo",
+        "Mudança"
+      ],
+      "rows": [
+        [
+          "AGENTS.md",
+          "16 SECURITY DEFINER pre-tenant (7 lookups + 2 revokes + 2 password-change + 3 bootstrap + 2 OIDC); screenshots/ curado"
+        ],
+        [
+          "OBJETIVO.md",
+          "bloco ## Estado verificado — 2026-12-21 append-only"
+        ],
+        [
+          "ROADMAP.md",
+          "mesmo bloco append-only de auditoria"
+        ]
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "git diff --check",
+          "text": "RC 0"
+        },
+        {
+          "title": "grep flora-api/src/main.rs",
+          "text": "ready == 16 / cache SECURITY DEFINER presente"
+        },
+        {
+          "title": "Scripts CI",
+          "text": "check_ci_path_policy e check_gate_integrity PASS"
+        }
+      ]
+    }
+  ]
+}
