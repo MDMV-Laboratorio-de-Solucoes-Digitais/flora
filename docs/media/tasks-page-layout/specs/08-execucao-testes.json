@@ -1,0 +1,67 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes",
+  "subtitle": "Resultados observados e lacunas [NV]",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Resultados locais",
+      "kind": "table",
+      "columns": [
+        "Gate",
+        "Resultado",
+        "Evidência"
+      ],
+      "rows": [
+        [
+          "E2E pré-fix",
+          "RED reproduzido",
+          "boardScrollWidth=1008; clientWidth=507; captura 01-tasks-antes.png"
+        ],
+        [
+          "E2E pós-fix",
+          "2 passed (7.5–9.2s)",
+          "3 colunas dentro do board, criação acima, 1400 e 900 sem overflow; 02-tasks-depois.png"
+        ],
+        [
+          "axe WCAG 2.2 AA",
+          "sem achados",
+          "WCAG 2.2 AA em /tasks (layout)"
+        ],
+        [
+          "eslint/prettier",
+          "rc 0",
+          "arquivos alterados + teste"
+        ],
+        [
+          "svelte-check",
+          "0 erros / 1 warning legado",
+          "MemberManager {@const}"
+        ],
+        [
+          "build",
+          "✔ done",
+          "adapter-node"
+        ],
+        [
+          "Vitest server",
+          "39 arquivos / 203 testes PASS",
+          "vitest 5.1.2"
+        ],
+        [
+          "CI remoto / ACR",
+          "[NV] na escrita",
+          "head do PR; babysitter registra"
+        ]
+      ]
+    },
+    {
+      "heading": "Mídia e limites",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Capturas reais",
+      "text": "Screenshots 1400×900 do app em preview real com fixtures de 3 tarefas: 01-tasks-antes.png (base adadb4b16) e 02-tasks-depois.png (fix fffa30e5c). Suíte E2E completa/CI e Safari/iOS permanecem [NV]."
+    }
+  ]
+}
