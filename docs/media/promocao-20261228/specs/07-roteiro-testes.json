@@ -22,7 +22,7 @@
         [
           "2",
           "bun check/lint/test server+client/build",
-          "0 erros; 38/198 server; 41 client + MediaPreview; build OK"
+          "0 erros; 38/201 server; 41 client + MediaPreview 1/1; build OK"
         ],
         [
           "3",
@@ -37,7 +37,7 @@
         [
           "5",
           "Playwright E2E/axe factory",
-          "1 passed; 3 auditorias sem achados"
+          "1 passed; 4 auditorias axe sem achados"
         ],
         [
           "6",
@@ -52,7 +52,7 @@
       "items": [
         {
           "key": "Base",
-          "value": "dev@9c4e0c32b (#992+#993) + #994 feature/229"
+          "value": "dev@bf2d8f2ac (#992 + #993 + #994 mergeados)"
         },
         {
           "key": "Ambiente",
