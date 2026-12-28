@@ -15,13 +15,13 @@ DO_NOT_TRACK=1`. Fixtures em `apps/frontend/tests/fixtures/factory-jobs/`.
 | # | Ação | Resultado esperado | Automatizável? | Superfície |
 |---|---|---|---|---|
 | 1 | `bun install --frozen-lockfile` | lock em sincronia | Sim | CLI |
-| 2 | `bun run test:unit -- --run --project server tests/unit/factory-jobs-types.test.ts tests/unit/factory-jobs-utilities.test.ts tests/unit/factory-jobs-server.test.ts tests/unit/factory-jobs-table.svelte.spec.ts` | parse/fixtures, ordenação, checklist, authz 401/403/200/timeout/erro, SSR | Sim | Vitest server |
+| 2 | `bun run test:unit -- --run --project server tests/unit/factory-jobs-types.test.ts tests/unit/factory-jobs-utilities.test.ts tests/unit/factory-jobs-server.test.ts tests/unit/factory-jobs-table.svelte.spec.ts` | parse/fixtures, ordenação, checklist/na, authz 401/403/200/timeout/erro/corpo lento, SSR | Sim | Vitest server |
 | 3 | `bun run test:unit -- --run --project server` | suíte server completa sem regressão | Sim | Vitest server |
 | 4 | `bun run test:unit -- --run --project client src/lib/components/factory/MediaPreview.svelte.spec.ts` | abre/fecha prévia com Escape e alt/legenda | Sim | Vitest browser |
 | 5 | `bun run check` | 0 erros (svelte-check/TS strict) | Sim | CLI |
 | 6 | `bun run lint` | prettier + eslint PASS | Sim | CLI |
 | 7 | `bun run build` | adapter-node conclui | Sim | build |
-| 8 | E2E `bun run test:e2e -- tests/e2e/factory-jobs-a11y.e2e.ts` | fluxo tabela/quadro/mídia + axe WCAG 2.2 AA light/dark | Sim | Playwright + axe |
+| 8 | E2E `tests/e2e/factory-jobs-a11y.e2e.ts` (API/web reais; `/api/factory-jobs` interceptado com fixture no browser) | fluxo tabela/quadro/mídia + axe WCAG 2.2 AA tabela/quadro/diálogo/dark; proxy real coberto por unitários | Sim | Playwright + axe |
 | 9 | capturas reais do app em dev | `screenshots/` com tabela, quadro e diálogo de mídia; legenda rota·viewport·comando·commit | Semi (script headless) | browser real |
 | 10 | scripts CI (`check_ci_path_policy`, `check_ci_canaries`, `check_gate_integrity`, `check_deploy_workflows`) | PASS | Sim | CLI |
 | 11 | CI remoto no head do PR | `ci-gate` e `rust-gate` verdes | Sim | GitHub Actions |
