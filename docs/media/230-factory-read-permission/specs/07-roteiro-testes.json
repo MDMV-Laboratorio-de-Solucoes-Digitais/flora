@@ -1,0 +1,93 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, pré-condições, passos e superfícies",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "cargo fmt --all -- --check",
+          "PASS"
+        ],
+        [
+          "2",
+          "cargo test -p flora-core models::role",
+          "7 passed (canônico/legado/negativa)"
+        ],
+        [
+          "3",
+          "cargo clippy --workspace --all-targets -- -D warnings",
+          "rc 0"
+        ],
+        [
+          "4",
+          "cargo test --workspace",
+          "0 failed (não-DB)"
+        ],
+        [
+          "5",
+          "psql -1 -f migration (2x)",
+          "UPDATE 1 → UPDATE 0; Admin com factory:read"
+        ],
+        [
+          "6",
+          "DB contract RBAC --ignored --test-threads=1",
+          "7 passed (wildcard 28 + legacy FactoryRead)"
+        ],
+        [
+          "7",
+          "Vitest server suíte completa",
+          "39 arquivos / 203 testes PASS"
+        ],
+        [
+          "8",
+          "svelte-kit sync && svelte-check; prettier; eslint direcionado",
+          "0 erros; lint rc 0"
+        ],
+        [
+          "9",
+          "npm run build",
+          "adapter-node done"
+        ],
+        [
+          "10",
+          "Playwright factory-read-permission.e2e.ts",
+          "setup + 2 cenários; 2 capturas 1400×900"
+        ],
+        [
+          "11",
+          "Scripts CI + cargo deny + CI/ACR remotos",
+          "PASS; ci-gate/rust-gate verdes no head"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Worktree",
+          "value": ".specify/queue/worktrees/230-factory-read-permission (base origin/dev@c164ec74c)"
+        },
+        {
+          "key": "Dados",
+          "value": "PostgreSQL 18 local com schema/seed; fixtures no browser para /roles/me e /api/factory-jobs"
+        },
+        {
+          "key": "Surfaces",
+          "value": "CLI, Rust unit/DB contract, Vitest server, svelte-check, build, Playwright/browser, screenshots reais, CI remoto"
+        }
+      ]
+    }
+  ]
+}
