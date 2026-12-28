@@ -58,6 +58,18 @@ describe('factory-jobs utilities', () => {
 		const incomplete = stale.items[1];
 		expect(isChecklistApprovable(incomplete.checklist)).toBe(false);
 		expect(isChecklistApprovable([])).toBe(false);
+		expect(
+			isChecklistApprovable([
+				{ id: 'work-complete', label: 'x', result: 'na', anchor: null },
+				{ id: 'media', label: 'y', result: 'na', anchor: null }
+			])
+		).toBe(false);
+		expect(
+			isChecklistApprovable([
+				{ id: 'work-complete', label: 'x', result: 'pass', anchor: null },
+				{ id: 'media', label: 'y', result: 'na', anchor: null }
+			])
+		).toBe(true);
 		const approval = ok.items.find((item) => item.id === 'approve-1');
 		expect(approval && isChecklistApprovable(approval.checklist)).toBe(true);
 		expect(
