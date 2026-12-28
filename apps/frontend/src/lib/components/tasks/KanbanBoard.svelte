@@ -37,10 +37,12 @@
 	function handleDragStart(event: DragEvent, task: BoardTask, fromStatus: string) {
 		draggedId = task.id;
 		draggedFromStatus = fromStatus;
-		if (event.dataTransfer) {
-			event.dataTransfer.effectAllowed = 'move';
-			event.dataTransfer.setData('text/plain', task.id);
+		if (!event.dataTransfer) {
+			return;
 		}
+
+		event.dataTransfer.effectAllowed = 'move';
+		event.dataTransfer.setData('text/plain', task.id);
 	}
 
 	function handleDragOver(event: DragEvent) {
@@ -125,9 +127,9 @@
 		>
 			<div class="mb-3 flex items-center justify-between px-1">
 				<h3 class="font-semibold">{col.title}</h3>
-				<span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-					>{col.items.length}</span
-				>
+				<span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+					{col.items.length}
+				</span>
 			</div>
 
 			<div class="flex min-h-[150px] flex-1 flex-col gap-2 overflow-y-auto">
