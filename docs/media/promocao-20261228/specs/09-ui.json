@@ -1,0 +1,54 @@
+{
+  "slug": "09-ui",
+  "title": "Capturas reais — antes/depois e telas",
+  "subtitle": "Screenshots versionadas em .specify/validations/229-factory-jobs-screen/screenshots/",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Telas",
+      "kind": "table",
+      "columns": [
+        "Tela",
+        "Arquivo",
+        "Caption"
+      ],
+      "rows": [
+        [
+          "Antes (sidebar sem Fábrica)",
+          "00-antes-sidebar.png",
+          "/tasks (build dev) · 1400x900 · node build/index.js + Playwright headless · ac75a4554"
+        ],
+        [
+          "Tabela padrão",
+          "01-factory-table.png",
+          "/factory · 1400x900 · node build/index.js + Playwright headless · ac75a4554"
+        ],
+        [
+          "Quadro WIP",
+          "02-factory-board.png",
+          "/factory?view=board · 1400x900 · idem"
+        ],
+        [
+          "Diálogo de mídia",
+          "03-factory-media-dialog.png",
+          "/factory (diálogo) · 1400x900 · idem"
+        ]
+      ]
+    },
+    {
+      "heading": "Identidade e a11y",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Marca",
+          "text": "Logo MDMV colorida e paleta #0077B6/#F77F00 em todo o kit e capturas dentro do app."
+        },
+        {
+          "title": "WCAG 2.2 AA",
+          "text": "axe sem achados em tabela/quadro/dark; alvos ≥24px; textos e alt/legenda; sem cor isolada."
+        }
+      ]
+    }
+  ]
+}
