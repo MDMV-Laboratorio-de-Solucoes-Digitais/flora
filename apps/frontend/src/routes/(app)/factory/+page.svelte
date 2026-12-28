@@ -58,7 +58,9 @@
 			if (error.status === 502) return t['factory.errorInvalidResponse'];
 			return t['factory.errorUnavailable'];
 		}
-		return error instanceof FactoryJobsParseError ? t['factory.errorInvalidResponse'] : t['factory.errorUnavailable'];
+		return error instanceof FactoryJobsParseError
+			? t['factory.errorInvalidResponse']
+			: t['factory.errorUnavailable'];
 	}
 
 	async function load() {
@@ -83,10 +85,7 @@
 			next.page = 1;
 		}
 		const queryString = serializeFactoryView(next);
-		void goto(`/factory${queryString ? `?${queryString}` : ''}`, {
-			replaceState: true,
-			keepFocus: true
-		});
+		void goto(`/factory${queryString ? `?${queryString}` : ''}`, { replaceState: true });
 	}
 
 	$effect(() => {
