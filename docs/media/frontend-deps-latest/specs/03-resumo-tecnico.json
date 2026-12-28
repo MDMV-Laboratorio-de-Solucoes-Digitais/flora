@@ -47,7 +47,7 @@
         [
           "Docker runtime",
           "node_modules completo + npm",
-          "npm ci --omit=dev + node sem npm/corepack"
+          "npm ci --omit=dev + node sem npm/corepack/yarn"
         ]
       ]
     },
