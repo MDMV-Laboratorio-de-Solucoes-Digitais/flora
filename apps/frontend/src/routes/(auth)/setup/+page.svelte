@@ -56,6 +56,12 @@
 
 	const TOTAL_STEPS = 3;
 
+	const FIELD_INPUT_IDS: Record<FieldId, string> = {
+		organizationName: 'setupOrganizationName',
+		adminEmail: 'setupAdminEmail',
+		adminPassword: 'setupAdminPassword'
+	};
+
 	const STEP_TITLE_KEYS: Record<Step, TranslationKey> = {
 		1: 'setup.step1.title',
 		2: 'setup.step2.title',
@@ -149,6 +155,11 @@
 	async function focusErrorSummary(): Promise<void> {
 		await tick();
 		errorSummaryElement?.focus();
+	}
+
+	async function focusField(field: FieldId): Promise<void> {
+		await tick();
+		document.querySelector<HTMLElement>(`#${FIELD_INPUT_IDS[field]}`)?.focus();
 	}
 
 	async function loadDiscovery(): Promise<void> {
@@ -438,7 +449,14 @@
 												{#if error.field === 'confirmSaved'}
 													<span>{t[error.messageKey]}</span>
 												{:else}
-													<a href={`#setup-${error.field}`} class="underline underline-offset-2">
+													<a
+														href={`#${FIELD_INPUT_IDS[error.field as FieldId]}`}
+														class="inline-flex min-h-6 items-center underline underline-offset-2"
+														onclick={(event) => {
+															event.preventDefault();
+															void focusField(error.field as FieldId);
+														}}
+													>
 														{t[error.messageKey]}
 													</a>
 												{/if}
@@ -549,12 +567,15 @@
 										bind:checked={hasConfirmedBootstrapSave}
 										class="size-4 rounded border-input accent-primary"
 										aria-invalid={confirmSavedError ? 'true' : undefined}
+										aria-describedby={confirmSavedError ? 'setup-confirmSaved-error' : undefined}
 									/>
 									<span>{t['bootstrap.confirmSavedPassword']}</span>
 								</label>
 							{/if}
 							{#if confirmSavedError}
-								<p class="text-xs text-destructive">{confirmSavedError}</p>
+								<p id="setup-confirmSaved-error" class="text-xs text-destructive">
+									{confirmSavedError}
+								</p>
 							{/if}
 						</CardContent>
 						<CardFooter class="flex flex-wrap gap-2">
