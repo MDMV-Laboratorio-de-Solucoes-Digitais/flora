@@ -154,6 +154,36 @@ test.describe('first-run setup wizard', () => {
 		await expect(page.getByRole('heading', { name: t['tasks.title'], level: 1 })).toBeVisible();
 	});
 
+	test('validation error summary links focus fields, meet target size and are axe clean', async ({
+		page
+	}) => {
+		await mockSetupApi(page);
+		await page.goto('/setup');
+		await expect(
+			page.getByRole('heading', { name: t['setup.step1.title'], level: 1 })
+		).toBeVisible();
+		await page.getByRole('button', { name: t['setup.step1.continue'] }).click();
+		await expect(
+			page.getByRole('heading', { name: t['setup.step2.title'], level: 1 })
+		).toBeVisible();
+		await page.getByPlaceholder(t['auth.setup.workspacePlaceholder']).fill('');
+		await page.getByPlaceholder(t['auth.setup.adminEmailPlaceholder']).fill('sem-arroba');
+		await page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']).fill('curta');
+		await page.getByRole('button', { name: t['setup.step2.review'] }).click();
+		await expect(page.getByText(t['setup.errorSummaryTitle'])).toBeVisible();
+
+		const emailLink = page.locator('a[href="#setupAdminEmail"]');
+		const box = await emailLink.boundingBox();
+		expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
+		await emailLink.click();
+		await expect(page.locator('#setupAdminEmail')).toBeFocused();
+
+		const axe = await new AxeBuilder({ page }).withTags([...WCAG_22_AA_TAGS]).analyze();
+		const audit = summarizeWcagAudit('/setup (erro de validação)', axe.violations);
+		process.stdout.write(`${audit.summary}\n`);
+		expect(audit.findings, audit.summary).toEqual([]);
+	});
+
 	test('already-configured installation redirects to login', async ({ page }) => {
 		await mockSetupApi(page, { discoveryStatus: 410 });
 		await page.goto('/setup');
