@@ -69,10 +69,12 @@ async function gotoTasks(page: Page): Promise<void> {
 // O limiter geral mono-IP da suíte (100 req/60s) pode responder 429 no refresh
 // automático que o import dispara depois de criar as tarefas: o toast de
 // sucesso aparece, mas a lista fica stale até a janela reabrir. A importação
-// em si já concluiu no servidor; recarrega/aguarda até o quadro renderizar a
-// tarefa, mantendo a asserção de que ela aparece na UI (sem afrouxar nada).
+// em si já concluiu no servidor; espera e recarrega a rota atual (/tasks) até
+// o quadro renderizar a tarefa, com teto de ~75s para caber no timeout do
+// teste e mantendo a asserção final de que ela aparece na UI (sem afrouxar).
 async function expectTaskTitleVisible(page: Page, title: string): Promise<void> {
-	for (let attempt = 0; attempt < 12; attempt += 1) {
+	const deadline = Date.now() + 75_000;
+	for (let attempt = 0; attempt < 12 && Date.now() < deadline; attempt += 1) {
 		try {
 			await expect(page.getByText(title)).toBeVisible({ timeout: 3000 });
 			return;
