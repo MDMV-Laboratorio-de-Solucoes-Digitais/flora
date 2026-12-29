@@ -8,4 +8,4 @@
   - **Prova local:** arquivo isolado `4 passed (32,7 s)`; testes 14–16 passaram sob o limiter nas 2 execuções da suíte completa local; `bun run check` 0 erros; prettier ok; eslint do arquivo rc 0.
 - **Fora do escopo:** rate limiter (`rate_limit.rs`), backend/import, UI, `withImportAssignee`, `gotoTasks`, seed-flow local lento e `build-and-push` (webhook Coolify 404, Tier 4/SE).
 - **Rollback:** reverter o commit único do teste; nenhum estado persistido, schema ou dependência envolvidos.
-- **Comunicação:** PR didático em `dev` com kit MDMV (`docs/media/e2e-import-json-assignee/`, 9 páginas 1400×900; `ui = na` + linha exata `N/A — sem superfície de usuário`), nota append-only em `STATE.md`/`ROADMAP.md`/`OBJETIVO.md`, triade CI+roteiro+ACR, merge em `dev` e re-babysit de `#996` (nunca mesclar `main`).
+- **Comunicação:** PR didático em `dev` com kit MDMV (`docs/media/e2e-import-json-assignee/`, 8 páginas 1400×900; `ui = na` no manifesto e linha exata `N/A — sem superfície de usuário` no corpo do PR), nota append-only em `STATE.md`/`ROADMAP.md`/`OBJETIVO.md`, triade CI+roteiro+ACR, merge em `dev` e re-babysit de `#996` (nunca mesclar `main`).
