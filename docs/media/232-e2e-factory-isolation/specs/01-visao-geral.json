@@ -1,0 +1,56 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Isolamento do E2E de permissão da fábrica",
+  "subtitle": "Fixtures no browser para o spec 230 sem consumir o rate limit da API compartilhada",
+  "density": "compact",
+  "footer": "Flora Workspace · 232-e2e-factory-isolation · 2026-12-28",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Zero requests extras à API",
+          "text": "O spec intercepta todo `**/api/**` no browser: `/api/v1/roles/me` e `/api/factory-jobs` com fixtures e demais endpoints com `{}`."
+        },
+        {
+          "title": "Suíte E2E de volta ao verde",
+          "text": "Evita o 429 no `seed-flow.e2e.ts` causado pelo bucket geral de 100 req/min por IP no CI serial."
+        },
+        {
+          "title": "Testes honestos",
+          "text": "Títulos deixam explícito que os cenários usam fixtures; o proxy real/403 continua coberto em `factory-jobs-server.test.ts`."
+        },
+        {
+          "title": "Sem produto alterado",
+          "text": "Diff limitado ao teste E2E + documentos/mídia; nenhum código Rust/frontend de runtime, CI ou rate limit muda."
+        }
+      ]
+    },
+    {
+      "heading": "Contexto",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Origem",
+          "value": "e2e-browser advisory falhou no PR #997 em 2 testes pré-existentes (429/select-org)"
+        },
+        {
+          "key": "Causa",
+          "value": "requests extras de layout dos 2 novos cenários somados ao bucket serial de 100 req/min"
+        },
+        {
+          "key": "Correção",
+          "value": "mock catch-all `**/api/**` no browser; Vitest cobre o proxy real"
+        }
+      ]
+    },
+    {
+      "heading": "Leitura para revisor",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Test-only",
+      "text": "Nenhuma mudança de comportamento do produto; só isolamento de rede do teste."
+    }
+  ]
+}

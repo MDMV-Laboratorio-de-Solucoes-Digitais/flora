@@ -40,14 +40,12 @@
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
-		if (!selectedWorkspaceId) {
-			const stored = authState.workspaceId;
-			const preferred = workspaces.find((workspace) => workspace.id === stored) ?? workspaces[0];
-			if (preferred) {
-				selectedWorkspaceId = preferred.id;
-				authState.setWorkspace(preferred.id);
-			}
-		}
+		if (selectedWorkspaceId) return;
+		const stored = authState.workspaceId;
+		const preferred = workspaces.find((workspace) => workspace.id === stored) ?? workspaces[0];
+		if (!preferred) return;
+		selectedWorkspaceId = preferred.id;
+		authState.setWorkspace(preferred.id);
 	}
 
 	async function loadNotes() {
@@ -215,9 +213,9 @@
 									onclick={() => selectNote(note)}
 								>
 									<span class="block truncate">{note.title}</span>
-									<span class="block truncate text-xs text-muted-foreground"
-										>{note.content.slice(0, 80)}</span
-									>
+									<span class="block truncate text-xs text-muted-foreground">
+										{note.content.slice(0, 80)}
+									</span>
 								</button>
 							</li>
 						{/each}
@@ -256,16 +254,16 @@
 						{/if}
 						{#if selectedNoteId && canDeleteNotes}
 							{#if isConfirmingDelete}
-								<Button variant="destructive" onclick={remove} disabled={isSaving}
-									>{t['notes.deleteConfirm']}</Button
-								>
-								<Button variant="outline" onclick={() => (isConfirmingDelete = false)}
-									>{t['chat.cancel']}</Button
-								>
+								<Button variant="destructive" onclick={remove} disabled={isSaving}>
+									{t['notes.deleteConfirm']}
+								</Button>
+								<Button variant="outline" onclick={() => (isConfirmingDelete = false)}>
+									{t['chat.cancel']}
+								</Button>
 							{:else}
-								<Button variant="outline" onclick={() => (isConfirmingDelete = true)}
-									>{t['notes.delete']}</Button
-								>
+								<Button variant="outline" onclick={() => (isConfirmingDelete = true)}>
+									{t['notes.delete']}
+								</Button>
 							{/if}
 						{/if}
 					</div>

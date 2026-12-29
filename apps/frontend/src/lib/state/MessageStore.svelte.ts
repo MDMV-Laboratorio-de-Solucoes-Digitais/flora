@@ -3,8 +3,7 @@ import type { Message } from '../types/models';
 function byTimeline(a: Message, b: Message): number {
 	const at = Date.parse(a.createdAt);
 	const bt = Date.parse(b.createdAt);
-	if (at !== bt && !Number.isNaN(at) && !Number.isNaN(bt)) return at - bt;
-	return a.id.localeCompare(b.id);
+	return at === bt || Number.isNaN(at) || Number.isNaN(bt) ? a.id.localeCompare(b.id) : at - bt;
 }
 
 export class MessageStore {

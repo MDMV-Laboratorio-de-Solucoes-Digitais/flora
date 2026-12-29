@@ -1,0 +1,56 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda para quem usa",
+  "subtitle": "Linguagem simples para o operador SWE e para o time",
+  "density": "compact",
+  "footer": "Flora Workspace · 230-factory-read-permission · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Acesso sob medida para a fábrica",
+      "text": "Quem acompanha os jobs da fábrica deixa de precisar de administração total da organização: recebe uma permissão específica e o Admin atual continua funcionando após a migração."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Papel dedicado:",
+          "text": "um papel Operador/SWE com factory:read vê a entrada Fábrica e carrega os jobs."
+        },
+        {
+          "title": "Admin existente:",
+          "text": "recebe factory:read automaticamente pelo backfill idempotente e pelo seed."
+        },
+        {
+          "title": "Sem atalho de admin:",
+          "text": "papel só com org:admin é negado no servidor (403) e não vê o link; a decisão não depende da UI."
+        },
+        {
+          "title": "Gestão de papéis:",
+          "text": "o editor lista factory:read entre as 28 opções disponíveis para novos papéis."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Modelo/harness",
+          "value": "opencode-go/deepseek-v4.1-flash + pesquisa externa e ACR por subagentes"
+        },
+        {
+          "key": "Custo",
+          "value": "[NV] o harness não expõe tokens/US$ por sessão"
+        },
+        {
+          "key": "Rollback",
+          "value": "reverter a branch; migration aditiva pode ficar ou ser revertida por nova migration"
+        }
+      ]
+    }
+  ]
+}

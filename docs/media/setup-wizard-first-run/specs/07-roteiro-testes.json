@@ -1,0 +1,41 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, passos e superfícies executados antes do PR",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": ["Passo", "Comando", "Esperado"],
+      "rows": [
+        ["1", "cargo fmt --all -- --check", "rc 0"],
+        ["2", "cargo clippy --workspace --all-targets -- -D warnings", "rc 0"],
+        ["3", "cargo test -p flora-api routes::bootstrap::tests", "8 passed (parsers, checks, allowlist sem segredos)"],
+        ["4", "cargo build --workspace && cargo test --workspace", "0 failed (não-DB)"],
+        ["5", "cargo test -p flora-tests 'contract::bootstrap::tests::db_' -- --ignored --test-threads=1", "15 passed (13 existentes + 2 novos)"],
+        ["6", "python3 scripts/ci/check_gate_integrity.py", "PASS; floor bootstrap 15; total 174"],
+        ["7", "check_ci_path_policy + check_ci_canaries + check_deploy_workflows", "todos PASS"],
+        ["8", "cargo deny check bans licenses sources", "bans/licenses/sources ok"],
+        ["9", "bun run check && bun run lint", "0 erros (1 warning legado); rc 0"],
+        ["10", "bun run test:unit -- --run --project server", "40 arquivos / 210 testes PASS"],
+        ["11", "bun run test:unit -- --run --project client", "8 arquivos / 46 testes PASS"],
+        ["12", "bun run build", "adapter-node ✔ done"],
+        ["13", "playwright test tests/e2e/setup-wizard.e2e.ts", "5 passed; axe sem achados nas 3 etapas e no erro de validação; link ≥24px foca o campo"],
+        ["14", "capturas reais antes/depois 1400×900 + kit MDMV", "PNGs versionados; renderer 1400×900"],
+        ["15", "CI remoto no head exato + ACR independente", "required verdes; ACR sem bloqueadores"]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        { "key": "Worktree", "value": ".specify/queue/worktrees/231-setup-wizard-first-run (base origin/dev@5d27e8a4a)" },
+        { "key": "Banco", "value": "PostgreSQL 18 descartável (container local) via FLORA_DATABASE__POSTGRES_URL/DATABASE_URL" },
+        { "key": "E2E", "value": "API real :3000 + preview :4173 (reaproveitados) com fixtures de /api/** no browser e PG 18 local" },
+        { "key": "Screenshots", "value": "API real em banco vazio descartável; build base 5d27e8a4a para o antes e build do head para o depois" }
+      ]
+    }
+  ]
+}

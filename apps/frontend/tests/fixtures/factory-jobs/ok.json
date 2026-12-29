@@ -1,0 +1,143 @@
+{
+	"schema": "factory-jobs/1",
+	"generated_at": "2026-12-19T12:00:00Z",
+	"queues": {
+		"running": 2,
+		"awaiting_approval": 1,
+		"needs_attention": 1,
+		"ready_for_delivery": 1
+	},
+	"items": [
+		{
+			"id": "run-1",
+			"queue": "running",
+			"state": "claimed",
+			"state_source": "jobs.db",
+			"state_at": "2026-12-19T11:50:00Z",
+			"owner": "run:41",
+			"stale": false,
+			"links": {
+				"pr": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/1001",
+				"validation": null
+			},
+			"checklist": [],
+			"media": []
+		},
+		{
+			"id": "run-2",
+			"queue": "running",
+			"state": "queued",
+			"state_source": "jobs.db",
+			"state_at": "2026-12-19T11:55:00Z",
+			"owner": "run:42",
+			"stale": false,
+			"links": { "pr": null, "validation": null },
+			"checklist": [],
+			"media": [],
+			"last_error": "secret-token-should-not-leak"
+		},
+		{
+			"id": "approve-1",
+			"queue": "awaiting_approval",
+			"state": "waiting_swe",
+			"state_source": "jobs.db+artifacts",
+			"state_at": "2026-12-19T11:40:00Z",
+			"owner": "run:43",
+			"stale": false,
+			"links": {
+				"pr": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/1002",
+				"validation": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/blob/main/.specify/validations/229-factory-jobs-screen/validate.md"
+			},
+			"checklist": [
+				{
+					"id": "work-complete",
+					"label": "Trabalho 100% concluído",
+					"result": "pass",
+					"anchor": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/1002"
+				},
+				{
+					"id": "ci-green",
+					"label": "PR babysitted até GREEN",
+					"result": "pass",
+					"anchor": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/actions"
+				},
+				{
+					"id": "acr",
+					"label": "Agentic Code Review concluída",
+					"result": "pass",
+					"anchor": null
+				},
+				{
+					"id": "media",
+					"label": "N/A — sem superfície de usuário",
+					"result": "na",
+					"anchor": null
+				},
+				{
+					"id": "mdmv-identity",
+					"label": "Identidade visual e logo MDMV nas mídias",
+					"result": "pass",
+					"anchor": null
+				},
+				{
+					"id": "pr-green",
+					"label": "Check remoto verde no head exato",
+					"result": "pass",
+					"anchor": null
+				}
+			],
+			"media": [
+				{
+					"url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='120'%3E%3Crect width='240' height='120' fill='%230077B6'/%3E%3C/svg%3E",
+					"alt": "Prévia azul da entrega",
+					"caption": "Prévia de mídia do job approve-1"
+				}
+			],
+			"notes": "private note must not leak"
+		},
+		{
+			"id": "attention-1",
+			"queue": "needs_attention",
+			"state": "stale_claim",
+			"state_source": "jobs.db+artifacts",
+			"state_at": "2026-12-19T10:30:00Z",
+			"owner": "run:44",
+			"stale": true,
+			"links": {
+				"pr": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/1003",
+				"validation": null
+			},
+			"checklist": [
+				{
+					"id": "work-complete",
+					"label": "Trabalho 100% concluído",
+					"result": "fail",
+					"anchor": null
+				},
+				{
+					"id": "media",
+					"label": "Mídias obrigatórias da UI presentes",
+					"result": "fail",
+					"anchor": null
+				}
+			],
+			"media": []
+		},
+		{
+			"id": "delivery-1",
+			"queue": "ready_for_delivery",
+			"state": "delivered",
+			"state_source": "jobs.db+artifacts",
+			"state_at": "2026-12-19T09:00:00Z",
+			"owner": null,
+			"stale": false,
+			"links": {
+				"pr": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/pull/1004",
+				"validation": "https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora/blob/main/.specify/validations/229-factory-jobs-screen/validate.md"
+			},
+			"checklist": [],
+			"media": []
+		}
+	],
+	"errors": []
+}

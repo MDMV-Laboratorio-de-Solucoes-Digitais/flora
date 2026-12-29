@@ -14,7 +14,7 @@
 		external?: boolean;
 	};
 
-	const repo = 'https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora';
+	const repository = 'https://github.com/MDMV-Laboratorio-de-Solucoes-Digitais/flora';
 	const contactUrl = 'https://mdmv.com.br/#contato';
 	const mdmvMailto = 'mailto:contato@mdmv.com.br?subject=Quero%20implantar%20o%20Flora%20Workspace';
 	const tiMailto =
@@ -43,11 +43,11 @@
 		{
 			title: 'Para o seu TI',
 			links: [
-				{ label: 'Baixar e instalar', href: `${repo}#readme`, external: true },
-				{ label: 'GitHub', href: repo, external: true },
-				{ label: 'Documentação', href: `${repo}/tree/main/docs`, external: true },
-				{ label: 'Licença', href: `${repo}/blob/main/LICENSE`, external: true },
-				{ label: 'Arquitetura', href: `${repo}/tree/main/docs/adr`, external: true }
+				{ label: 'Baixar e instalar', href: `${repository}#readme`, external: true },
+				{ label: 'GitHub', href: repository, external: true },
+				{ label: 'Documentação', href: `${repository}/tree/main/docs`, external: true },
+				{ label: 'Licença', href: `${repository}/blob/main/LICENSE`, external: true },
+				{ label: 'Arquitetura', href: `${repository}/tree/main/docs/adr`, external: true }
 			]
 		}
 	]);
@@ -64,11 +64,12 @@
 			<div>
 				<div class="flex items-center gap-2.5">
 					<FloraMark size={28} withWordmark={false} class="text-paper" />
-					<span class="font-display text-lg font-semibold tracking-[-0.01em] text-paper">Flora</span
-					>
-					<span class="font-mono text-[9px] tracking-[0.2em] text-paper/55 uppercase"
-						>Workspace</span
-					>
+					<span class="font-display text-lg font-semibold tracking-[-0.01em] text-paper">
+						Flora
+					</span>
+					<span class="font-mono text-[9px] tracking-[0.2em] text-paper/55 uppercase">
+						Workspace
+					</span>
 				</div>
 
 				<p class="mt-5 max-w-[34ch] text-sm/[1.7] text-paper/70">

@@ -1,0 +1,52 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança — blast radius da promoção",
+  "subtitle": "190 arquivos desde main; áreas e risco",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Áreas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivos",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "apps/frontend",
+          "66 arquivos: dependências, Dockerfile, lint/format, nova tela factory e testes",
+          "médio"
+        ],
+        [
+          "docs",
+          "84 arquivos: mídia dos PRs, pesquisa authz, docs de estado",
+          "baixo"
+        ],
+        [
+          ".specify + specs/",
+          "34 arquivos: avaliações/specs 229, validações/releases e kits",
+          "baixo"
+        ],
+        [
+          "Rust/locks/policy",
+          "Cargo.lock + supply-chain/config.toml",
+          "baixo — validado por cargo vet"
+        ],
+        [
+          "Documentos raiz",
+          "AGENTS.md, OBJETIVO.md, ROADMAP.md, .env.example",
+          "baixo"
+        ]
+      ]
+    },
+    {
+      "heading": "Sem mudanças de contrato",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Aditivo",
+      "text": "Nenhuma migração SQL, alteração de schema, remoção de rota pública ou mudança de workflow/proteção."
+    }
+  ]
+}

@@ -13,6 +13,23 @@
 
 ---
 
+# STATE — sessão 2026-12-16 — runbook NC-3 com UUIDs atuais e mídia (ciclo 80/20 v5.1)
+
+**Atualizado:** 2026-12-16 · **session_title:** `Flora - runbook NC-3 com UUIDs atuais e mídia` · **session_id:** `orch-20261216T1640-runbook-nc3` · **Alvo:** worktree `runbook-nc3`, branch `docs/runbook-nc3-refresh` (base `github/dev@4a2397f89`)
+
+## Bloco 5 — decisão 80/20 (antes da implementação)
+
+- **Candidato:** `RUNBOOK-NC3` (GOVERNANÇA) — atualiza `docs/governance/deploy-coolify-cloudflare.md`: UUIDs atuais dos 4 apps, nota de NC-3 concluída (pull-only, limites, pacotes públicos), probe 16 funções, deploy por painel enquanto webhooks não rotacionam; mídia didática `docs/media/runbook-nc3/` (identidade MDMV + logo, padrão #979).
+- **Falsidade demonstrada (elegibilidade GOVERNANÇA):** o runbook listava UUIDs antigos que causaram a caça ao webhook 404; afirmava apps Git-source e probe de 14 funções.
+- **Consumidor:** operador/agente que consulta o runbook antes de deploy ou diagnóstico de webhook.
+- **Placar:** impacto 3 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 5 = **1125**.
+- **DoD:** tabela/notas com fatos `[EV]` (inventário 49541066482/49520155503, PRs #968/#976/#987); mídia HTML+PNG headless determinística com logo oficial; nenhum floor/gate tocado; tríade (CI head exato + mídia + ACR) antes do merge em `dev`.
+- **Abertura `[EV]`:** `dev@4a2397f89` = `github/dev` (reconciliado pós-#979); `main@9a3e722ef`; 0 PRs abertos; checkout com paths alheios preservados (`AGENTS.md`, `Cargo.lock`, `OBJETIVO.md`, `ROADMAP.md`) e o assess não versionado.
+- **Tokens (pedido do operador):** inventário de escopo executado por metadados (67 arquivos, nenhum valor impresso): github 200×3 + 401×2; gitlab 200×1; cloudflare 401×5 + 400×3 (não-tokens); coolify 403×2; forgejo 403×3; 48 sem sonda (chaves de LLM, stripe-test, HMAC, ids, conn-strings).
+- **Fora de escopo:** rotacionar webhooks (Autonoma), mudar gates, deploy.
+
+---
+
 # STATE — sessão 2026-12-16 — Enter envia o login (form) (ciclo 80/20 v5.1)
 
 **Atualizado:** 2026-12-16 · **session_title:** `Flora - Enter envia login (form)` · **session_id:** `orch-20261216T0400-login-enter` · **Alvo:** worktree `login-enter`, branch `fix/login-enter-submit` (base `github/dev@69d27bbfa`)
@@ -3185,3 +3202,44 @@ Reexecução: `fmt`/`clippy`/`deny` RC 0; `cargo test --workspace` 148 passed / 
 - Decisão 80/20 (v5 §F/3125): tema-padrão do sistema + auto-seleção de org única + erro de membro junto ao form com reuso em 1 ação — impacto 4 × confiança 5 × fechamento 3 × esforço⁻¹ 5 × risco⁻¹ 4 = **1200**. Consumidor: todo usuário em primeiro login e admins que readmitem membros. DoD: `system` como padrão sem escolha salva (salva sempre vence), 1 org → `/tasks` sem clique pelo endpoint existente, erro de submit focado no form com ação de reuso; reset por admin segue DEFER (assessment 188, item 4).
 - `[EV]` Execução 188 (frontend-only): testes RED→GREEN (tema/org/conflito), Vitest server 152/152, E2E headless 4/4 (seed-flow incl. passo de conflito/reuso, pins de falha/multi-org e axe), capturas pareadas antes/depois (tema escuro do SO, auto-select, erro no form focado), gates Rust/oracle 138 intactos. Issues R6 #725–#733.
 - `[EV]` ACR r1 do #734 INCORRECT (H1 subscription de tema só em `/settings`) corrigida: sync no layout raiz + fallbacks + pins E2E; reexecução local verde (E2E 4/4 no head corrigido) e CI do head anterior toda verde incl. e2e-browser advisory.
+
+
+## Estado verificado — 2026-12-28 (ciclo de continuação; promoção dev→main)
+
+- `[EV]` PR #992 (`chore/deps-latest-stable`) mergeado em `dev` em 2026-12-28T04:32:22Z (`99db20236`): frontend latest stable compatível (Vite 8.4.6, Vitest 5.1.2, Svelte 5.63, Kit 3.7, TS 6.0.3 por peer, Tailwind 4.3.5, ESLint 10.17, Unicorn 81), locks npm/Bun em paridade 0, `npm audit` 0, `Cargo.lock` sqlx 0.9.1/tokio 1.54.1 + isenções cargo-vet (430 exempted), imagem Docker `deps-v2` com 14 pacotes prod e sem npm/yarn/corepack (HTTP 200).
+- `[EV]` PR #993 (`docs/state-audit-20261221`) mergeado em `dev` em 2026-12-28T05:18:03Z (`9c4e0c32b`): AGENTS corrigido (16 SECURITY DEFINER; screenshots/) + apêndice append-only 2026-12-21 em OBJETIVO/ROADMAP; kit visual MDMV e validação.
+- `[EV]` PR #994 (`feature/229-factory-jobs-screen`) mergeado em `dev` em 2026-12-28T05:58:32Z (`bf2d8f2ac`): tela read-only `/factory`, proxy server-side `/api/factory-jobs` (Bearer → `/api/v1/roles/me` org:admin/* → hub com token server-only, timeout de fetch+corpo, erros sanitizados), checklist/tabela/quadro/MediaPreview acessível, 25 testes factory/201 server, MediaPreview browser, E2E+axe 4 auditorias sem achados, check/lint/build; ACR independente advisory (subagentes de contexto limpo) sem blockers [RELATO].
+- `[EV]` Pacote documental da promoção preparado em `docs/media/promocao-20261228` + validação; o PR `dev → main` será aberto separadamente após o merge deste kit em `dev`; merge em `main`/deploy são Tier 4 (SWE) e permanecem `[NV]` neste registro.
+- `[NV]` Integração real com o hub `factory-jobs/1` (PR do hub), deploy/pós-deploy e payload real em produção.
+
+## Estado verificado — 2026-12-28 (spec 230: permissão granular `factory:read`)
+
+- `[EV]` Branch `feature/230-factory-read-permission` (base `origin/dev@c164ec74c`): `Permission::FactoryRead` canônico + alias `FactoryRead` em `flora-core`, migration append-only `20261228000001_factory_read_permission.sql` faz backfill idempotente do builtin Admin, `dev-seed.sql` e `RbacService` Owner atualizados; proxy `/api/factory-jobs` e sidebar passam a exigir `factory:read`/`*` (org:admin isolado negado); editor de papéis lista 28 opções; copy 403 ajustada.
+- `[EV]` Validação local: `cargo fmt`/`clippy --all-targets -D warnings`/`cargo test --workspace` verdes (flora-core 110, flora-api 57, flora-tests 43/181 ignored); DB contract RBAC 7/7 (wildcard 28 + legacy `FactoryRead`); migração local `UPDATE 1` → repetição `UPDATE 0`; Vitest server 39 arquivos/203 testes; svelte-check 0 erros; prettier full + eslint direcionado rc 0; build adapter-node; Playwright `factory-read-permission.e2e.ts` 3 passed com 2 capturas reais 1400×900; scripts CI e `cargo deny` PASS.
+- `[NV]` CI/ACR do PR da spec 230 no head exato; promoção `dev → main` (PR #996) e deploy seguem Tier 4/SWE; hub `factory-jobs/1` real e PostgreSQL ≥18.7 em produção não verificados neste ciclo.
+
+## Estado verificado — 2026-12-28 (deps de segurança Rust)
+
+- `[EV]` Branch `chore/security-deps-20261228` (base `origin/dev@c164ec74c`): advisories primários confirmados em rustsec.org (RUSTSEC-2026-0382 patched >=0.103.16; RUSTSEC-2026-0594 patched >=0.18.3); `cargo update -p rustls-webpki -p cookie` → `0.103.17` e `0.18.4`; isenções `cargo-vet` atualizadas.
+- `[EV]` Validação local: `cargo check --locked --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (0 failed), `cargo vet --locked` (430 exempted), `cargo deny check bans licenses sources` e scripts CI PASS.
+- `[NV]` CI/ACR remotos no head do PR; PostgreSQL ≥18.7/Node 22.24 em produção e demais crates fora dos advisories não verificados neste ciclo.
+
+## Estado verificado — 2026-12-28 (bug tasks-page-layout)
+
+- `[EV]` Bug reportado pelo operador (captura `/tasks` com painel de criação e quadro lado a lado; colunas cortadas) reproduzido em `tests/e2e/tasks-layout.e2e.ts` no `adadb4b16`: `boardScrollWidth=1008` vs `boardClientWidth=507` (E2E RED) e captura `01-tasks-antes.png` 1400×900.
+- `[EV]` Fix `fix/tasks-page-layout` (commits `095a0a0bd`, `d0bef340b`, `b3d82254f`): criação vira faixa compacta acima do quadro; quadro em largura total com 3 colunas flexíveis (`min-w-[260px] flex-1 basis-0`) e scroll horizontal interno em telas estreitas; cartões/cabeçalho com wrap e truncamento acessível. Validação local: E2E pós-fix `2 passed` (1400 e 900, axe sem achados, captura `02-tasks-depois.png`), svelte-check 0 erros, eslint/prettier rc 0, build adapter-node, Vitest server 39/203.
+- `[NV]` CI/ACR remotos do PR da branch e suíte E2E completa no CI; PR #996 (`dev → main`) continua com required `ci-gate`/`rust-gate` verdes e `e2e-browser` verde, mas os dois `build-and-push` de staging falham no webhook Coolify 404 (Tier 4/SE, pré-existente); merge em `main`/deploy não executados pelo agente.
+
+## Estado verificado — 2026-12-28 (spec 231 setup wizard primeira inicialização)
+
+- **session_title:** `Flora - setup wizard primeira inicialização` · **session_id:** `orch-20261228T1630-231-setup-wizard` · **Alvo:** worktree `.specify/queue/worktrees/231-setup-wizard-first-run`, branch `feature/231-setup-wizard-first-run` (base `origin/dev@5d27e8a4a`).
+- **Candidato/DoD:** `SETUP-WIZARD` (IMPLEMENTAÇÃO) — assessment `setup-wizard-first-run` `Verdict: go` conditional (6 Conditions); consumidor: operador que instala o Flora Seed em VPS vazia. Entrega: rota `/setup` em 3 etapas + `GET /api/v1/bootstrap/discovery` read-only gateado no vazio (200/no-store; 410 depois; sem segredos), redirects `/login` e `/` → `/setup`, e-mail/SMTP/CPaaS exibido como indisponível no Seed 0.1, a11y WCAG 2.2 AA.
+- `[EV]` Validação local: flora-api 118 passed (8 novos), DB contracts bootstrap 15/15 (2 novos; floor 13→15), oráculo `15 floors intactos (174 total)`, Vitest server 40/210, client 8/46, e2e `setup-wizard` 4 passed com axe sem achados nas 3 etapas, check/lint/build/deny/scripts PASS; capturas reais antes/depois e kit MDMV `docs/media/setup-wizard-first-run/`.
+- `[NV]` CI remoto no head do PR, ACR independente, merge em `dev` e promoção `#996 dev→main` (Tier 4 SWE) são observados após o PR; usabilidade com leitor de tela real permanece não validada.
+
+## Estado verificado — 2026-12-29 (bug e2e-import-json-assignee)
+
+- **session_title:** `Flora - fix e2e import json assignee` · **session_id:** `orch-20261229T0730-e2e-import-json` · **Alvo:** worktree `.specify/queue/worktrees/e2e-import-json-assignee`, branch `fix/e2e-import-json-assignee` (base `origin/dev@16c4ccd90`).
+- **Candidato/DoD:** `E2E-IMPORT-ASSIGNEE` (CORREÇÃO test-only) — `e2e-browser` advisory vermelho em `#996` (`16c4ccd90`) e no PR #1002 sempre em `workspace-import-json.e2e.ts:127`: o import JSON conclui (`toast 2 tarefa(s) importada(s)`), o `GET /api/v1/tasks` do refresh recebe 429 do limiter geral mono-IP (100 req/60 s) e o teste falhava em 5 s. Helper `expectTaskTitleVisible` aguarda/recarrega até 12× (3 s + 4 s + reload) após o toast, mantendo asserções de UI/SQL.
+- `[EV]` Evidência local: artefato playwright-report com snapshot (alert 429 + toast + quadro stale); arquivo isolado pós-fix `4 passed (32,7 s)`; testes 14–16 passaram sob o limiter em 2 execuções locais da suíte completa; `bun run check` 0 erros (1 warning legado); prettier ok; eslint do arquivo rc 0; diff +22/−3 restrito ao teste.
+- `[NV]` CI remoto (`ci-gate`/`rust-gate`/`e2e-browser`) e ACR independente no head do PR, merge em `dev` e re-babysit de `#996` observados ao vivo após o PR; `build-and-push` (webhook Coolify 404) segue Tier 4/SE.

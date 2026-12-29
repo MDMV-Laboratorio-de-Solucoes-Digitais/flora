@@ -102,14 +102,12 @@
 
 	async function loadWorkspaces() {
 		workspaces = await ApiClient.request<Workspace[]>('/api/v1/workspaces');
-		if (!selectedWorkspaceId) {
-			const stored = authState.workspaceId;
-			const preferred = workspaces.find((workspace) => workspace.id === stored) ?? workspaces[0];
-			if (preferred) {
-				selectedWorkspaceId = preferred.id;
-				authState.setWorkspace(preferred.id);
-			}
-		}
+		if (selectedWorkspaceId) return;
+		const stored = authState.workspaceId;
+		const preferred = workspaces.find((workspace) => workspace.id === stored) ?? workspaces[0];
+		if (!preferred) return;
+		selectedWorkspaceId = preferred.id;
+		authState.setWorkspace(preferred.id);
 	}
 
 	async function loadTasks() {
@@ -401,23 +399,25 @@
 
 <svelte:head><title>Tarefas · Flora</title></svelte:head>
 
-<div class="flex h-full flex-col gap-4 p-6">
-	<div class="flex items-center justify-between">
-		<div>
+<div class="flex min-h-full min-w-0 flex-col gap-4 p-4 sm:p-6">
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div class="min-w-0">
 			<h1 class="text-2xl font-bold tracking-tight">{t['tasks.title']}</h1>
 			<p class="text-sm text-muted-foreground">
 				{t['tasks.description']}
 			</p>
 		</div>
-		<div class="flex items-center gap-2">
-			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}
-				>{t['tasks.export']}</Button
-			>
+		<div class="flex flex-wrap items-center gap-2">
+			<Button variant="outline" onclick={exportTasks} disabled={isLoading || !selectedWorkspaceId}>
+				{t['tasks.export']}
+			</Button>
 			<Button
 				variant="outline"
 				onclick={exportWorkspace}
-				disabled={isLoading || !selectedWorkspaceId}>{t['tasks.exportWorkspace']}</Button
+				disabled={isLoading || !selectedWorkspaceId}
 			>
+				{t['tasks.exportWorkspace']}
+			</Button>
 			{#if canWriteTasks}
 				<Label for="task-import-assignee" class="text-xs">{t['tasks.importAssignee']}</Label>
 				<select
@@ -434,13 +434,17 @@
 				<Button
 					variant="outline"
 					onclick={() => importInput?.click()}
-					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.import']}</Button
+					disabled={isImporting || !selectedWorkspaceId}
 				>
+					{t['tasks.import']}
+				</Button>
 				<Button
 					variant="outline"
 					onclick={() => importJsonInput?.click()}
-					disabled={isImporting || !selectedWorkspaceId}>{t['tasks.importJson']}</Button
+					disabled={isImporting || !selectedWorkspaceId}
 				>
+					{t['tasks.importJson']}
+				</Button>
 			{/if}
 			<input
 				bind:this={importInput}
@@ -479,59 +483,68 @@
 		</div>
 	{/if}
 
-	<div class="grid gap-4 lg:grid-cols-2">
+	<div class="flex min-w-0 flex-col gap-4">
 		{#if canWriteTasks}
-			<div class="space-y-4 rounded-lg border p-4">
-				<h2 class="font-semibold">{t['tasks.createPanelTitle']}</h2>
-				<div class="space-y-2">
-					<Label for="workspace">{t['tasks.workspace']}</Label>
-					<select
-						id="workspace"
-						class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm"
-						value={selectedWorkspaceId}
-						onchange={onWorkspaceChange}
-						disabled={isLoading || workspaces.length === 0}
+			<div data-testid="task-create-panel" class="rounded-lg border p-4">
+				<h2 class="mb-3 font-semibold">{t['tasks.createPanelTitle']}</h2>
+				<div
+					class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(160px,0.9fr)_minmax(180px,1.1fr)_minmax(180px,1.1fr)_auto] xl:items-end"
+				>
+					<div class="min-w-0 space-y-1">
+						<Label for="workspace">{t['tasks.workspace']}</Label>
+						<select
+							id="workspace"
+							class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm"
+							value={selectedWorkspaceId}
+							onchange={onWorkspaceChange}
+							disabled={isLoading || workspaces.length === 0}
+						>
+							{#if workspaces.length === 0}
+								<option value="">{t['tasks.noWorkspaces']}</option>
+							{:else}
+								{#each workspaces as workspace (workspace.id)}
+									<option value={workspace.id}>{workspace.name}</option>
+								{/each}
+							{/if}
+						</select>
+					</div>
+					<div class="min-w-0 space-y-1">
+						<Label for="title">{t['tasks.titleLabel']}</Label>
+						<Input id="title" bind:value={title} placeholder={t['tasks.titlePlaceholder']} />
+					</div>
+					<div class="min-w-0 space-y-1">
+						<Label for="desc">{t['tasks.descriptionLabel']}</Label>
+						<Input
+							id="desc"
+							bind:value={description}
+							placeholder={t['tasks.descriptionPlaceholder']}
+						/>
+					</div>
+					<div
+						class="flex flex-wrap items-center gap-3 md:col-span-2 xl:col-span-1 xl:justify-end xl:pb-0.5"
 					>
-						{#if workspaces.length === 0}
-							<option value="">{t['tasks.noWorkspaces']}</option>
-						{:else}
-							{#each workspaces as workspace (workspace.id)}
-								<option value={workspace.id}>{workspace.name}</option>
-							{/each}
+						<label class="flex items-center gap-2 text-sm">
+							<input type="checkbox" bind:checked={shouldAssignToMe} />
+							{t['tasks.assignToMe']}
+						</label>
+						{#if canWriteTasks}
+							<Button
+								class="shrink-0"
+								disabled={isSubmitting || !title.trim() || !selectedWorkspaceId}
+								onclick={createTask}
+							>
+								{t['tasks.create']}
+							</Button>
 						{/if}
-					</select>
+					</div>
 				</div>
-				<div class="space-y-2">
-					<Label for="title">{t['tasks.titleLabel']}</Label>
-					<Input id="title" bind:value={title} placeholder={t['tasks.titlePlaceholder']} />
-				</div>
-				<div class="space-y-2">
-					<Label for="desc">{t['tasks.descriptionLabel']}</Label>
-					<Input
-						id="desc"
-						bind:value={description}
-						placeholder={t['tasks.descriptionPlaceholder']}
-					/>
-				</div>
-				<label class="flex items-center gap-2 text-sm">
-					<input type="checkbox" bind:checked={shouldAssignToMe} />
-					{t['tasks.assignToMe']}
-				</label>
-				{#if canWriteTasks}
-					<Button
-						disabled={isSubmitting || !title.trim() || !selectedWorkspaceId}
-						onclick={createTask}
-					>
-						{t['tasks.create']}
-					</Button>
-				{/if}
 			</div>
 		{/if}
 
-		<div class="space-y-3 rounded-lg border p-4">
+		<div data-testid="task-board-panel" class="flex min-w-0 flex-col gap-3 rounded-lg border p-4">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2 id="task-list-title" tabindex="-1" class="font-semibold">{t['tasks.listTitle']}</h2>
-				<div class="flex items-center gap-2">
+				<div class="flex min-w-0 flex-wrap items-center gap-2">
 					<Label for="task-assignee-filter" class="text-xs">{t['tasks.filterAssignee']}</Label>
 					<select
 						id="task-assignee-filter"

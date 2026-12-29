@@ -1,0 +1,63 @@
+{
+  "slug": "05-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Escopo, passos e superfícies",
+  "density": "compact",
+  "footer": "Flora Workspace · 232-e2e-factory-isolation · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "prettier + eslint no arquivo",
+          "rc 0"
+        ],
+        [
+          "2",
+          "npx playwright test tests/e2e/factory-read-permission.e2e.ts",
+          "3 passed (setup + 2 cenários)"
+        ],
+        [
+          "3",
+          "suíte E2E completa / e2e-browser",
+          "sem 429; 15 chromium + setup passed"
+        ],
+        [
+          "4",
+          "bun run check",
+          "0 erros"
+        ],
+        [
+          "5",
+          "CI do PR",
+          "ci-gate/rust-gate verdes; e2e-browser advisory verde"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Worktree",
+          "value": ".specify/queue/worktrees/232-e2e-factory-isolation (base github/dev@62775caa3)"
+        },
+        {
+          "key": "Surfaces",
+          "value": "browser Playwright, CLI lint/check, CI remoto"
+        },
+        {
+          "key": "Dados",
+          "value": "fixtures ok.json e roles/permissões; sem PII/segredo"
+        }
+      ]
+    }
+  ]
+}

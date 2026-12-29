@@ -1,0 +1,61 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo de atualização e validação",
+  "subtitle": "Do advisory ao merge",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Sequência",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "Pesquisa",
+          "text": "advisories RUSTSEC confirmados nas páginas primárias"
+        },
+        {
+          "title": "Update",
+          "text": "cargo update -p rustls-webpki -p cookie dentro do semver"
+        },
+        {
+          "title": "Política",
+          "text": "isenções cargo-vet atualizadas"
+        },
+        {
+          "title": "Gates",
+          "text": "check --locked, clippy, cargo test, vet, deny"
+        },
+        {
+          "title": "PR",
+          "text": "CI do head + ACR advisory + merge em dev"
+        }
+      ]
+    },
+    {
+      "heading": "Estados",
+      "kind": "table",
+      "columns": [
+        "Estado",
+        "Resultado"
+      ],
+      "rows": [
+        [
+          "Advisory confirmado",
+          "sim — 0382 e 0594"
+        ],
+        [
+          "Lock atualizado",
+          "0.103.17 / 0.18.4 (+ arestas windows-sys)"
+        ],
+        [
+          "Vet",
+          "430 exempted"
+        ],
+        [
+          "Testes não-DB",
+          "0 failed"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes do pacote",
+  "subtitle": "Escopo e superfícies executadas nos três PRs + CI de promoção",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": [
+        "Passo",
+        "Comando/Superfície",
+        "Esperado"
+      ],
+      "rows": [
+        [
+          "1",
+          "npm audit / npm ci / bun frozen",
+          "0 vulns; locks em sincronia"
+        ],
+        [
+          "2",
+          "bun check/lint/test server+client/build",
+          "0 erros; 38/201 server; 41 client + MediaPreview 1/1; build OK"
+        ],
+        [
+          "3",
+          "Docker build + inspeção + smoke",
+          "sem npm/yarn; 14 pacotes; HTTP 200"
+        ],
+        [
+          "4",
+          "cargo check --locked + cargo vet",
+          "PASS; 430 exempted"
+        ],
+        [
+          "5",
+          "Playwright E2E/axe factory",
+          "1 passed; 4 auditorias axe sem achados"
+        ],
+        [
+          "6",
+          "CI remoto dos PRs e deste PR",
+          "ci-gate/rust-gate verdes no head exato"
+        ]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Base",
+          "value": "dev@bf2d8f2ac (#992 + #993 + #994 mergeados)"
+        },
+        {
+          "key": "Ambiente",
+          "value": "Node 22/Bun 1.4.4; Rust 1.98.1; PostgreSQL 18 para db-tests; Docker BuildKit"
+        },
+        {
+          "key": "Superfícies",
+          "value": "CLI, Vitest server/client, Playwright+axe, Docker, Cargo/cargo-vet, GitHub Actions"
+        }
+      ]
+    }
+  ]
+}

@@ -16,12 +16,13 @@ export default defineConfig(
 	ts.configs.recommended,
 	svelte.configs.recommended,
 	prettier,
-	svelte.configs.prettier,
-	unicorn.configs['flat/recommended'],
+	svelte.configs['flat/prettier'],
+	unicorn.configs.recommended,
 	{
 		languageOptions: { globals: { ...globals.browser, ...globals.node } },
 		rules: {
 			'unicorn/single-line-block-comment-style': 'off',
+			'unicorn/no-asterisk-prefix-in-documentation-comments': 'off',
 			'unicorn/no-top-level-assignment-in-function': 'off',
 			'no-undef': 'off',
 			'no-console': 'error',

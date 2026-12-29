@@ -932,18 +932,19 @@ mod db {
             "member:read",
             "member:invite",
             "member:remove",
+            "factory:read",
         ]
         .into_iter()
         .collect();
         anyhow::ensure!(
-            perms.len() == 27 && perm_set == expected,
+            perms.len() == 28 && perm_set == expected,
             "wildcard must expand to exactly the canonical set: {body}"
         );
 
         // Legacy PascalCase seed names map to canonical; unknown drops.
         let legacy = seed_member(&state, &config, &[Permission::TaskRead]).await?;
         let _ = sqlx::query(
-            "UPDATE roles SET permissions = '[\"TaskWrite\", \"OrganizationRead\", \"BogusPerm\"]'::jsonb WHERE id = $1",
+            "UPDATE roles SET permissions = '[\"TaskWrite\", \"OrganizationRead\", \"FactoryRead\", \"BogusPerm\"]'::jsonb WHERE id = $1",
         )
         .bind(legacy.role.id)
         .execute(&*state.db_pool)
@@ -957,7 +958,10 @@ mod db {
             .filter_map(Value::as_str)
             .collect();
         anyhow::ensure!(
-            got.contains(&"task:write") && got.contains(&"org:read") && got.len() == 2,
+            got.contains(&"task:write")
+                && got.contains(&"org:read")
+                && got.contains(&"factory:read")
+                && got.len() == 3,
             "legacy must canonicalize and drop unknowns: {body}"
         );
 

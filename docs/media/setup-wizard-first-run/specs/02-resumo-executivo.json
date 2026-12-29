@@ -1,0 +1,64 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que muda para quem instala",
+  "subtitle": "Da opacidade do bootstrap à configuração guiada com detecção e orientação",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "O operador deixa de adivinhar o ambiente",
+      "text": "Numa instalação vazia, o Flora mostra o que já detectou (domínio/origem, URL base/CORS, integrações), sugere o nome da organização e orienta o que precisa de atenção, pedindo apenas os dados essenciais."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Primeira execução:",
+          "text": "acessar / ou /login em instalação vazia leva automaticamente a /setup; depois de configurada, /setup volta ao login e a descoberta responde 410."
+        },
+        {
+          "title": "Diagnóstico claro:",
+          "text": "10 checks com estados Tudo certo / Precisa de atenção / Opcional / Indisponível nesta versão — sempre em ícone + texto."
+        },
+        {
+          "title": "Sugestão editável:",
+          "text": "origem/host vêm da requisição (Origin preferido; Host como fallback; X-Forwarded-Proto só com trusted_proxy_hops>0) e nunca são decisão de segurança."
+        },
+        {
+          "title": "Orientação acionável:",
+          "text": "quando URL base ou CORS divergem, a tela mostra o trecho FLORA_APP__BASE_URL / FLORA_APP__CORS_ORIGINS para copiar."
+        },
+        {
+          "title": "Honestidade sobre e-mail:",
+          "text": "SMTP/CPaaS não está incluído no Seed 0.1; o check aparece como indisponível e explica que nada precisa ser configurado agora."
+        },
+        {
+          "title": "Sem regressão:",
+          "text": "o mesmo POST /api/v1/bootstrap atômico cria organização, admin e workspace; validação de senha e gerador existentes foram preservados."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Modelo/harness",
+          "value": "opencode-go/deepseek-v4.1-flash; tokens/custo [NV] (harness não expõe uso por sessão)"
+        },
+        {
+          "key": "Escopo",
+          "value": "Assessment com 4 eixos de research + spec/plan/tasks + implementação Rust/Svelte + testes + mídia + PR em dev"
+        },
+        {
+          "key": "Fora do escopo",
+          "value": "SMTP/CPaaS/DNS, persistência de config de ambiente, token de bootstrap fora-de-banda, migration, novas dependências"
+        }
+      ]
+    }
+  ]
+}

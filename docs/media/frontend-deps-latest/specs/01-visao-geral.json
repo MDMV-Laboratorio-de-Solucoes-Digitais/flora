@@ -1,0 +1,60 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Flora Web · dependências latest stable",
+  "subtitle": "PR de atualização de dependências, segurança da imagem Docker e validação do Cargo.lock",
+  "density": "compact",
+  "footer": "Flora Workspace · PR de dependências · 2026-12-27",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Dependências atuais",
+          "text": "Frontend em latest stable: Vite 8.4.6, Vitest 5.1.2, Svelte 5.63, SvelteKit 3.7, TypeScript 6.0.3 (limite compatível do typescript-eslint 8.77), Tailwind 4.3.5, ESLint 10.17 e Unicorn 81."
+        },
+        {
+          "title": "Imagem Docker enxuta",
+          "text": "Runtime sem devDependencies, sem npm/npx/corepack/yarn e sem o pacote npm tar/brace-expansion/cross-spawn da base; só node + 14 pacotes de produção (npm/yarn/corepack removidos)."
+        },
+        {
+          "title": "Zero vulnerabilidades",
+          "text": "npm audit e npm audit --omit=dev em 0; vite 8.4.6, ws 8.23.4, brace-expansion 5.1.6, cross-spawn 7.1.2 e semver 7.8.6 nos dois lockfiles."
+        },
+        {
+          "title": "Cargo.lock herdado",
+          "text": "sqlx 0.9.0 → 0.9.1 e tokio 1.53.1 → 1.54.1 validados com cargo check --locked."
+        }
+      ]
+    },
+    {
+      "heading": "Contrato dos lockfiles",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "package-lock.json",
+          "value": "npm ci (Docker) e npm audit"
+        },
+        {
+          "key": "bun.lock",
+          "value": "CI/local com bun install --frozen-lockfile"
+        },
+        {
+          "key": "Paridade",
+          "value": "comparação programática dos dois lockfiles: 0 divergências"
+        },
+        {
+          "key": "Revert",
+          "value": "reverter os commits do branch; nenhuma migração ou schema"
+        }
+      ]
+    },
+    {
+      "heading": "Leitura para revisor",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Sem mudança funcional",
+      "text": "O diff de UI é formatação/lint para os novos plugins; comportamento, rotas e schema permanecem idênticos."
+    }
+  ]
+}

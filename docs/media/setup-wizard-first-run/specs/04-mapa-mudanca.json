@@ -1,0 +1,34 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa da mudança (blast radius)",
+  "subtitle": "Backend pontual, frontend isolado no wizard e ajustes de entrada",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Arquivos e papéis",
+      "kind": "table",
+      "columns": ["Caminho", "Papel"],
+      "rows": [
+        ["flora-api/src/routes/bootstrap.rs", "Tipos/funções de descoberta, handler GET /bootstrap/discovery, 8 testes unitários; rota adicionada ao router existente"],
+        ["flora-tests/src/contract/bootstrap.rs", "2 contratos DB: 200 vazio/no-store/sem segredos/410 após bootstrap; 410 com org pré-existente"],
+        ["apps/frontend/src/lib/setup/discovery.ts", "Tipos, guard, mapas i18n, snippets, validação de e-mail, fetchers (novo)"],
+        ["apps/frontend/src/routes/(auth)/setup/+page.svelte", "Wizard 3 etapas acessível (novo)"],
+        ["apps/frontend/src/routes/(auth)/login/+page.svelte", "Remove cartão de bootstrap; redireciona para /setup quando vazio"],
+        ["apps/frontend/src/routes/(marketing)/+page.svelte", "Redireciona raiz para /setup em instalação vazia"],
+        ["apps/frontend/src/lib/components/auth/PasswordGeneratorField.svelte", "Props opcionais invalid/errorId para aria-invalid/aria-describedby"],
+        ["apps/frontend/src/lib/i18n/pt-BR.ts", "Chaves setup.* (status, títulos, hints, etapas, erros)"],
+        ["Testes frontend", "tests/unit/setupDiscovery.test.ts; setup.svelte.spec.ts; login-error.svelte.spec.ts; tests/e2e/setup-wizard.e2e.ts"],
+        [".github/workflows/rust.yml + scripts/ci/check_gate_integrity.py", "Floor bootstrap 13→15, espelhado"],
+        ["specs/231-*, .specify/*, docs/media/setup-wizard-first-run/*", "Assessment, spec/plan/tasks, roteiro/evidência/validate/release, mídia e screenshots"]
+      ]
+    },
+    {
+      "heading": "Fronteira preservada",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Nada de escrita nova",
+      "text": "POST /api/v1/bootstrap continua sendo o único caminho de criação, com advisory lock e SECURITY DEFINER; nenhuma migration, RLS, CORS default ou função SECURITY DEFINER foi alterada."
+    }
+  ]
+}

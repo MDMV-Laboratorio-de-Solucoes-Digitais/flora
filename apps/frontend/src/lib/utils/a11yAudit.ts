@@ -24,12 +24,9 @@ export interface WcagAuditSummary {
 export function formatWcagViolations(violations: readonly AxeViolation[]): string[] {
 	return violations.flatMap((violation) => {
 		const impact = violation.impact ?? 'indefinido';
-		if (violation.nodes.length === 0) {
-			return [`${violation.id} [${impact}] []`];
-		}
-		return violation.nodes.map(
-			(node) => `${violation.id} [${impact}] ${JSON.stringify(node.target)}`
-		);
+		return violation.nodes.length === 0
+			? `${violation.id} [${impact}] []`
+			: violation.nodes.map((node) => `${violation.id} [${impact}] ${JSON.stringify(node.target)}`);
 	});
 }
 

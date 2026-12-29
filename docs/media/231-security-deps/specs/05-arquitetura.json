@@ -1,0 +1,38 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Onde as dependências atuam",
+  "subtitle": "Crates transitivas no workspace Rust",
+  "density": "compact",
+  "footer": "Flora Workspace · 231-security-deps · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Dependências afetadas",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "flora-search / meilisearch-sdk",
+          "text": "reqwest 0.12 → hyper-rustls → rustls 0.23 → rustls-webpki 0.103.17."
+        },
+        {
+          "title": "flora-api / OIDC e HTTP",
+          "text": "reqwest 0.13 → rustls 0.23 → rustls-webpki 0.103.17 (validação de certificados de saída)."
+        },
+        {
+          "title": "flora-api / sessões e cookies",
+          "text": "axum-extra 0.12.6 → cookie 0.18.4 (cookies privados/OIDC state)."
+        },
+        {
+          "title": "Cargo.lock + cargo-vet",
+          "text": "Versões corrigidas fixadas; isenções revisadas."
+        }
+      ]
+    },
+    {
+      "heading": "Sem mudança estrutural",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Mesmas fronteiras",
+      "text": "Nenhum módulo, rota, tabela ou contrato é alterado."
+    }
+  ]
+}

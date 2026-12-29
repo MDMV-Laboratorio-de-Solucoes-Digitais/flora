@@ -15,7 +15,7 @@
 	import { partitionThreadMessages } from '$lib/utils/threadMessages';
 	import type { Message } from '$lib/types/models';
 
-	let { channelId = '', canSend = true } = $props<{ channelId?: string; canSend?: boolean }>();
+	let { channelId = '', canSend = true }: { channelId?: string; canSend?: boolean } = $props();
 
 	let newMessage = $state('');
 	let isSending = $state(false);
@@ -273,12 +273,12 @@
 									<span class="text-[15px] font-semibold text-foreground">
 										{formatAuthorName(message.authorName, message.authorId)}
 									</span>
-									<span class="text-xs text-muted-foreground"
-										>{new Date(message.createdAt).toLocaleTimeString([], {
+									<span class="text-xs text-muted-foreground">
+										{new Date(message.createdAt).toLocaleTimeString([], {
 											hour: '2-digit',
 											minute: '2-digit'
-										})}</span
-									>
+										})}
+									</span>
 									{#if message.isEdited}
 										<span
 											class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
@@ -402,12 +402,12 @@
 														<span class="text-sm font-semibold">
 															{formatAuthorName(reply.authorName, reply.authorId)}
 														</span>
-														<span class="text-[10px] text-muted-foreground"
-															>{new Date(reply.createdAt).toLocaleTimeString([], {
+														<span class="text-[10px] text-muted-foreground">
+															{new Date(reply.createdAt).toLocaleTimeString([], {
 																hour: '2-digit',
 																minute: '2-digit'
-															})}</span
-														>
+															})}
+														</span>
 														{#if reply.isEdited}
 															<span
 																class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
@@ -460,12 +460,12 @@
 											<span class="text-sm font-semibold">
 												{formatAuthorName(reply.authorName, reply.authorId)}
 											</span>
-											<span class="text-[10px] text-muted-foreground"
-												>{new Date(reply.createdAt).toLocaleTimeString([], {
+											<span class="text-[10px] text-muted-foreground">
+												{new Date(reply.createdAt).toLocaleTimeString([], {
 													hour: '2-digit',
 													minute: '2-digit'
-												})}</span
-											>
+												})}
+											</span>
 											{#if reply.isEdited}
 												<span
 													class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"

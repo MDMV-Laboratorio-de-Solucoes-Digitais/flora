@@ -41,10 +41,12 @@ export class PermissionStore {
 		this.pendingContextKey = null;
 		this.pendingLoad = null;
 		this.isLoading = false;
-		if (shouldClearItems) {
-			this.permissions = [];
-			this.roleName = null;
+		if (!shouldClearItems) {
+			return;
 		}
+
+		this.permissions = [];
+		this.roleName = null;
 	}
 
 	syncContext(nextContextKey: string | null): boolean {

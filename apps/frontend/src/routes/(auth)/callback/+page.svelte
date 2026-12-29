@@ -62,11 +62,7 @@
 				false,
 				'oidc'
 			);
-			if (response.next_step === 'select_or_create_organization') {
-				await goto('/select-org');
-			} else {
-				await goto('/tasks');
-			}
+			await goto(response.next_step === 'select_or_create_organization' ? '/select-org' : '/tasks');
 		} catch (error_) {
 			logger.error('auth', 'Failed to exchange code', undefined, error_ as Error);
 			await goto('/login?error=exchange_failed');

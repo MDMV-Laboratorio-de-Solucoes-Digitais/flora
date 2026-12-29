@@ -1,0 +1,68 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — camadas, técnicas e verificação",
+  "subtitle": "SvelteKit server route, Svelte 5 runes, TypeScript strict e testes determinísticos",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Arquitetura da feature",
+      "kind": "table",
+      "columns": [
+        "Camada",
+        "Mudança"
+      ],
+      "rows": [
+        [
+          "Tipos/contrato",
+          "src/lib/types/factoryJobs.ts: parser estrito factory-jobs/1, descarta campos desconhecidos/sensíveis, mídia aditiva opcional"
+        ],
+        [
+          "Domínio/UI puro",
+          "src/lib/utils/factoryJobs.ts: ordenação risco→idade→id, filtro, aprovação estrita, URL state, idade/timestamp determinísticos"
+        ],
+        [
+          "Rota server-side",
+          "src/routes/api/factory-jobs/+server.ts: Bearer→/api/v1/roles/me→org:admin/*→hub /factory/jobs com timeout e erros 401/403/504/503/502 sanitizados"
+        ],
+        [
+          "Cliente",
+          "src/lib/api/factoryJobs.ts: same-origin, Bearer da sessão, ApiError sanitizado, lockSession em 401"
+        ],
+        [
+          "UI",
+          "(app)/factory/+page.svelte + JobsTable/JobsBoard/JobsFilters/ApprovalChecklist/MediaPreview em Svelte 5 runes"
+        ],
+        [
+          "Navegação/i18n",
+          "sidebar condicional org:admin e chaves pt-BR factory.*"
+        ]
+      ]
+    },
+    {
+      "heading": "Técnicas e garantias",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Authz server-side:",
+          "text": "cliente nunca recebe token do hub nem dados antes da checagem; resposta sempre sanitizada."
+        },
+        {
+          "title": "Fixture-first:",
+          "text": "testes determinísticos com fixtures ok/stale/error e relógio derivado de generated_at; sem rede real."
+        },
+        {
+          "title": "A11y:",
+          "text": "tabela semântica, headings/aria-labels, WIP textual, diálogo não modal com Escape e foco; axe WCAG 2.2 AA."
+        }
+      ]
+    },
+    {
+      "heading": "Verificação",
+      "kind": "callout",
+      "tone": "ok",
+      "title": "Gates",
+      "text": "bun check/lint/build, Vitest server+client, E2E/a11y, scripts CI e CI remoto no head — detalhe em 08-execucao-testes."
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Consolidação do checkout — Flora Workspace</title>
+<style>
+  :root { --blue:#0077B6; --orange:#F77F00; --bg:#0b1220; --card:#111a2c; --line:#1f2d47; --text:#e8eef7; --muted:#9fb0c7; }
+  * { box-sizing:border-box; margin:0; }
+  body { width:1400px; height:900px; background:var(--bg); color:var(--text);
+         font-family:'Inter','Segoe UI',system-ui,sans-serif; padding:44px 56px; }
+  header { display:flex; align-items:center; gap:18px; margin-bottom:8px; }
+  .brand { font-size:26px; font-weight:800; letter-spacing:2px; }
+  .brand small { font-weight:500; color:var(--muted); letter-spacing:.5px; margin-left:10px; font-size:15px; }
+  h1 { font-size:34px; font-weight:800; margin:14px 0 4px; }
+  h1 span { color:var(--orange); }
+  .sub { color:var(--muted); font-size:16px; margin-bottom:26px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; }
+  .card h2 { font-size:17px; margin-bottom:8px; display:flex; align-items:center; gap:10px; }
+  .num { width:26px; height:26px; border-radius:8px; background:var(--blue); color:#fff; font-size:14px;
+         display:flex; align-items:center; justify-content:center; font-weight:700; flex:0 0 auto; }
+  .card.alt .num { background:var(--orange); }
+  .card p { color:var(--muted); font-size:13.5px; line-height:1.45; }
+  .card code { color:var(--text); font-size:12.5px; }
+  .tags { margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { font-size:11.5px; font-weight:700; border:1px solid var(--line); border-radius:999px; padding:2px 9px; color:var(--text); }
+  .tag.b { border-color:var(--blue); } .tag.o { border-color:var(--orange); } .tag.g { border-color:#2f7d4f; }
+  footer { margin-top:22px; border-top:1px solid var(--line); padding-top:14px; color:var(--muted); font-size:12.5px;
+           display:flex; justify-content:space-between; }
+  footer b { color:var(--text); }
+</style>
+</head>
+<body>
+  <header>
+    <img src="mdmv-logo-white.svg" alt="MDMV" style="height:46px;width:auto" />
+    <div class="brand"><small>· Flora Workspace · Consolidação de trabalho inacabado</small></div>
+  </header>
+  <h1>Checkout consolidado · <span>ciclo 80/20</span></h1>
+  <div class="sub">3 worktrees órfãos · 2 branches mergeadas · 4 branches preservadas · 8 commits docs · 16 dez 2026</div>
+  <div class="grid">
+    <div class="card">
+      <h2><span class="num">1</span> Worktrees órfãos → supersedidos</h2>
+      <p>Os 3 <code>impl/*</code> estavam limpos, sem posse no ledger e 1420 commits atrás. Cada commit único foi checado contra <code>dev</code>: símbolos, migrações e specs (166/167) já existem; o holdout é patch-equivalente. Worktrees removidas; branches não-ancestrais <b>preservadas</b>.</p>
+      <div class="tags"><span class="tag b">rp-hardening</span><span class="tag b">tenant-rls</span><span class="tag b">holdout</span></div>
+    </div>
+    <div class="card alt">
+      <h2><span class="num">2</span> Branches locais</h2>
+      <p>Duas eram ancestrais de <code>dev</code> (mergeadas) e foram apagadas com manifesto: <code>chore/190-holdout-promotion</code> e <code>docs/hitl-proof-20261214</code>. <code>visual/154-157</code> tem conteúdo idêntico ao de <code>dev</code>, mas o tip não é ancestral — preservada pela regra.</p>
+      <div class="tags"><span class="tag g">2 apagadas</span><span class="tag o">1 preservada</span></div>
+    </div>
+    <div class="card">
+      <h2><span class="num">3</span> Checkout sujo → este PR</h2>
+      <p>Consolidados um arquivo por commit: <code>AGENTS.md</code> (auditoria + fatos de gate corrigidos), apêndices de <code>OBJETIVO.md</code>/<code>ROADMAP.md</code> (12-15 e 12-16) e o assessment untracked <code>settings-create-org-workspace</code> (5 arquivos). <code>Cargo.lock</code> (sqlx 0.9.1) fica preservado até validação em ciclo próprio.</p>
+      <div class="tags"><span class="tag b">AGENTS</span><span class="tag b">OBJETIVO</span><span class="tag b">ROADMAP</span><span class="tag b">assessment 228</span><span class="tag o">Cargo.lock pendente</span></div>
+    </div>
+    <div class="card alt">
+      <h2><span class="num">4</span> Estado remoto no momento</h2>
+      <p><code>dev@da5eca9a6</code> = <code>github/dev</code>; <code>main@9a3e722ef</code> ancestral de <code>dev</code> (#989). 0 PRs abertos, stash vazio, release única <code>v0.40.0</code>. Gates obrigatórios <code>ci-gate</code>/<code>rust-gate</code> verdes; deploys Coolify falham no webhook 404 e são feitos por Redeploy no painel.</p>
+      <div class="tags"><span class="tag g">CI verde</span><span class="tag o">webhook 404</span><span class="tag b">v0.40.0</span></div>
+    </div>
+  </div>
+  <footer>
+    <span>Evidência <b>[EV]</b>: <code>git worktree list</code> · <code>git cherry dev &lt;branch&gt;</code> · <code>git diff dev &lt;branch&gt;</code> · <code>gh run list</code> · <code>check_gate_integrity.py</code> (15 legs / 172 pisos)</span>
+    <span>MDMV · Flora Workspace · 2026-12-16</span>
+  </footer>
+</body>
+</html>

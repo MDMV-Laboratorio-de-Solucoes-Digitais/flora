@@ -1,0 +1,57 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa de mudança e blast radius",
+  "subtitle": "Arquivos novos + extensões pontuais em layout/i18n; nenhuma mudança Rust/DB",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Áreas afetadas",
+      "kind": "table",
+      "columns": [
+        "Área",
+        "Arquivos",
+        "Risco"
+      ],
+      "rows": [
+        [
+          "Contrato/tipos",
+          "src/lib/types/factoryJobs.ts, tests/fixtures/factory-jobs/*.json",
+          "baixo"
+        ],
+        [
+          "Rota server-side",
+          "src/routes/api/factory-jobs/+server.ts, src/lib/api/factoryJobs.ts",
+          "médio — authz/proxy"
+        ],
+        [
+          "UI/componentes",
+          "src/routes/(app)/factory/+page.svelte, src/lib/components/factory/*",
+          "médio — nova tela"
+        ],
+        [
+          "Layout/i18n",
+          "src/routes/(app)/+layout.svelte (link admin), src/lib/i18n/pt-BR.ts",
+          "baixo"
+        ],
+        [
+          "Docs/validação",
+          "specs/229*, .specify/assessments/flora-factory-jobs-monitor/*, docs/research/factory-jobs-authz.md, .specify/{validations,releases}/229*",
+          "baixo"
+        ],
+        [
+          "Fora do escopo",
+          "Rust/DB/migrations, hub, autonoma-plugin, api pública existente",
+          "nenhum"
+        ]
+      ]
+    },
+    {
+      "heading": "Blast radius",
+      "kind": "callout",
+      "tone": "warn",
+      "title": "Somente leitura",
+      "text": "Nenhuma escrita ou migração; a tela chama apenas a nova rota e a rota só faz GETs (roles/me e factory/jobs)."
+    }
+  ]
+}

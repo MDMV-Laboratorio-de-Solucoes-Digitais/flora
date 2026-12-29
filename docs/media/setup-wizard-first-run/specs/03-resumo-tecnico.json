@@ -1,0 +1,71 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — superfícies tocadas",
+  "subtitle": "Um endpoint read-only, um módulo de lógica, uma rota Svelte e três ajustes de entrada",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Backend (Rust/Axum)",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "GET /api/v1/bootstrap/discovery:",
+          "text": "público, sem auth; 200 + Cache-Control: no-store só quando installation_is_empty (SECURITY DEFINER flora_count_non_system_organizations); 410 Gone com {error: setup_completed} depois."
+        },
+        {
+          "title": "Builder puro testável:",
+          "text": "request_context (Origin válido → fallback Host; forwarded proto só com trusted_proxy_hops>0), classify_host, suggest_organization_name, checks em ordem fixa."
+        },
+        {
+          "title": "Capacidades reais:",
+          "text": "search/realtime usam state.search_service/messaging_service (não apenas flags de config); OIDC só é 'ok' com issuer+client_id+client_secret."
+        },
+        {
+          "title": "Allowlist sem segredos:",
+          "text": "nenhum DSN/JWT/client secret/S3 secret/HMAC/stack trace; teste serializa config com sentinelas secretas e afirma ausência."
+        }
+      ]
+    },
+    {
+      "heading": "Frontend (Svelte 5 / SvelteKit)",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "src/lib/setup/discovery.ts:",
+          "text": "tipos, guard parseSetupDiscovery, mapas tipados de i18n, environmentSnippet, summarizeDiscovery, isValidSetupEmail, fetchSetupDiscovery e isSetupAvailable."
+        },
+        {
+          "title": "Rota (auth)/setup:",
+          "text": "wizard 3 etapas com PasswordGeneratorField (novos props invalid/errorId), resumo de erros focado, status aria-live, títulos por etapa e foco programático."
+        },
+        {
+          "title": "Portas de entrada:",
+          "text": "/login e a landing redirecionam para /setup quando o status diz available=true; /setup em 410 volta para /login."
+        },
+        {
+          "title": "i18n pt-BR:",
+          "text": "chaves setup.* e estados/detalhes/hints por check; nenhum texto cru de backend exibido (backendErrorMessage continua nos erros do POST)."
+        }
+      ]
+    },
+    {
+      "heading": "Gates e contratos",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "DB floor",
+          "value": "bootstrap 13 → 15 em .github/workflows/rust.yml e scripts/ci/check_gate_integrity.py (total 174); oráculo PASS"
+        },
+        {
+          "key": "Testes",
+          "value": "Rust unit 8 (flora-api); 2 DB contracts novos; Vitest server 40 arquivos/210 testes; client 8/46; e2e setup-wizard 5 passed (inclui erro de validação)"
+        },
+        {
+          "key": "Sem dependência nova",
+          "value": "url/axum/serde já existentes; nenhuma migration; POST /bootstrap, /bootstrap/status e probe de 16 funções intocados"
+        }
+      ]
+    }
+  ]
+}

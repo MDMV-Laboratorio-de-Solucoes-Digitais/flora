@@ -64,7 +64,7 @@ FLOORS = {
     "tasks": 14,
     "workspace": 5,
     "rbac": 7,
-    "bootstrap": 13,
+    "bootstrap": 15,
     "notes": 3,
     "hitl": 3,
     "ratelimit": 3,

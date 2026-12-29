@@ -23,9 +23,9 @@ class FakeWebSocket {
 		this.sent.push(data);
 	}
 
-	close(code?: number, reason?: string) {
+	close(code = 1000, reason = '') {
 		this.readyState = FakeWebSocket.CLOSED;
-		this.emit('close', { code: code ?? 1000, reason: reason ?? '' });
+		this.emit('close', { code, reason });
 	}
 
 	emit(type: string, event_: unknown) {

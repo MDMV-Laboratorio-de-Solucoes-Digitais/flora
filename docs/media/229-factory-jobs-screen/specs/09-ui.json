@@ -1,0 +1,58 @@
+{
+  "slug": "09-ui",
+  "title": "Interface real — capturas do app em desenvolvimento",
+  "subtitle": "Antes/depois da sidebar + tabela, quadro e diálogo de mídia com dados de fixture factory-jobs/1",
+  "density": "compact",
+  "footer": "Flora Workspace · 229-factory-jobs-screen · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Capturas reais",
+      "kind": "table",
+      "columns": [
+        "Tela",
+        "Arquivo",
+        "Caption"
+      ],
+      "rows": [
+        [
+          "Antes (sidebar sem Fábrica)",
+          "00-antes-sidebar.png",
+          "/tasks (build dev/PR #992 sem feature 229) · 1400x900 · node build/index.js + Playwright headless · 50a8cda53"
+        ],
+        [
+          "Tabela (padrão)",
+          "01-factory-table.png",
+          "/factory · 1400x900 · node build/index.js + Playwright headless · ac75a4554"
+        ],
+        [
+          "Quadro com WIP",
+          "02-factory-board.png",
+          "/factory?view=board · 1400x900 · node build/index.js + Playwright headless · ac75a4554"
+        ],
+        [
+          "Diálogo de mídia",
+          "03-factory-media-dialog.png",
+          "/factory (diálogo) · 1400x900 · node build/index.js + Playwright headless · ac75a4554"
+        ]
+      ]
+    },
+    {
+      "heading": "Acessibilidade",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Teclado/toque",
+          "text": "prévia abre por foco/clique/toque e fecha com Escape; foco retorna ao gatilho."
+        },
+        {
+          "title": "Sem cor isolada",
+          "text": "estado e resultado do checklist sempre têm texto; links/alvos ≥24px; tabela com caption e escopos."
+        },
+        {
+          "title": "Dados",
+          "text": "fixtures sem PII/segredo; hub real e integração remota [NV]. Rotas dos screenshots: antes em build dev sem a tela; depois no build do branch."
+        }
+      ]
+    }
+  ]
+}

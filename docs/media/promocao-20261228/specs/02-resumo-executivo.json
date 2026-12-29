@@ -1,0 +1,45 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — o que vai para produção",
+  "subtitle": "Segurança, documentação confiável e visibilidade operacional sem mudar o contrato existente",
+  "density": "compact",
+  "footer": "Flora Workspace · promoção dev→main 2026-12-28 · SWE-gated",
+  "sections": [
+    {
+      "heading": "Em linguagem simples",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Frontend mais seguro e enxuto:",
+          "text": "alertas do scan Coolify fechados; imagem de produção só com node + 14 pacotes de runtime."
+        },
+        {
+          "title": "Documentação confiável:",
+          "text": "AGENTS volta a descrever a contagem real de funções de segurança e o lugar das capturas."
+        },
+        {
+          "title": "Visão dos jobs da fábrica:",
+          "text": "admin ganha uma tela read-only com jobs, checklist, tabela/quadro e prévia de mídia; token do hub nunca vai ao browser."
+        }
+      ]
+    },
+    {
+      "heading": "Riscos e rollback",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Risco",
+          "value": "baixo/médio — nova rota/tela aditiva; dependências e config de lint; sem migração/schema"
+        },
+        {
+          "key": "Rollback",
+          "value": "reverter PRs #994/#993/#992 em dev ou reverter o merge da promoção; redeploy da tag anterior"
+        },
+        {
+          "key": "Custo",
+          "value": "[NV] tokens/US$ não expostos pelo harness; modelo opencode-go/deepseek-v4.1-flash"
+        }
+      ]
+    }
+  ]
+}

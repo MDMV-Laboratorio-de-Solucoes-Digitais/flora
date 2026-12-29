@@ -792,3 +792,56 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 
 - **`[EV]`** B3 **FECHADO**: contextos required de dev/main trocados para `[ci-gate, rust-gate]` via workflow `branch-protection-switch.yml` (dry-run 49413201936 → apply 49413351299 SUCCESS), verificação independente pela auditoria `--remote` (run 49413432067: `live required contexts match` nos dois branches). Evidência: `.specify/validations/241-b3-window/evidence.md`.
 - **Resta do Seed:** NC-3 (painel Coolify), IdP Zitadel (sem credencial no cofre — reverificado por nomes), carga `[EV]` (sem `docker stats`/host estável, p95 oscilante). Nenhum dos três é código pendente.
+
+## Estado verificado — 2026-12-15 (auditoria do operador; append-only)
+
+- **`[EV]` Âncora:** `dev@e1771635b` = `github/dev` (sujo só por `AGENTS.md`/`Cargo.lock` pré-existentes); `main@7c8f3e9da` pós-#967, **não-ancestral** de `dev` pelo merge — reconciliar `main→dev` antes da próxima promoção. **0 PRs abertos**; release `v0.40.0` (2026-12-13) é a única tag. Worktrees `impl/*` (3, limpas, ~1291 commits atrás, 1–3 únicos cada) preservadas.
+- **`[EV]` Gates hoje:** Rust CI + CI verdes em `dev` (49534911172/49534911176); produção verde em `main` (2026-12-14T23:32Z). Local: `cargo test --workspace` 222 passed / 0 failed / 181 ignored, oráculo PASS (15/170), Vitest server 176/176. DB legs locais `[NV]` (CI verde).
+- **Quebrado, com causa:** deploy de **staging** (API e Web) falha no webhook com HTTP 404 — segredos `COOLIFY_*_DEPLOY_WEBHOOK` com UUIDs antigos (apps recriados). Diagnóstico NC-3 mergeado (#968): apps já pull-only (`dockerimage`, tags corretas); falta rotacionar segredos + deploy de painel como prova. Staging no ar responde 200/`config.js` correto às 13:01Z, mas **não recebe deploy novo** enquanto o webhook estiver 404.
+- **Progresso `[INF]` (inalterado):** Seed ~94–96% (4/7 atos operacionais: flip RLS, B5, DNS, B3), fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Restam 3 atos do Seed, todos operacionais: NC-3 (webhooks + painel), IdP Zitadel Cloud FREE provisionado com callback `[EV]` (ADR-0008 emendado, #969), carga `[EV]` em host estável. Nenhum é código pendente.
+
+## Estado verificado — 2026-12-16 (auditoria de estado; append-only)
+
+- **`[EV]` Âncora:** `dev@da5eca9a6` = `github/dev`; `github/main@9a3e722ef` (promoção #979) agora **ancestral** de `dev` (#989 reconciliou). **0 PRs abertos**; `v0.40.0` única tag; 3 worktrees `impl/*` preservadas. Sujo: `AGENTS.md`, `Cargo.lock` (sqlx 0.9.1), `OBJETIVO.md`/`ROADMAP.md` (apêndices de 2026-12-15) e 1 assessment untracked.
+- **`[EV]` Gates hoje:** Rust CI/CI/Mirror verdes no head de `dev` (49884013511/49884013508/49884013509); oráculo local PASS (15 legs / **172** pisos). Deploys: os **quatro** workflows Coolify falham no webhook (exit 22; 404 dos UUIDs antigos) desde a recriação dos apps; imagens publicam OK; update de container só por **Redeploy no painel**. Runtime saudável: landing 200, web `/login` 200, API prod live/ready 200, staging API live 200.
+- **Progresso `[INF]` (inalterado):** Seed ~94–96% (4/7 atos operacionais fechados: flip RLS, B5, DNS, B3), fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Restam 3 atos operacionais do Seed (webhooks, IdP Zitadel, carga `[EV]`) e resíduos de produto (DM edição/exclusão/anexos, convite/e-mail, OTLP, multi-réplica) fora dos atos.
+
+## Estado verificado — 2026-12-21 (auditoria de estado; append-only)
+- **`[EV]` Inventário vivo:** `dev@71604332d` = `github/dev`; `github/main@9a3e722ef` segue **ancestral** de `dev` (25 commits em `dev` ainda não promovidos). **0 PRs abertos**; release **v0.40.0** (2026-12-13) segue a única tag. Worktrees: principal + `feature/229-factory-jobs-screen` (limpa, 1 commit de docs à frente de `dev`); branches antigas `impl/*` (2026-12-06) e `visual/154-157` preservadas. Sujo: `AGENTS.md` e `Cargo.lock` (pré-existentes).
+- **`[EV]` Gates locais hoje:** `cargo fmt --all -- --check` limpo; oráculo `check_gate_integrity.py` PASS (15 legs / **172** pisos); `cargo test --workspace` **232 passed / 0 failed / 183 ignored** (DB-gated); Vitest server **176/176**. CI agendada verde no head de `dev` em 2026-12-21 (Rust CI, CI, Branch Protection Audit); DB legs locais `[NV]` (cobertos por CI verde).
+- **`[EV]` Runtime ao vivo (2026-12-21):** API prod health/live e ready 200; landing `flora.mdmv.com.br` 200; web prod `/login` 200; API staging live/ready 200; web staging `/login` 200. Deploys Coolify: os últimos runs (2026-12-16/17) falharam no disparo do webhook (UUIDs antigos), sem run novo desde então; imagens publicam OK e containers seguem atualizando por **Redeploy no painel**.
+- **Rechecagem pontual:** edição, exclusão e anexo de DM existem na API (`dms.rs`) e na UI (`dms/+page.svelte`); prova de runtime em produção `[NV]`.
+- **Progresso `[INF]` (inalterado):** Seed ~94–96%, fases 8/13 (~62%), P0 ~90–95%, P1 ~25–30%, P2 ~0%. Restam 3 atos operacionais (webhooks, IdP Zitadel provisionado, carga `[EV]` em host estável) e resíduos de produto (convite/e-mail transacional, exporter OTLP, prova multi-réplica).
+
+
+## Estado verificado — 2026-12-28 (ciclo de continuação; promoção dev→main)
+
+- `[EV]` `dev@bf2d8f2ac`: PRs #992 (deps/segurança/imagem), #993 (docs/estado) e #994 (feature 229 tela de jobs da fábrica) mergeados com required checks verdes nos heads exatos; worktrees herdadas (deps, docs, 229) drenadas; 0 PRs de dev abertos antes desta promoção.
+- `[EV]` Gates: `npm audit` 0; Vitest server 38/201 (201 testes); client MediaPreview 1/1; E2E+axe 1 passed/4 auditorias sem achados; `cargo check --locked`; `cargo vet` 430 exempted; Docker `deps-v2` HTTP 200; scripts CI PASS.
+- `[NV]` Promoção `dev → main` (PR próprio após o merge do kit documental em dev) e deploy são humano/SWE-gated; hub `factory-jobs/1` real e observação pós-deploy permanecem `[NV]` até ação do SWE/operador.
+
+## Estado verificado — 2026-12-28 (spec 230: permissão granular `factory:read`)
+
+- `[EV]` Follow-up NC-3 da spec 229 entregue em branch própria: `factory:read` granular em Rust/DB/seed/TS/UI/proxy com backfill idempotente do Admin builtin; `org:admin` isolado deixa de acessar `/factory` e `/api/factory-jobs`.
+- `[EV]` Testes locais: Rust workspace + clippy/fmt, DB contract RBAC 7/7, migração local idempotente, Vitest server 203/203, svelte-check/build, Playwright 2 cenários + 2 capturas 1400×900, scripts CI e `cargo deny` verdes.
+- `[NV]` CI/ACR no head do PR; PR #996 `dev → main` e deploy continuam pendentes de ação do SWE (Tier 4). PostgreSQL local 18.3 vs recomendação ≥18.7 em produção segue como follow-up operacional.
+
+## Estado verificado — 2026-12-28 (deps de segurança Rust)
+
+- `[EV]` Bump de patch `rustls-webpki` 0.103.17 e `cookie` 0.18.4 para corrigir RUSTSEC-2026-0382 e RUSTSEC-2026-0594; lock e isenções cargo-vet em sync; check/clippy/test/vet/deny/scripts locais PASS.
+- `[NV]` CI/ACR remotos e follow-ups operacionais (PostgreSQL ≥18.7 em produção, Node 22.24/base image, demais crates) seguem pendentes.
+
+## Estado verificado — 2026-12-28 (bug tasks-page-layout)
+
+- `[EV]` Layout da página `/tasks` corrigido em branch própria: criação compacta acima do quadro, quadro em largura total e 3 colunas Kanban visíveis em 1400×900 sem scroll horizontal, com scroll interno em 900×700; testes E2E/axe/capturas reais antes/depois e evidência local.
+- `[NV]` CI/ACR remotos e observação pós-deploy; promoção #996 e webhooks Coolify continuam pendência Tier 4/SE.
+
+## Estado verificado — 2026-12-28 (spec 231 setup wizard primeira inicialização)
+
+- `[EV]` Primeira inicialização ganhou tela própria `/setup` com descoberta read-only (`GET /api/v1/bootstrap/discovery`, 200 só enquanto vazio, 410 depois, `no-store`, sem segredos) e 10 checks honestos (inclui e-mail/SMTP/CPaaS indisponível no Seed 0.1); redirects de `/login` e `/` para `/setup`; validação local completa + mídia/screenshots; evidência em `.specify/validations/231-setup-wizard-first-run/`.
+- `[NV]` CI/ACR remotos no head do PR, merge em `dev` e promoção `#996 dev→main`/deploy (Tier 4 SWE) seguem não observados; MX/SPF/DKIM/DMARC, presets/teste SMTP e token de bootstrap fora-de-banda ficam DEFER com gatilhos no decision.
+
+## Estado verificado — 2026-12-29 (bug e2e-import-json-assignee)
+
+- `[EV]` Estabilizado o e2e `workspace-import-json.e2e.ts` sob o limiter mono-IP: helper de espera/reload aplicado após o toast nos 3 cenários, sem afrouxar asserções nem tocar produto; causa raiz provada pelo artefato Playwright do CI (429 no refresh pós-import, quadro stale).
+- `[NV]` CI remoto/ACR/merge em `dev` e re-observação do `e2e-browser` na promoção `#996` (`dev → main`, Tier 4 SWE) ficam para o PR deste ciclo.

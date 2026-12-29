@@ -81,6 +81,7 @@ impl RbacService {
             Permission::MemberRead,
             Permission::MemberInvite,
             Permission::MemberRemove,
+            Permission::FactoryRead,
         ] {
             owner_role.add_permission(*perm);
         }

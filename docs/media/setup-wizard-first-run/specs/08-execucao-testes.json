@@ -1,0 +1,34 @@
+{
+  "slug": "08-execucao-testes",
+  "title": "Execução dos testes — resultados observados",
+  "subtitle": "Verde local no head da branch; remoto/CI e ACR seguem [NV] até observação ao vivo",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Evidências locais [EV]",
+      "kind": "table",
+      "columns": ["Superfície", "Resultado observado"],
+      "rows": [
+        ["Rust fmt/clippy", "fmt rc 0; clippy workspace `-D warnings` rc 0"],
+        ["Rust unit", "flora-api 118 passed (inclui 8 novos de bootstrap::tests); flora-tests 43 passed / 183 ignored"],
+        ["DB contracts", "bootstrap db_ 15 passed / 0 failed (--ignored --test-threads=1; PG 18 descartável)"],
+        ["Gate oracle", "gate-integrity PASS; 15 floors intactos; total 174; policy/canaries/deploy PASS; cargo deny PASS"],
+        ["Frontend check/lint", "svelte-check 0 erros (1 warning legado); prettier/eslint rc 0"],
+        ["Vitest", "server 40 arquivos / 210 testes; client 8 arquivos / 46 testes; todos PASS"],
+        ["Build/E2E", "adapter-node done; playwright setup-wizard 5 passed em 14,8s; axe etapas 1–3 e erro de validação sem achados"],
+        ["Mídia", "kit MDMV renderizado 1400×900; 4 screenshots reais antes/depois versionados"]
+      ]
+    },
+    {
+      "heading": "Limites e [NV]",
+      "kind": "bullets",
+      "items": [
+        { "title": "CI remoto:", "text": "status dos required `ci-gate`/`rust-gate` no head exato é observado no PR (babysitter) antes do merge." },
+        { "title": "ACR:", "text": "rodada 1 independente aprovou sem blockers críticos/high; achados advisory (links do resumo, aria-describedby, sanitização de base_url, storage desconhecido, no-store em 500, drift de docs) corrigidos e revalidados na rodada 2." },
+        { "title": "Leitor de tela real:", "text": "NVDA/VoiceOver e usabilidade com operador real não foram exercitados (registrado no assessment)." },
+        { "title": "E-mail/SMTP/CPaaS:", "text": "não existe no Seed 0.1; testar/entregar e-mail e detecção MX ficam DEFER com gatilho." }
+      ]
+    }
+  ]
+}

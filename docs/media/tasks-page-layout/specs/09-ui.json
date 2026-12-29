@@ -1,0 +1,48 @@
+{
+  "slug": "09-ui",
+  "title": "Interface real — antes e depois em 1400×900",
+  "subtitle": "Painéis empilhados e três colunas visíveis no quadro",
+  "density": "compact",
+  "footer": "Flora Workspace · tasks-page-layout · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Capturas reais",
+      "kind": "table",
+      "columns": [
+        "Estado",
+        "Arquivo",
+        "Caption"
+      ],
+      "rows": [
+        [
+          "Antes (base adadb4b16)",
+          "01-tasks-antes.png",
+          "/tasks · 1400x900 · preview real :4173 + API mockada no browser (fixtures) + npx playwright test tests/e2e/tasks-layout.e2e.ts · adadb4b16"
+        ],
+        [
+          "Depois (fix b3d82254f)",
+          "02-tasks-depois.png",
+          "/tasks · 1400x900 · mesmo comando/commit · b3d82254f"
+        ]
+      ]
+    },
+    {
+      "heading": "Acessibilidade e dados",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "Axe",
+          "text": "WCAG 2.2 AA em /tasks (layout): sem achados; ids/labels/roles do formulário e dos selects preservados."
+        },
+        {
+          "title": "Sem cor isolada",
+          "text": "status/colunas têm título textual e contagem; contraste do badge e truncamento mantêm title textual."
+        },
+        {
+          "title": "Dados",
+          "text": "fixtures sintéticas de 3 tarefas (uma por coluna), sem PII/segredo; WebSocket e /api/** mockados no browser."
+        }
+      ]
+    }
+  ]
+}
