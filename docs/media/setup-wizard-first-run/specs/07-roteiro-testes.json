@@ -22,7 +22,7 @@
         ["10", "bun run test:unit -- --run --project server", "40 arquivos / 210 testes PASS"],
         ["11", "bun run test:unit -- --run --project client", "8 arquivos / 46 testes PASS"],
         ["12", "bun run build", "adapter-node ✔ done"],
-        ["13", "playwright test tests/e2e/setup-wizard.e2e.ts", "4 passed; axe WCAG 2.2 AA sem achados nas 3 etapas"],
+        ["13", "playwright test tests/e2e/setup-wizard.e2e.ts", "5 passed; axe sem achados nas 3 etapas e no erro de validação; link ≥24px foca o campo"],
         ["14", "capturas reais antes/depois 1400×900 + kit MDMV", "PNGs versionados; renderer 1400×900"],
         ["15", "CI remoto no head exato + ACR independente", "required verdes; ACR sem bloqueadores"]
       ]
