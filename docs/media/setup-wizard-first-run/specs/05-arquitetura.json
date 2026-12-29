@@ -1,0 +1,47 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura tocada — descoberta read-only antes do bootstrap",
+  "subtitle": "O wizard consulta um payload público sem segredos e só então usa o POST atômico existente",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Camadas",
+      "kind": "stack",
+      "items": [
+        {
+          "title": "Navegador — /setup (Svelte 5)",
+          "text": "Etapa 1 lista checkRows derivados do JSON de descoberta; etapa 2 valida identidade/senha; etapa 3 revisa e envia POST /api/v1/bootstrap."
+        },
+        {
+          "title": "API — rotas /api/v1/bootstrap*",
+          "text": "GET /bootstrap/status (bool), GET /bootstrap/discovery (novo, gated), POST /bootstrap (inalterado); CORS exato e rate limit globais continuam aplicados."
+        },
+        {
+          "title": "Descoberta — função pura",
+          "text": "Config + headers (Origin/Host/forwarded condicional) + DiscoveryCapabilities (search_service/messaging_service) → detected + 10 checks allowlist."
+        },
+        {
+          "title": "Gate de instalação",
+          "text": "installation_is_empty via SELECT flora_count_non_system_organizations() (SECURITY DEFINER, spec 221) — mesmo predicado do POST /bootstrap."
+        },
+        {
+          "title": "PostgreSQL 18",
+          "text": "Só leitura no GET; a criação continua atômica dentro de flora_bootstrap_first_tenant (advisory lock + count + inserts)."
+        }
+      ]
+    },
+    {
+      "heading": "Contrato de resposta (allowlist)",
+      "kind": "table",
+      "columns": ["Campo", "Conteúdo", "Segredo?"],
+      "rows": [
+        ["detected.request_origin / request_host", "Origem/host inferidos da requisição (sugestão)", "não"],
+        ["detected.host_kind", "local | ip | domain", "não"],
+        ["detected.suggested_organization_name", "Nome sugerido (domínio → rótulo capitalizado; local/IP → Flora)", "não"],
+        ["checks[].id/status/current/suggested", "10 ids fixos; valores públicos (URL base, issuer OIDC, backend local/s3, postgres/meilisearch, in_process/valkey)", "não"],
+        ["410 Gone", "{error: setup_completed} sem detected/checks", "não"]
+      ]
+    }
+  ]
+}
