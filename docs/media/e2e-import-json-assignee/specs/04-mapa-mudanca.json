@@ -1,0 +1,29 @@
+{
+  "slug": "04-mapa-mudanca",
+  "title": "Mapa da mudança (blast radius)",
+  "subtitle": "Um arquivo de teste; documentação e mídia do ciclo",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "Arquivos e papéis",
+      "kind": "table",
+      "columns": ["Caminho", "Papel"],
+      "rows": [
+        ["apps/frontend/tests/e2e/workspace-import-json.e2e.ts", "Novo helper expectTaskTitleVisible + uso nos 3 cenários do arquivo (JSON simples, JSON com assignee, CSV com assignee)"],
+        [".specify/bugs/e2e-import-json-assignee/{assessment,fix,test}.md", "Fluxo R5: comportamento atual/esperado/preservado, causa raiz, correção e prova"],
+        [".specify/validations/e2e-import-json-assignee/{test-roadmap,evidence,validate}.md", "Roteiro e evidência local/remota da correção"],
+        [".specify/releases/e2e-import-json-assignee/release.md", "R7 documental (PATCH/SemVer documental de teste; rollback trivial)"],
+        ["docs/media/e2e-import-json-assignee/*", "Kit visual MDMV (9 páginas 1400×900 + kit.json) para o PR"],
+        [".specify/memory/STATE.md, ROADMAP.md, OBJETIVO.md", "Notas append-only do ciclo"]
+      ]
+    },
+    {
+      "heading": "Fronteira preservada",
+      "kind": "callout",
+      "tone": "info",
+      "title": "Zero mudança de produto",
+      "text": "Nenhum arquivo de apps/frontend/src, flora-api, flora-core, flora-tests, migrations, workflows ou scripts/ci foi tocado. O rate limiter e o contrato do import (incluindo withImportAssignee) permanecem exatamente como estavam."
+    }
+  ]
+}
