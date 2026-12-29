@@ -19,7 +19,7 @@
 | 11 | `bun run test:unit -- --run --project server` | 40 arquivos / 210 testes PASS (inclui `setupDiscovery.test.ts` 7) | Vitest server | auto |
 | 12 | `bun run test:unit -- --run --project client` | 8 arquivos / 46 testes PASS (inclui `setup.svelte.spec.ts` e login atualizado) | Vitest browser | auto |
 | 13 | `bun run build` | adapter-node `✔ done` | build | auto |
-| 14 | Playwright `tests/e2e/setup-wizard.e2e.ts` (API+preview reais, fixtures de `/api/**` no browser, PG 18) | 4 passed (setup + 3 cenários); axe WCAG 2.2 AA sem achados nas etapas 1–3 | e2e + axe | auto |
+| 14 | Playwright `tests/e2e/setup-wizard.e2e.ts` (API+preview reais, fixtures de `/api/**` no browser, PG 18) | 5 passed (setup + 4 cenários); axe WCAG 2.2 AA sem achados nas etapas 1–3 e no estado de erro de validação | e2e + axe | auto |
 | 15 | Capturas reais antes/depois 1400×900 (build base x build do head, API real em DB vazia descartável) | PNGs em `.specify/validations/231-setup-wizard-first-run/screenshots/` | UI real | manual/script |
 | 16 | Kit de mídia MDMV `docs/media/setup-wizard-first-run/` (`kit.json`, `specs/`, `out/*.html|png`) | renderer determinístico 1400×900; identidade/logo MDMV; alt/legenda | mídia PR | script |
 | 17 | Tríade no PR em `dev`: CI verde no head exato + roteiro/evidência + ACR independente | checks `ci-gate`/`rust-gate` success no head; ACR registrada | remoto | babysitter |
