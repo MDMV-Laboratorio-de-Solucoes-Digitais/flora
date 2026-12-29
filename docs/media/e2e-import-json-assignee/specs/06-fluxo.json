@@ -1,0 +1,30 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo do import e recuperação no 429",
+  "subtitle": "Da seleção do arquivo ao título visível no quadro — antes e depois do helper",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "Sequência",
+      "kind": "flow",
+      "items": [
+        { "title": "1 · Preparo", "text": "reseedAliceSession + gotoTasks (reload loop no 429) + networkidle; seleciona Alice em #task-import-assignee." },
+        { "title": "2 · Import", "text": "setInputFiles(tasks-assignee.json) → withImportAssignee injeta assignee_id=Alice nos itens sem campo; null explícito fica." },
+        { "title": "3 · Resposta", "text": "POST /api/v1/tasks/import/json → 200 {imported:2, skipped:0}; toast '2 tarefa(s) importada(s)' fica visível." },
+        { "title": "4 · Refresh", "text": "loadTasks() chama GET /api/v1/tasks; sob pressão da suíte pode voltar 429 → alerta 'Muitas tentativas…' e quadro stale." },
+        { "title": "5 · Helper", "text": "expectTaskTitleVisible tenta título (3 s); falhou → espera 4 s + reload + networkidle; repete até 12× (~84 s)." },
+        { "title": "6 · Prova", "text": "Quadro renderiza o título; asserts SQL confirmam assignee Alice e null preservado; screenshot import-assignee-success.png." }
+      ]
+    },
+    {
+      "heading": "Invariantes verificados",
+      "kind": "kv",
+      "items": [
+        { "key": "Sem mascarar", "text": "se a importação não criou a tarefa, o loop termina e a asserção final falha como antes." },
+        { "key": "Escopo", "text": "helper aplicado aos 3 testes do arquivo; nenhuma remoção de wait/assert existente." },
+        { "key": "Janela", "text": "12 × (3 s + 4 s + reload) > 60 s do rate limiter → recupera mesmo se o refresh estourou no início da janela." }
+      ]
+    }
+  ]
+}

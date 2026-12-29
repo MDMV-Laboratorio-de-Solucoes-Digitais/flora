@@ -1,0 +1,47 @@
+{
+  "slug": "02-resumo-executivo",
+  "title": "Resumo executivo — sinal de CI volta a ser confiável",
+  "subtitle": "Falha recorrente do e2e-browser advisory era 429 do limiter da suíte, não perda de importação",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "Em uma frase",
+      "kind": "callout",
+      "tone": "info",
+      "title": "A importação sempre funcionou; o teste é que não esperava a janela do limiter",
+      "text": "O backend cria as 2 tarefas e devolve o resumo (toast visível); o GET /api/v1/tasks disparado logo depois é que pode receber 429 (100 req/60 s por IP na suíte). O teste agora aguarda/recarrega até a lista renderizar, mantendo todas as verificações de UI e banco."
+    },
+    {
+      "heading": "O que muda na prática",
+      "kind": "bullets",
+      "items": [
+        {
+          "title": "CI advisory:",
+          "text": "o único teste vermelho do job e2e-browser (21 testes) deixa de falhar por 429 transitório."
+        },
+        {
+          "title": "Promoção #996:",
+          "text": "o head de dev pode voltar a ter o e2e-browser verde (além dos required ci-gate/rust-gate)."
+        },
+        {
+          "title": "Usuário final:",
+          "text": "nenhuma mudança de comportamento ou interface; quando o Refresh automático cai em 429, a tela continua exibindo o alerta Muitas tentativas e o botão Atualizar."
+        },
+        {
+          "title": "Sem enfraquecimento:",
+          "text": "as asserções de toast, visibilidade e SQL permanecem; só é adicionada a espera/reload limitada a 12 tentativas."
+        }
+      ]
+    },
+    {
+      "heading": "Custo e histórico",
+      "kind": "kv",
+      "items": [
+        { "key": "Modelo/harness", "value": "opencode-go/deepseek-v4.1-flash; tokens/custo [NV] (harness não expõe uso por sessão)" },
+        { "key": "Evidência", "value": "artefato playwright-report do run 52468416336 (snapshot da página com alerta 429 + toast + quadro stale); falha idêntica em 3 jobs (2 runs de #996 e 1 do PR #1002)" },
+        { "key": "Fora do escopo", "value": "rate limiter, backend/import, UI, build-and-push (webhook Coolify, Tier 4/SE)" }
+      ]
+    }
+  ]
+}

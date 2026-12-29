@@ -840,3 +840,8 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 
 - `[EV]` Primeira inicialização ganhou tela própria `/setup` com descoberta read-only (`GET /api/v1/bootstrap/discovery`, 200 só enquanto vazio, 410 depois, `no-store`, sem segredos) e 10 checks honestos (inclui e-mail/SMTP/CPaaS indisponível no Seed 0.1); redirects de `/login` e `/` para `/setup`; validação local completa + mídia/screenshots; evidência em `.specify/validations/231-setup-wizard-first-run/`.
 - `[NV]` CI/ACR remotos no head do PR, merge em `dev` e promoção `#996 dev→main`/deploy (Tier 4 SWE) seguem não observados; MX/SPF/DKIM/DMARC, presets/teste SMTP e token de bootstrap fora-de-banda ficam DEFER com gatilhos no decision.
+
+## Estado verificado — 2026-12-29 (bug e2e-import-json-assignee)
+
+- `[EV]` Estabilizado o e2e `workspace-import-json.e2e.ts` sob o limiter mono-IP: helper de espera/reload aplicado após o toast nos 3 cenários, sem afrouxar asserções nem tocar produto; causa raiz provada pelo artefato Playwright do CI (429 no refresh pós-import, quadro stale).
+- `[NV]` CI remoto/ACR/merge em `dev` e re-observação do `e2e-browser` na promoção `#996` (`dev → main`, Tier 4 SWE) ficam para o PR deste ciclo.

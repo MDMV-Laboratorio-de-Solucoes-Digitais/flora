@@ -1,0 +1,45 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Estabilização do e2e de import JSON com responsável",
+  "subtitle": "Refresh pós-import passa a aguardar a janela do limiter mono-IP e recarregar o quadro",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Helper de espera",
+          "text": "expectTaskTitleVisible verifica o título no quadro; se o refresh pós-import caiu em 429, aguarda 4 s, recarrega /tasks e repete até 12 vezes (~84 s, cobrindo a janela de 60 s)."
+        },
+        {
+          "title": "Sem afrouxar asserções",
+          "text": "Toast de importação (imported/skipped), visibilidade do título e asserts SQL de assignee_id (Alice no item sem campo; null preservado) continuam idênticos."
+        },
+        {
+          "title": "Escopo mínimo",
+          "text": "Apenas apps/frontend/tests/e2e/workspace-import-json.e2e.ts; nenhum arquivo de src/, backend, schema, permissões ou rate limiter alterado."
+        },
+        {
+          "title": "Causa raiz confirmada",
+          "text": "Snapshot do Playwright no CI mostra alerta 'Muitas tentativas…' (429) e toast '2 tarefa(s) importada(s)' com o quadro antigo — o import concluiu, o GET /tasks do refresh foi limitado."
+        }
+      ]
+    },
+    {
+      "heading": "Problema → resultado",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Antes",
+          "value": "e2e-browser advisory falha em 2 runs do head 16c4ccd90 (e no PR #1002 c9da8c940) no teste 15: título importado não aparece em 5 s porque o refresh bateu 429."
+        },
+        {
+          "key": "Depois",
+          "value": "O teste aguarda/recarrega como o helper gotoTasks já fazia para o auto-select de org; a suíte completa passa sob a mesma pressão de taxa e o sinal advisory volta a verde."
+        }
+      ]
+    }
+  ]
+}

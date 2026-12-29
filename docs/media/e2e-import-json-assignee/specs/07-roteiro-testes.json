@@ -1,0 +1,35 @@
+{
+  "slug": "07-roteiro-testes",
+  "title": "Roteiro de testes",
+  "subtitle": "Passos executados antes e depois do PR",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "Passos",
+      "kind": "table",
+      "columns": ["Passo", "Comando/ação", "Esperado"],
+      "rows": [
+        ["1", "Ler artefato playwright-report do run 52468416336", "Snapshot com alerta 429, toast de sucesso e quadro sem os títulos → causa raiz confirmada"],
+        ["2", "playwright test tests/e2e/workspace-import-json.e2e.ts (isolado)", "4 passed (isolado não reproduz a pressão de taxa da suíte)"],
+        ["3", "Aplicar helper expectTaskTitleVisible nos 3 cenários", "Sem alterar asserções ou src/"],
+        ["4", "prettier + eslint no arquivo alterado", "rc 0"],
+        ["5", "playwright test tests/e2e/workspace-import-json.e2e.ts (pós-fix, isolado)", "4 passed"],
+        ["6", "playwright test (suíte completa local, 21 testes, API+preview reais, PG18)", "21 passed (inclui teste 15 sob o limiter da suíte)"],
+        ["7", "bun run check && bun run lint", "0 erros / rc 0"],
+        ["8", "CI remoto no PR: ci-gate, rust-gate e e2e-browser", "todos verdes no head exato"],
+        ["9", "ACR independente no head", "APPROVE sem blocker crítico/high"],
+        ["10", "Promoção #996 no head pós-merge", "e2e-browser e required verdes (babysitter)"]
+      ]
+    },
+    {
+      "heading": "Pré-condições",
+      "kind": "kv",
+      "items": [
+        { "key": "Worktree", "value": ".specify/queue/worktrees/e2e-import-json-assignee (base origin/dev@16c4ccd90)" },
+        { "key": "Banco", "value": "PostgreSQL 18 descartável em 127.0.0.1:55439, DB flora, seed dev-seed.sql via projeto setup do Playwright" },
+        { "key": "Servidores", "value": "API real target/debug/flora-api em :3000 (payload de import real) + vite preview :4173 do build do worktree" }
+      ]
+    }
+  ]
+}

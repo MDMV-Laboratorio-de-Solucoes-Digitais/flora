@@ -1,0 +1,30 @@
+{
+  "slug": "05-arquitetura",
+  "title": "Arquitetura do fluxo e2e sob o limiter mono-IP",
+  "subtitle": "Suite Playwright → preview → API Axum (limiter 100 req/60 s) → PostgreSQL",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "Camadas",
+      "kind": "stack",
+      "items": [
+        { "title": "Playwright (workers=1, 1 IP)", "text": "21 testes em sequência; setup semeia ACME/Alice/Bob/Carol no PostgreSQL 18 e minta sessão; todos compartilham a chave general:127.0.0.1." },
+        { "title": "Preview SvelteKit (adapter-node)", "text": "/tasks carrega workspaces/membros/tarefas; importa JSON via POST /api/v1/tasks/import/json e dispara GET /api/v1/tasks para atualizar o quadro." },
+        { "title": "API Axum + middleware", "text": "RateLimiterState em processo: General 100 req/60 s (fixed window); 429 body {error: rate_limited} → UI exibe 'Muitas tentativas. Aguarde um momento e tente novamente.'" },
+        { "title": "PostgreSQL 18", "text": "Import JSON cria as tarefas (assignee_id das sem campo = Alice; null explícito preservado) — commit antes de o refresh rodar." },
+        { "title": "Helper no teste", "text": "expectTaskTitleVisible repete (3 s expect → 4 s espera → reload → networkidle) até 12×; a janela de 60 s reabre e o quadro mostra os títulos." }
+      ]
+    },
+    {
+      "heading": "Por que o teste 16 passou e o 15 não",
+      "kind": "table",
+      "columns": ["Teste", "Comportamento no CI", "Motivo"],
+      "rows": [
+        ["14 JSON simples", "passou (0,87 s)", "Ainda havia folga na janela de 60 s; refresh pós-import respondeu 200."],
+        ["15 JSON assignee", "falhou (5,9 s)", "Refresh pós-import pegou 429; só esperava 5 s pelo título."],
+        ["16 CSV assignee", "passou (46,2 s)", "gotoTasks já recarrega em loop esperando o limiter liberar antes de importar; depois o refresh passou."]
+      ]
+    }
+  ]
+}

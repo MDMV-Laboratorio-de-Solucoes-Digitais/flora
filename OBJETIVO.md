@@ -870,3 +870,8 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 
 - `[EV]` Operador de instalação vazia passa a ver uma tela de configuração amigável em pt-BR que detecta origem/host, URL base/CORS, capacidades reais (OIDC/storage/busca/tempo real/HITL) e sugere o nome da organização, com snippets copiáveis, revisão e criação pelo mesmo `POST /bootstrap` atômico; e-mail/SMTP/CPaaS dito honestamente como indisponível no Seed 0.1.
 - `[NV]` CI/ACR remotos, promoção `#996 dev→main`/deploy (Tier 4 SWE) e teste com leitor de tela/operador real permanecem não verificados.
+
+## Estado verificado — 2026-12-29 (bug e2e-import-json-assignee)
+
+- `[EV]` O job advisory `e2e-browser` deixa de falhar por 429 transitório no import JSON com responsável selecionado: o teste aguarda a janela do limiter e recarrega a lista, preservando toast, visibilidade e asserts SQL (`assignee_id` e `null`); nenhuma mudança de produto.
+- `[NV]` CI/ACR remotos, merge em `dev`, promoção `#996` e deploy permanecem não observados neste artefato (Tier 4 SWE).

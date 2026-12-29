@@ -1,0 +1,37 @@
+{
+  "slug": "03-resumo-tecnico",
+  "title": "Resumo técnico — helper de retry no teste e2e",
+  "subtitle": "Mesmo padrão do gotoTasks: esperar a janela do limiter e recarregar antes de falhar",
+  "density": "compact",
+  "footer": "Flora Workspace · e2e-import-json-assignee · 2026-12-29",
+  "sections": [
+    {
+      "heading": "Diagnóstico",
+      "kind": "bullets",
+      "items": [
+        { "title": "Limiter:", "text": "flora-api/src/middleware/rate_limit.rs — classe General: 100 req/60 s por IP; o job e2e compartilha 127.0.0.1 entre todos os testes." },
+        { "title": "Fluxo do import:", "text": "tasks/+page.svelte → importTasksJson → POST /api/v1/tasks/import/json (201 com imported:2) → successMessage '2 tarefa(s) importada(s)' → await loadTasks() → GET /api/v1/tasks." },
+        { "title": "Falha observada:", "text": "o GET /tasks do refresh retorna 429; o catch exibe 'Muitas tentativas…' e o quadro fica sem os títulos novos; o teste falhava em 5 s." },
+        { "title": "Assimetria:", "text": "o teste 16 (CSV) passou em 46,2 s porque o gotoTasks já recarrega até o auto-select de org passar; o import não tinha o mesmo cuidado." }
+      ]
+    },
+    {
+      "heading": "Correção (test-only)",
+      "kind": "bullets",
+      "items": [
+        { "title": "Helper:", "text": "expectTaskTitleVisible(page, title): tenta toBeVisible(3 s); em falha aguarda 4 s + page.reload() + networkidle, até 12 tentativas; ao final, asserção definitiva de 5 s." },
+        { "title": "Aplicação:", "text": "usado nos três cenários do arquivo, sempre depois de assertar o toast de sucesso; nenhum outro arquivo de src/ ou config alterado." },
+        { "title": "Invariantes:", "text": "asserções de import (toast), de UI (título no quadro) e de banco (assignee_id = Alice; null preservado) intocadas; sem mudança de schema, API, permissões ou dependências." }
+      ]
+    },
+    {
+      "heading": "Gate e contratos",
+      "kind": "kv",
+      "items": [
+        { "key": "Arquivo alterado", "value": "apps/frontend/tests/e2e/workspace-import-json.e2e.ts (único em src/test code)" },
+        { "key": "Gates/floors", "value": "nenhum floor, workflow, policy ou protection alterado; ci-gate/rust-gate já verdes no head anterior" },
+        { "key": "Risco", "value": "baixo: teste e2e apenas; pior caso adiciona até ~84 s num cenário já dotado de timeout de 180 s" }
+      ]
+    }
+  ]
+}
