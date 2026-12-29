@@ -59,7 +59,7 @@
         },
         {
           "key": "Testes",
-          "value": "Rust unit 8 (flora-api); 2 DB contracts novos; Vitest server 40 arquivos/210 testes; client 8/46; e2e setup-wizard 4 passed"
+          "value": "Rust unit 8 (flora-api); 2 DB contracts novos; Vitest server 40 arquivos/210 testes; client 8/46; e2e setup-wizard 5 passed (inclui erro de validação)"
         },
         {
           "key": "Sem dependência nova",
