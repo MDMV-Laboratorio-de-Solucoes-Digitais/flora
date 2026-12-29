@@ -836,3 +836,7 @@ a fila é humana/SWE, confirmado por ela sem uso de valores de token.
 - `[EV]` Layout da página `/tasks` corrigido em branch própria: criação compacta acima do quadro, quadro em largura total e 3 colunas Kanban visíveis em 1400×900 sem scroll horizontal, com scroll interno em 900×700; testes E2E/axe/capturas reais antes/depois e evidência local.
 - `[NV]` CI/ACR remotos e observação pós-deploy; promoção #996 e webhooks Coolify continuam pendência Tier 4/SE.
 
+## Estado verificado — 2026-12-28 (spec 231 setup wizard primeira inicialização)
+
+- `[EV]` Primeira inicialização ganhou tela própria `/setup` com descoberta read-only (`GET /api/v1/bootstrap/discovery`, 200 só enquanto vazio, 410 depois, `no-store`, sem segredos) e 10 checks honestos (inclui e-mail/SMTP/CPaaS indisponível no Seed 0.1); redirects de `/login` e `/` para `/setup`; validação local completa + mídia/screenshots; evidência em `.specify/validations/231-setup-wizard-first-run/`.
+- `[NV]` CI/ACR remotos no head do PR, merge em `dev` e promoção `#996 dev→main`/deploy (Tier 4 SWE) seguem não observados; MX/SPF/DKIM/DMARC, presets/teste SMTP e token de bootstrap fora-de-banda ficam DEFER com gatilhos no decision.

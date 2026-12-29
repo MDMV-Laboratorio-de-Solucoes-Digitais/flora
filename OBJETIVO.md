@@ -866,3 +866,7 @@ Sem paridade com Macro; sem dependências proprietárias obrigatórias; sem stac
 - `[EV]` Fecha regressão visual reportada em `/tasks`: painel de criação deixa de dividir espaço com o quadro; 3 colunas cabem no quadro em desktop e o documento não estoura em viewport estreito; comportamento/ids/permissoes preservados e axe sem achados.
 - `[NV]` CI/ACR remotos, suíte E2E completa no CI e deploy de produção seguem não observados; PR #996 aguarda ação SWE.
 
+## Estado verificado — 2026-12-28 (spec 231 setup wizard primeira inicialização)
+
+- `[EV]` Operador de instalação vazia passa a ver uma tela de configuração amigável em pt-BR que detecta origem/host, URL base/CORS, capacidades reais (OIDC/storage/busca/tempo real/HITL) e sugere o nome da organização, com snippets copiáveis, revisão e criação pelo mesmo `POST /bootstrap` atômico; e-mail/SMTP/CPaaS dito honestamente como indisponível no Seed 0.1.
+- `[NV]` CI/ACR remotos, promoção `#996 dev→main`/deploy (Tier 4 SWE) e teste com leitor de tela/operador real permanecem não verificados.

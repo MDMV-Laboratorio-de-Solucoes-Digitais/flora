@@ -1,0 +1,31 @@
+{
+  "slug": "09-ui",
+  "title": "Interface real — antes e depois em 1400×900",
+  "subtitle": "Wizard /setup com diagnóstico, dados e revisão no app real em desenvolvimento",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Capturas reais",
+      "kind": "table",
+      "columns": ["Estado", "Arquivo", "Caption (rota · viewport · comando · commit)"],
+      "rows": [
+        ["Antes", "01-antes-login.png", "/login · 1400×900 · preview real :4173 + API real :3000 em banco vazio (build base) · 5d27e8a4a"],
+        ["Depois — etapa 1", "02-depois-setup-ambiente.png", "/setup · 1400×900 (full page) · preview :4173 + API real :3000 em banco vazio · head da branch"],
+        ["Depois — etapa 2", "03-depois-setup-organizacao.png", "/setup (etapa 2) · 1400×900 · mesmo app real; dados sintéticos admin@equipe.example · head da branch"],
+        ["Depois — etapa 3", "04-depois-setup-revisao.png", "/setup (etapa 3) · 1400×900 · mesmo app real; resumo antes de criar · head da branch"]
+      ]
+    },
+    {
+      "heading": "Acessibilidade e dados",
+      "kind": "bullets",
+      "items": [
+        { "title": "Axe", "text": "WCAG 2.2 AA sem achados nas etapas 1, 2 e 3 (e2e setup-wizard), incluindo contraste, labels, listas e regiões." },
+        { "title": "Não só cor", "text": "Cada status tem ícone e rótulo textual (Tudo certo, Precisa de atenção, Opcional, Indisponível nesta versão); proveniência idem." },
+        { "title": "Foco e teclado", "text": "Foco programático no título ao trocar de etapa e no resumo de erros; Enter envia os formulários; sem autofocus." },
+        { "title": "Dados", "text": "Capturas com dados sintéticos (Equipe Exemplo/admin@equipe.example) e banco vazio descartável; nenhum segredo exibido." },
+        { "title": "E-mail", "text": "Check de e-mail/SMTP/CPaaS aparece como indisponível no Seed 0.1, com orientação de domínio/URL base/CORS." }
+      ]
+    }
+  ]
+}

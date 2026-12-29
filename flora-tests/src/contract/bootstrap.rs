@@ -672,4 +672,125 @@ mod tests {
         db.cleanup().await?;
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_bootstrap_discovery_gates_and_exposes_only_allowlisted_fields() -> anyhow::Result<()>
+    {
+        let db = TestDb::create().await?;
+        let pool = PgPool::connect(&db.url).await?;
+        let mut config = Config::default();
+        config.app.jwt_secret = "sentinel-jwt-secret".to_owned();
+        config.database.postgres_url = "postgres://sentinel:sentinel@db/flora".to_owned();
+        config.oidc.client_secret = "sentinel-oidc-secret".to_owned();
+        config.storage.s3_secret_key = Some("sentinel-s3-secret".to_owned());
+        config.hitl.hmac_secret = "sentinel-hmac-secret-sentinel-hmac-32".to_owned();
+        let state = crate::contract::auth::make_test_state(pool, &config);
+        let app = router(state);
+
+        // Public, no Authorization header; browser Origin/headers drive suggestions.
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/v1/bootstrap/discovery")
+                    .header("host", "flora.example.test")
+                    .header("origin", "https://flora.example.test")
+                    .header("x-forwarded-proto", "https")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get("cache-control")
+                .and_then(|value| value.to_str().ok()),
+            Some("no-store")
+        );
+        let bytes = to_bytes(response.into_body(), usize::MAX).await?;
+        let text = String::from_utf8_lossy(&bytes);
+        for secret in [
+            "sentinel-jwt-secret",
+            "postgres://sentinel",
+            "sentinel-oidc-secret",
+            "sentinel-s3-secret",
+            "sentinel-hmac-secret",
+        ] {
+            assert!(!text.contains(secret), "discovery leaked secret: {secret}");
+        }
+        assert!(!text.contains("client_secret"));
+        assert!(!text.contains("jwt_secret"));
+        assert!(!text.contains("hmac_secret"));
+        let discovery: Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(discovery["detected"]["host_kind"], "domain");
+        assert_eq!(discovery["detected"]["cross_origin"], true);
+        assert_eq!(
+            discovery["detected"]["request_origin"],
+            "https://flora.example.test"
+        );
+        assert_eq!(
+            discovery["detected"]["suggested_organization_name"],
+            "Flora"
+        );
+        let checks = discovery["checks"]
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("checks must be an array"))?;
+        assert_eq!(checks.len(), 10);
+        let cors = checks
+            .iter()
+            .find(|item| item["id"] == "cors_origin")
+            .ok_or_else(|| anyhow::anyhow!("cors_origin check missing"))?;
+        assert_eq!(cors["status"], "needs_attention");
+        assert_eq!(cors["suggested"], "https://flora.example.test");
+        let email = checks
+            .iter()
+            .find(|item| item["id"] == "email")
+            .ok_or_else(|| anyhow::anyhow!("email check missing"))?;
+        assert_eq!(email["status"], "unavailable");
+
+        // After the one-time bootstrap, discovery is gone and leaks nothing.
+        let created = post(app.clone(), body("Minha Org", "admin@example.test")).await?;
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let gone = get(app.clone(), "/api/v1/bootstrap/discovery").await?;
+        assert_eq!(gone.status(), StatusCode::GONE);
+        assert_eq!(
+            gone.headers()
+                .get("cache-control")
+                .and_then(|value| value.to_str().ok()),
+            Some("no-store")
+        );
+        let gone_body = json_body(gone).await?;
+        assert_eq!(gone_body["error"], "setup_completed");
+        assert!(gone_body.get("checks").is_none());
+        assert!(gone_body.get("detected").is_none());
+        // Existing status contract stays intact.
+        let status = get(app, "/api/v1/bootstrap/status").await?;
+        assert_eq!(status.status(), StatusCode::OK);
+        assert_eq!(json_body(status).await?["available"], false);
+
+        db.cleanup().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Postgres; set FLORA_DATABASE__POSTGRES_URL"]
+    async fn db_bootstrap_discovery_is_gone_with_preexisting_organization() -> anyhow::Result<()> {
+        let db = TestDb::create().await?;
+        let (state, _config) = db.state().await?;
+        let pool = (*state.db_pool).clone();
+        let _existing = PgOrganizationRepository::new(pool)
+            .create(Organization::new("Existente", "existente"))
+            .await?;
+
+        let response = get(router(state), "/api/v1/bootstrap/discovery").await?;
+        assert_eq!(response.status(), StatusCode::GONE);
+        let body = json_body(response).await?;
+        assert_eq!(body["error"], "setup_completed");
+        assert!(body.get("checks").is_none());
+
+        db.cleanup().await?;
+        Ok(())
+    }
 }

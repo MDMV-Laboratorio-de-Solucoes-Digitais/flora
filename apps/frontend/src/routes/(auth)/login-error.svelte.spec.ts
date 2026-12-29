@@ -34,10 +34,8 @@ function stubFetch(
 	return mock;
 }
 
-function callTo(spy: FetchSpy, path: string, isExact = false): [unknown, RequestInit?] {
-	const call = spy.mock.calls.find(([url]) =>
-		isExact ? String(url).endsWith(path) : String(url).includes(path)
-	);
+function callTo(spy: FetchSpy, path: string): [unknown, RequestInit?] {
+	const call = spy.mock.calls.find(([url]) => String(url).includes(path));
 	if (!call) throw new Error(`fetch não foi chamado para ${path}`);
 	return call;
 }
@@ -194,98 +192,22 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 			.toBeInTheDocument();
 	});
 
-	it('cria um workspace e envia a senha do administrador', async () => {
-		const fetchSpy = stubFetch((url) => {
-			if (url.includes(STATUS_PATH)) return statusResponse(true);
-			return jsonResponse(
-				{
-					session_token: 'jwt-teste',
-					expires_in: 3600,
-					user_id: 'user-teste',
-					organization_id: 'org-teste',
-					workspace_id: 'workspace-teste'
-				},
-				201
-			);
-		});
-
-		render(LoginPage);
-		await page
-			.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder'])
-			.fill('SenhaAdministrador@123');
-		await page.getByRole('button', { name: t['auth.setup.submit'] }).click();
-
-		await vi.waitFor(() => expect(authState.organizationId).toBe('org-teste'));
-		expect(authState.isAuthenticated).toBe(true);
-		expect(localStorage.getItem('flora.auth.v1')).toContain('jwt-teste');
-		expect(goto).toHaveBeenCalledWith('/tasks');
-
-		const [url, init] = callTo(fetchSpy, '/api/v1/bootstrap', true);
-		expect(String(url)).toContain('/api/v1/bootstrap');
-		expect(init?.method).toBe('POST');
-		expect(JSON.parse(String(init?.body))).toEqual({
-			organization_name: 'Flora',
-			admin_email: 'admin@flora.local',
-			admin_password: 'SenhaAdministrador@123'
-		});
-	});
-
-	it('mostra conflito em pt-BR quando o workspace já existe', async () => {
-		const fetchSpy = stubFetch((url) => {
-			return url.includes(STATUS_PATH)
-				? statusResponse(true)
-				: jsonResponse({ error: 'conflict', message: 'bootstrap already completed' }, 409);
-		});
-
-		render(LoginPage);
-		await page
-			.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder'])
-			.fill('SenhaAdministrador@123');
-		await page.getByRole('button', { name: t['auth.setup.submit'] }).click();
-
-		await expect.element(page.getByText(errorMessagePattern('error.conflict'))).toBeInTheDocument();
-		await expect
-			.element(page.getByRole('button', { name: t['auth.login.submit'], exact: true }))
-			.toBeInTheDocument();
-		expect(authState.isAuthenticated).toBe(false);
-		expect(goto).not.toHaveBeenCalled();
-		expect(wasStatusFetched(fetchSpy)).toBe(true);
-	});
-
-	it('explica em pt-BR a senha inválida do administrador', async () => {
-		stubFetch((url) => {
-			return url.includes(STATUS_PATH)
-				? statusResponse(true)
-				: jsonResponse({ error: 'validation', field: 'admin_password' }, 422);
-		});
-
-		render(LoginPage);
-		await page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']).fill('curta');
-		await page.getByRole('button', { name: t['auth.setup.submit'] }).click();
-
-		await expect
-			.element(page.getByText(errorMessagePattern('error.adminPasswordValidation')))
-			.toBeInTheDocument();
-	});
-
-	it('mostra o formulário de primeira configuração quando a instalação está vazia', async () => {
+	it('redireciona para /setup quando a instalação está vazia', async () => {
 		const fetchSpy = stubFetch((url) => {
 			return url.includes(STATUS_PATH) ? statusResponse(true) : jsonResponse({}, 200);
 		});
 
 		render(LoginPage);
 
-		await expect
-			.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
-			.toBeInTheDocument();
-		await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/setup', { replaceState: true }));
+		expect(wasStatusFetched(fetchSpy)).toBe(true);
 		const [url, init] = callTo(fetchSpy, STATUS_PATH);
 		expect(String(url)).toContain(STATUS_PATH);
 		expect(init?.method ?? 'GET').toBe('GET');
-		expect(init?.headers).toBeUndefined();
+		expect(init).toBeUndefined();
 	});
 
-	it('oculta o formulário de configuração quando a instalação já foi configurada', async () => {
+	it('permanece no login quando a instalação já foi configurada', async () => {
 		const fetchSpy = stubFetch((url) => {
 			return url.includes(STATUS_PATH) ? statusResponse(false) : jsonResponse({}, 200);
 		});
@@ -293,13 +215,14 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		render(LoginPage);
 
 		await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
+		expect(goto).not.toHaveBeenCalled();
 		await expect
-			.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
-			.not.toBeInTheDocument();
+			.element(page.getByPlaceholder(t['auth.login.passwordPlaceholder']))
+			.toBeInTheDocument();
 	});
 
 	it.each([404, 405, 503])(
-		'oculta o formulário quando o status responde %i (fail closed)',
+		'permanece no login quando o status responde %i (fail closed)',
 		async (status) => {
 			const fetchSpy = stubFetch((url) => {
 				return url.includes(STATUS_PATH)
@@ -310,9 +233,10 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 			render(LoginPage);
 
 			await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
+			expect(goto).not.toHaveBeenCalled();
 			await expect
-				.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
-				.not.toBeInTheDocument();
+				.element(page.getByPlaceholder(t['auth.login.passwordPlaceholder']))
+				.toBeInTheDocument();
 		}
 	);
 
@@ -348,7 +272,7 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		expect(stored.authMethod).toBe('password');
 	});
 
-	it('oculta o formulário quando a consulta de status falha na rede', async () => {
+	it('permanece no login quando a consulta de status falha na rede', async () => {
 		const fetchSpy = stubFetch((url) => {
 			if (url.includes(STATUS_PATH)) throw new Error('offline');
 			return jsonResponse({}, 200);
@@ -357,8 +281,9 @@ describe('(auth)/login/+page.svelte — login local em pt-BR', () => {
 		render(LoginPage);
 
 		await vi.waitFor(() => expect(wasStatusFetched(fetchSpy)).toBe(true));
+		expect(goto).not.toHaveBeenCalled();
 		await expect
-			.element(page.getByPlaceholder(t['auth.setup.adminPasswordPlaceholder']))
-			.not.toBeInTheDocument();
+			.element(page.getByPlaceholder(t['auth.login.passwordPlaceholder']))
+			.toBeInTheDocument();
 	});
 });

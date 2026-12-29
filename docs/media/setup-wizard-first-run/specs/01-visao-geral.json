@@ -1,0 +1,57 @@
+{
+  "slug": "01-visao-geral",
+  "title": "Primeira configuração guiada do Flora",
+  "subtitle": "Wizard /setup em 3 etapas com descoberta automática do ambiente e do domínio",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "O que este PR entrega",
+      "kind": "cards",
+      "items": [
+        {
+          "title": "Tela dedicada /setup",
+          "text": "Instalação vazia abre o wizard em 3 etapas: Ambiente detectado → Organização e administrador → Revisar e criar."
+        },
+        {
+          "title": "Descoberta automática",
+          "text": "GET /api/v1/bootstrap/discovery detecta origem/host, URL base, CORS, nome sugerido da organização e capacidades reais do processo."
+        },
+        {
+          "title": "Mínimo trabalho manual",
+          "text": "Nome sugerido pelo host, origens/snippets copiáveis para o que precisa de atenção, e-mail/SMTP honestamente indisponível no Seed 0.1."
+        },
+        {
+          "title": "Segurança preservada",
+          "text": "Endpoint read-only só enquanto a instalação está vazia (410 depois), allowlist sem segredos, no-store; POST /bootstrap inalterado."
+        },
+        {
+          "title": "Acessibilidade AA",
+          "text": "Erro resumido + inline com foco, status em role=status, ícone+texto (nunca só cor), foco gerenciado por etapa; axe sem achados."
+        },
+        {
+          "title": "Testes e evidência",
+          "text": "8 unit Rust, 2 contratos DB (floor 13→15), 7 unit TS, 21 browser specs, e2e+axe e capturas reais antes/depois."
+        }
+      ]
+    },
+    {
+      "heading": "Problema → resultado",
+      "kind": "kv",
+      "items": [
+        {
+          "key": "Antes",
+          "value": "Cartão de bootstrap dentro do login, sem diagnóstico do ambiente, sem sugestão de domínio/URL base/CORS e sem indicar o que é opcional."
+        },
+        {
+          "key": "Depois",
+          "value": "Tela própria em pt-BR com diagnóstico de 10 checks, pré-preenchimento editável, orientação copiável e revisão antes de criar o workspace."
+        },
+        {
+          "key": "E-mail/SMTP/CPaaS",
+          "value": "Não existe no Seed 0.1: o wizard exibe indisponível com orientação honesta, sem variável fictícia; MX/CPaaS ficam DEFER com gatilho."
+        }
+      ]
+    }
+  ]
+}

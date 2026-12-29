@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { API_BASE_URL } from '$lib/api/client';
 	import Architecture from '$lib/components/landing/Architecture.svelte';
 	import Features from '$lib/components/landing/Features.svelte';
 	import FinalCta from '$lib/components/landing/FinalCta.svelte';
@@ -9,6 +12,7 @@
 	import SiteNav from '$lib/components/landing/SiteNav.svelte';
 	import Tiers from '$lib/components/landing/Tiers.svelte';
 	import { rootRedirectTarget } from '$lib/hostRouting';
+	import { isSetupAvailable } from '$lib/setup/discovery';
 
 	// Navegação SPA para `/` (ex.: "Voltar ao início" do login) não passa pelo
 	// hook do servidor — sem esta guarda a landing renderizaria no host interno.
@@ -17,6 +21,16 @@
 		// replace (não assign): espelha o 302 do servidor e não deixa a entrada
 		// `/` armadilhada no histórico contra o botão Voltar (ACR 225 r2).
 		if (target !== null) location.replace(target);
+	});
+
+	// Primeira inicialização: numa instalação vazia a raiz leva ao wizard de
+	// configuração (`/setup`) em vez da landing institucional.
+	onMount(() => {
+		void (async () => {
+			if (await isSetupAvailable(API_BASE_URL)) {
+				await goto('/setup');
+			}
+		})();
 	});
 </script>
 

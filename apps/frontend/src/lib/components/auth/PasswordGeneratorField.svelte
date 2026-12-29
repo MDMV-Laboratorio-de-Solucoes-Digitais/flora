@@ -15,6 +15,8 @@
 		minlength?: number;
 		required?: boolean;
 		disabled?: boolean;
+		invalid?: boolean;
+		errorId?: string;
 		mode?: 'self' | 'admin-provision';
 		ongenerate?: (password: string) => void;
 		oncopy?: () => void;
@@ -29,6 +31,8 @@
 		minlength = 15,
 		required = false,
 		disabled = false,
+		invalid = false,
+		errorId,
 		mode = 'self',
 		ongenerate,
 		oncopy,
@@ -158,7 +162,8 @@
 		data-lpignore={isAdminProvision ? 'true' : undefined}
 		data-protonpass-ignore={isAdminProvision ? 'true' : undefined}
 		data-form-type={isAdminProvision ? 'other' : undefined}
-		aria-describedby={`${id}-hint`}
+		aria-invalid={invalid ? 'true' : undefined}
+		aria-describedby={errorId ? `${id}-hint ${errorId}` : `${id}-hint`}
 		class="font-mono text-sm"
 	/>
 
