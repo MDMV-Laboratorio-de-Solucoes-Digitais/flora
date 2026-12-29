@@ -14,7 +14,7 @@
         [".specify/bugs/e2e-import-json-assignee/{assessment,fix,test}.md", "Fluxo R5: comportamento atual/esperado/preservado, causa raiz, correção e prova"],
         [".specify/validations/e2e-import-json-assignee/{test-roadmap,evidence,validate}.md", "Roteiro e evidência local/remota da correção"],
         [".specify/releases/e2e-import-json-assignee/release.md", "R7 documental (PATCH/SemVer documental de teste; rollback trivial)"],
-        ["docs/media/e2e-import-json-assignee/*", "Kit visual MDMV (9 páginas 1400×900 + kit.json) para o PR"],
+        ["docs/media/e2e-import-json-assignee/*", "Kit visual MDMV (8 páginas 1400×900 + kit.json; ui = na) para o PR"],
         [".specify/memory/STATE.md, ROADMAP.md, OBJETIVO.md", "Notas append-only do ciclo"]
       ]
     },
