@@ -1,0 +1,52 @@
+{
+  "slug": "06-fluxo",
+  "title": "Fluxo de primeira execução e de retorno",
+  "subtitle": "Do acesso à raiz até a criação do workspace, e o que acontece depois de configurado",
+  "density": "compact",
+  "footer": "Flora Workspace · setup-wizard-first-run · 2026-12-28",
+  "sections": [
+    {
+      "heading": "Sequência principal (instalação vazia)",
+      "kind": "flow",
+      "items": [
+        {
+          "title": "1 · Acesso",
+          "text": "/ ou /login consultam GET /bootstrap/status; available=true redireciona para /setup"
+        },
+        {
+          "title": "2 · Descoberta",
+          "text": "/setup chama GET /bootstrap/discovery (200, no-store) e anuncia o resumo em role=status"
+        },
+        {
+          "title": "3 · Ambiente",
+          "text": "Lista 10 checks com status em ícone+texto, valor detectado e snippet copiável quando precisa de atenção"
+        },
+        {
+          "title": "4 · Organização",
+          "text": "Nome pré-preenchido pela sugestão do host; e-mail e senha com gerador/validação existentes"
+        },
+        {
+          "title": "5 · Revisão",
+          "text": "Resumo com Alterar por item; criar envia POST /api/v1/bootstrap e autentica a sessão"
+        },
+        {
+          "title": "6 · App",
+          "text": "Redireciona para /tasks; GET /bootstrap/discovery passa a responder 410 Gone"
+        }
+      ]
+    },
+    {
+      "heading": "Estados de borda",
+      "kind": "table",
+      "columns": ["Situação", "Comportamento"],
+      "rows": [
+        ["Instalação já configurada", "/setup recebe 410 e redireciona para /login; descoberta não expõe dados"],
+        ["Falha de rede/500 na descoberta", "Mensagem pt-BR + Tentar novamente + Ir para o login; nenhum dado é criado"],
+        ["Validação da etapa 2", "Resumo de erros focado (role=alert, tabindex=-1) + mensagens inline idênticas + aria-invalid/aria-describedby"],
+        ["Senha gerada", "Exige copiar ou marcar 'confirmo que salvei' antes de revisar (regra preservada)"],
+        ["409 no POST /bootstrap", "Mensagem de conflito em pt-BR + ação Ir para o login"],
+        ["X-Forwarded-Proto", "Ignorado com trusted_proxy_hops=0 (default fail-closed); usado só como sugestão quando hops>0"]
+      ]
+    }
+  ]
+}
