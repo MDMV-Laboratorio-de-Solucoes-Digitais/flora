@@ -191,6 +191,10 @@ describe('(auth)/setup/+page.svelte — primeira configuração guiada', () => {
 		expect(emailInput?.getAttribute('aria-describedby')).toBe(
 			'setup-adminEmail-hint setup-adminEmail-error'
 		);
+		const emailErrorLink = document.querySelector('a[href="#setupAdminEmail"]');
+		expect(emailErrorLink).not.toBeNull();
+		(emailErrorLink as HTMLAnchorElement).click();
+		await vi.waitFor(() => expect(document.activeElement?.id).toBe('setupAdminEmail'));
 		const passwordInput = document.querySelector('#setupAdminPassword');
 		expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
 		expect(passwordInput?.getAttribute('aria-describedby')).toBe(
