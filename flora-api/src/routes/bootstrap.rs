@@ -341,13 +341,15 @@ fn oidc_configured(config: &Config) -> bool {
 /// Builds the `public_url` check (host+port comparison; local hosts exempt).
 fn public_url_check(config: &Config, context: &RequestContext, host_kind: &str) -> DiscoveryCheck {
     let base = Url::parse(config.app.base_url.trim()).ok();
-    let current = normalize_origin(&config.app.base_url)
-        .unwrap_or_else(|| config.app.base_url.trim().to_owned());
+    let current = normalize_origin(&config.app.base_url);
     let matches_host = base
         .as_ref()
         .and_then(url_host_port)
         .is_some_and(|base_host| Some(base_host) == context.host);
-    let status = if host_kind == "local" || context.host.is_none() || matches_host {
+    let status = if current.is_none() {
+        // Never echo a malformed/credentialed value of `base_url` in a public payload.
+        DiscoveryStatus::NeedsAttention
+    } else if host_kind == "local" || context.host.is_none() || matches_host {
         DiscoveryStatus::Ok
     } else {
         DiscoveryStatus::NeedsAttention
@@ -368,7 +370,7 @@ fn public_url_check(config: &Config, context: &RequestContext, host_kind: &str) 
     DiscoveryCheck {
         id: "public_url",
         status,
-        current: Some(current),
+        current,
         suggested,
     }
 }
@@ -450,22 +452,24 @@ fn storage_check(config: &Config) -> DiscoveryCheck {
     } else {
         backend
     };
-    let status = if backend == "s3" {
-        let complete = [
-            config.storage.s3_endpoint.as_deref(),
-            config.storage.s3_bucket.as_deref(),
-            config.storage.s3_access_key.as_deref(),
-            config.storage.s3_secret_key.as_deref(),
-        ]
-        .into_iter()
-        .all(|value| value.is_some_and(|text| !text.trim().is_empty()));
-        if complete {
-            DiscoveryStatus::Ok
-        } else {
-            DiscoveryStatus::NeedsAttention
+    let status = match backend.as_str() {
+        "local" => DiscoveryStatus::Ok,
+        "s3" => {
+            let complete = [
+                config.storage.s3_endpoint.as_deref(),
+                config.storage.s3_bucket.as_deref(),
+                config.storage.s3_access_key.as_deref(),
+                config.storage.s3_secret_key.as_deref(),
+            ]
+            .into_iter()
+            .all(|value| value.is_some_and(|text| !text.trim().is_empty()));
+            if complete {
+                DiscoveryStatus::Ok
+            } else {
+                DiscoveryStatus::NeedsAttention
+            }
         }
-    } else {
-        DiscoveryStatus::Ok
+        _ => DiscoveryStatus::NeedsAttention,
     };
     DiscoveryCheck {
         id: "storage",
@@ -609,7 +613,14 @@ async fn bootstrap_discovery(State(state): State<AppState>, headers: HeaderMap) 
             })),
         )
             .into_response(),
-        Err(error) => error.into_response(),
+        Err(error) => {
+            let mut response = error.into_response();
+            let _ = response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                header::HeaderValue::from_static("no-store"),
+            );
+            response
+        }
     }
 }
 
@@ -1069,6 +1080,14 @@ mod tests {
         assert_eq!(check(&complete, "storage").status, DiscoveryStatus::Ok);
         assert_eq!(check(&complete, "storage").current.as_deref(), Some("s3"));
 
+        config.storage.backend = "gcs".to_owned();
+        let unknown_storage = build_discovery(&config, &headers(&[("host", "localhost:5173")]));
+        assert_eq!(
+            check(&unknown_storage, "storage").status,
+            DiscoveryStatus::NeedsAttention
+        );
+        config.storage.backend = "local".to_owned();
+
         config.search.enabled = false;
         config.messaging.enabled = false;
         config.hitl.hmac_secret = String::new();
@@ -1167,5 +1186,16 @@ mod tests {
         let poisoned = build_discovery(&config, &headers(&[("host", "evil.example.test/path")]));
         assert!(poisoned.detected.request_origin.is_none());
         assert!(poisoned.detected.request_host.is_none());
+
+        let mut poisoned_base = Config::default();
+        poisoned_base.app.base_url =
+            "https://user:secret-token@evil.example.test/path?api_key=abc".to_owned();
+        let base_payload = build_discovery(&poisoned_base, &headers(&[("host", "127.0.0.1:4173")]));
+        let public = check(&base_payload, "public_url");
+        assert_eq!(public.status, DiscoveryStatus::NeedsAttention);
+        assert!(public.current.is_none());
+        let serialized = serde_json::to_string(&base_payload).expect("serialize discovery");
+        assert!(!serialized.contains("secret-token"));
+        assert!(!serialized.contains("api_key"));
     }
 }
