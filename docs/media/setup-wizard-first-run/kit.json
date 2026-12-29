@@ -1,0 +1,48 @@
+{
+  "schema": "pr-media-kit/1.0.0",
+  "identity": {
+    "client": null,
+    "project": "Flora Workspace",
+    "project_logo": null,
+    "client_logo": null,
+    "client_logo_authorized": false
+  },
+  "items": [
+    { "role": "overview", "status": "provided", "spec": "01-visao-geral.json" },
+    { "role": "executive-summary", "status": "provided", "spec": "02-resumo-executivo.json" },
+    { "role": "technical-summary", "status": "provided", "spec": "03-resumo-tecnico.json" },
+    { "role": "change-map", "status": "provided", "spec": "04-mapa-mudanca.json" },
+    { "role": "architecture", "status": "provided", "spec": "05-arquitetura.json" },
+    { "role": "flow", "status": "provided", "spec": "06-fluxo.json" },
+    { "role": "test-roadmap", "status": "provided", "spec": "07-roteiro-testes.json" },
+    { "role": "test-execution", "status": "provided", "spec": "08-execucao-testes.json" },
+    { "role": "ui", "status": "provided", "spec": "09-ui.json" }
+  ],
+  "cost": {
+    "currency_date": "2026-12-28",
+    "fx_usd_brl": null,
+    "stages": [
+      {
+        "stage": "assess (4 eixos de research + código) e SDD",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "time_s": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "usd": null,
+        "brl": null,
+        "source": "[NV] o harness não expõe uso por sessão; obter no provider"
+      },
+      {
+        "stage": "implementação, validação, mídia, PR e CI",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "time_s": null,
+        "tokens_in": null,
+        "tokens_out": null,
+        "usd": null,
+        "brl": null,
+        "source": "[NV] o harness não expõe uso por sessão; obter no provider"
+      }
+    ],
+    "unavailable_reason": "o harness não expõe tokens nem custo por sessão; reconciliar no provider opencode-go e converter BRL com PTAX datada"
+  }
+}
