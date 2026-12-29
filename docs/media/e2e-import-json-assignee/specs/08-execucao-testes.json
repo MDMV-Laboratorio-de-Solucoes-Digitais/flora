@@ -14,7 +14,7 @@
         ["Arquivo isolado (pré e pós)", "playwright test tests/e2e/workspace-import-json.e2e.ts → 4 passed (pós-fix: 32.7 s); isolado não reproduz a pressão de taxa da suíte"],
         ["Suíte completa local", "2 execuções com API real + preview + PG18 descartável: testes 14, 15 e 16 do workspace-import-json passaram sob o limiter (teste 15 é o que falhava no CI); falhas locais restantes fora do escopo (seed-flow estoura o timeout de 600 s em host local lento)"],
         ["Check/lint", "bun run check: 0 erros / 1 warning legado; prettier ok; eslint no arquivo alterado rc 0 (lint completo local expirou por contenção do host)"],
-        ["Mídia", "kit MDMV 9 páginas 1400×900 (ui = na; correção test-only)"]
+        ["Mídia", "kit MDMV 8 páginas 1400×900 (ui = na; correção test-only)"]
       ]
     },
     {
