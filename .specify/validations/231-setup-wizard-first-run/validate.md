@@ -11,7 +11,7 @@
 | FR-002 payload allowlist sem segredos | testes unitários com sentinelas (`discovery_payload_never_serializes_secret_values`) + contrato DB procurando `sentinel-*`, `client_secret`, `jwt_secret`, `hmac_secret`; 10 ids fixos | PASS |
 | FR-003 detecção Origin/Host/forwarded/host_kind/sugestão | unitários: fallback Origin inválido/`null`/credencial; forwarded ignorado com hops=0 e aceito com hops=1; local/ip/domain; sugestão `Flora`/`Minha Equipe`/`Acme` | PASS |
 | FR-004 checks (public_url/CORS/OIDC/lockout/S3/search/realtime/hitl/email) | unitários de mismatch/same-origin local/cors; OIDC exige issuer+client_id+client_secret; search/realtime usam capabilities de runtime; e-mail sempre `unavailable` | PASS |
-| FR-005 rota `/setup` 3 etapas + 410→/login + erro de rede | `setup.svelte.spec.ts` (7 testes browser) e `setup-wizard.e2e.ts` (4 passed); dados do contrato real na captura 02 | PASS |
+| FR-005 rota `/setup` 3 etapas + 410→/login + erro de rede | `setup.svelte.spec.ts` (7 testes browser) e `setup-wizard.e2e.ts` (5 passed); dados do contrato real na captura 02 | PASS |
 | FR-006 redirecionamentos de primeira execução | `login-error.svelte.spec.ts` (11 testes, inclui redirect `/setup` e fail-closed); e2e "already-configured" e "empty installation landing root" | PASS |
 | FR-007 formulário, revisão, validação e criação | browser spec: pré-preenchimento/selo de proveniência, erro resumido+inline+aria, link do resumo foca o campo (ids reais), senha gerada exige cópia/confirmação, POST body, login/auth, `/tasks`, 409 com ação login, 422 traduzido | PASS |
 | FR-008 UI de checks/snippets/status | e2e verifica check `email` com `data-status=unavailable`, origem detectada, snippet e axe; checkRows ordena os 10 checks | PASS |
